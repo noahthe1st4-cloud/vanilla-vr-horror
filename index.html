@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b83';   // bump on every upload: players on older copies get updated
+const BUILD = 'b84';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1603,6 +1603,7 @@ function removePeer(id) {
   detachVoice(p);
   peers.delete(id);
   if (p.hams) for (const k in p.hams) scene.remove(p.hams[k]);
+  unmark(id); if (p.gaunt) scene.remove(p.gaunt);
   if (CALL.peer === id && (CALL.st === 'in' || CALL.st === 'out')) callReset((p.name || 'They') + ' left the room.');
   if (CALL.add?.id === id) CALL.add = null;
   if (CALL.st === 'on' && CALL.mem.delete(id)) { if (!CALL.mem.size) callReset('Everyone else left the call.'); else drawWrist(); }
@@ -5205,6 +5206,8 @@ const RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.snort.so
 // a TURN relay forwards game traffic between players whose networks won't connect directly, e.g.
 // { urls: 'turn:example.com:443?transport=tcp', username: '...', credential: '...' }
 const TURN_SERVERS = [];
+const NET_CFG = () => ({ appId: 'vanilla-vr-horror-2026', relayUrls: RELAYS, relayRedundancy: RELAYS.length,
+  rtcConfig: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, ...TURN_SERVERS] } });
 async function connect(roomName) {
   setStatus('Connecting to room "' + roomName + '"…');
   try {
@@ -5212,8 +5215,7 @@ async function connect(roomName) {
     selfId = T.selfId;
     // Relays that were up when tested (several of trystero's defaults are dead), plus STUN servers so players on
     // different networks can find a direct route to each other. Fill TURN_SERVERS for players whose networks block that.
-    room = T.joinRoom({ appId: 'vanilla-vr-horror-2026', relayUrls: RELAYS, relayRedundancy: RELAYS.length,
-      rtcConfig: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, ...TURN_SERVERS] } }, roomName);
+    room = T.joinRoom(NET_CFG(), roomName);
     room.__key = roomName;
     // works with both the newer object-style and older array-style trystero action APIs
     let oldApi = false;
@@ -5247,7 +5249,7 @@ async function connect(roomName) {
     let getAdm; [sendAdm, getAdm] = action('adm'); getAdm((d, id) => onAdm(d, id));
     let getStaff; [sendStaff, getStaff] = action('staff'); getStaff((d, id) => onStaff(d, id));
     let getCall; [sendCall, getCall] = action('call'); getCall((d, id) => onCall(d, id));
-    let getTool; [sendTool, getTool] = action('tool'); getTool((d, id) => { const p = addPeer(id); p.toolH = d && (d.h === 0 || d.h === 1) ? d.h : -1; p.toolK = d?.k === 'ban' ? 'ban' : 'kick'; });
+    let getTool; [sendTool, getTool] = action('tool'); getTool((d, id) => { const p = addPeer(id); p.toolH = d && (d.h === 0 || d.h === 1) ? d.h : -1; p.toolK = d?.k === 'ban' ? 'ban' : 'kick'; p.toolS = d?.s === 1 ? 1 : 0; if (d?.s === 2 && p.toolK === 'ban' && p.toolH >= 0 && (p.owner || p.admin)) snapGo(p.hands[p.toolH], p.has); });
     let getHold; [sendHold, getHold] = action('hold'); getHold((d, id) => setPeerHold(addPeer(id), d));
     let getRevk; [sendRevk, getRevk] = action('revk'); getRevk(d => onRevk(d));   // the owner took someone's admin powers away (any game passes these on)
     let getMapC; [sendMapC, getMapC] = action('mapc'); getMapC(() => {});   // (older games used this to drag the whole room to another map: now everyone picks their own)
@@ -5430,7 +5432,7 @@ const OWN_BG = 'rgba(150,110,20,.92)';
 async function adm(c, v = '*', a = '', to) {
   if (!isOwner && !isAdmin) return;
   const t = Date.now(), n = Math.random().toString(36).slice(2, 10);
-  if (!to) applyAdm({ c, v, a }, selfId, isOwner ? 'owner' : 'admin');
+  if (!to) applyAdm({ c, v, a, t }, selfId, isOwner ? 'owner' : 'admin');
   if (!sendAdm) return;
   const txt = ['adm', selfId, roomKey(), c, v, a, t, n].join('|');
   if (isOwner) sendAdm?.({ c, v, a, t, n, s: await ownerSign(txt) }, to);
@@ -5479,7 +5481,7 @@ function applyAdm(d, from, rank = 'owner') {
     case 'monster': if (me) playMonster('lurk'); break;
     case 'end': if (meMonster) { if (holdV) dropVictim(false); endMonster(); flash(who + ' ended the round.', OWN_BG); } break;
     case 'kick': if (me) beKicked(who); break;
-    case 'ban': if (me && !isOwner) beBanned(who); break;
+    case 'ban': if (me) { if (!isOwner) beBanned(who, d.t, rank); } else if (tp) { noteBan(tp, d.t, from); turnToDust(tp); } break;
     case 'grant': {                                // only the owner can make admins
       if (rank !== 'owner') break;
       const [k, e, cs] = d.a.split('.'), E = +e;
@@ -5515,7 +5517,7 @@ function ownerGone() {
 function staffHello(id) {
   announceStaff(id);
   if (isOwner) for (const k of [...revoked].slice(-20)) adm('ungrant', '*', k, id);
-  if (hamHand >= 0) sendTool?.({ h: hamHand }, id);
+  if (hamHand >= 0) sendTool?.({ h: hamHand, k: HAMMERS[hamK].kind, s: GA.on ? 1 : 0 }, id);
   if (ADM.lurkOff) adm('lurk', '*', '0', id);
   for (const k of ADM.monOff) adm('mon', '*', k + ':0', id);
   for (const v of ADM.frozen) adm('freeze', v, '1', id);
@@ -5537,13 +5539,67 @@ function beKicked(who = 'The owner') {
 }
 // banned: out of every room for 24 hours (they wait alone in an empty one)
 const banLeft = () => Math.max(0, (+stored('cc_ban') || 0) - Date.now());
-function beBanned(who = 'The owner') {
-  store('cc_ban', String(Date.now() + 24*3600000));
+function beBanned(who = 'The owner', t = Date.now(), rank = 'owner') {
+  store('cc_ban', String(Date.now() + 24*3600000)); store('cc_banat', String(t)); store('cc_banby', rank);
   if (meMonster) { if (holdV) dropVictim(false); endMonster(); }
   flash(who + ' BANNED you for 24 hours.', 'rgba(120,20,20,.94)');
   toJail();
 }
-function toJail() { ++matchRun; matching = false; pcNote = 'YOU ARE BANNED FOR ' + Math.ceil(banLeft()/3600000) + ' MORE HOURS'; pcDraw(); goRoom('jail-' + String(selfId).slice(0, 12), 'BANNED'); }
+function toJail() { ++matchRun; matching = false; pcNote = 'YOU ARE BANNED FOR ' + Math.ceil(banLeft()/3600000) + ' MORE HOURS'; pcDraw(); goRoom('jail-' + String(selfId).slice(0, 12), 'BANNED').then(paroleSync); }
+// ---------- the ban list, and unbanning. A ban lives on the banned player's own headset, so unbanning means getting a signed note
+// ('pardon|their key|time') to it. Banned players listen in a network room of their own (nobody sees anybody there), and
+// while an unban hasn't arrived yet the staff member's game waits in it too and hands the note over. ----------
+// each: { k: their key, n: name, c: colour, t: when, e: when it ends, p: the signed note once unbanned }
+var bans = (() => { try { const a = JSON.parse(stored('cc_bans') || '[]'); return Array.isArray(a) ? a.filter(b => b && typeof b.n === 'string' && Number.isFinite(b.t) && b.e > Date.now()) : []; } catch (e) { return []; } })();
+const saveBans = () => { bans = bans.filter(b => b.e > Date.now()).slice(-100); store('cc_bans', JSON.stringify(bans)); };
+function noteBan(p, t, from) {   // your own bans; the owner's list has the admins' bans too
+  if (from !== selfId && !isOwner) return;
+  const k = /^[0-9a-f]{64}$/.test(p.devPub || '') ? p.devPub : ''; t = +t || Date.now();
+  if (k) bans = bans.filter(b => b.k !== k);
+  bans.push({ k, n: String(p.name).slice(0, 20), c: String(p.color), t, e: Date.now() + 24*3600000 }); saveBans();
+}
+const pardText = (k, t) => 'pardon|' + k + '|' + t;
+async function unban(b) {
+  if (!b.k || b.p || !(isOwner || isAdmin && adminCert)) return;
+  const t = Math.max(Date.now(), b.t + 1), x = pardText(b.k, t);
+  b.p = isOwner ? { k: b.k, t, s: await ownerSign(x) } : { k: b.k, t, s: await devSign(x), a: devPub, e: adminCert.e, cs: adminCert.cs };
+  saveBans(); flash('Unbanned ' + b.n + '. It reaches them as soon as you\'re both playing.', OWN_BG);
+  sendPard?.([b.p]); paroleSync(); if (modMenu.g.visible) drawModMenu();
+}
+var parole = null, paroleBusy = false, paroleStay = 0, sendPard = null;
+const pardWait = () => isOwner || isAdmin ? bans.filter(b => b.p && b.e > Date.now()).map(b => b.p) : [];
+async function paroleSync() {
+  if (paroleBusy) return; const want = !!room && (banLeft() > 0 || pardWait().length > 0 || Date.now() < paroleStay);
+  if (want === !!parole) return; paroleBusy = true;
+  try {
+    if (!want) { const o = parole; parole = null; sendPard = null; await o.leave?.(); }
+    else {
+      const T = await import('https://cdn.jsdelivr.net/npm/trystero@0.25.4/+esm'), R = T.joinRoom(NET_CFG(), 'parole'), a = R.makeAction('pard'), old = Array.isArray(a);
+      sendPard = old ? (d, to) => a[0](d, to) : (d, to) => a.send(d, to ? { target: to } : undefined);
+      if (old) a[1]((d, id) => onPard(d, id)); else a.onMessage = (d, meta) => onPard(d, meta?.peerId ?? meta);
+      const joined = id => { const L = pardWait(); if (L.length) sendPard?.(L, id); }; if (old) R.onPeerJoin(joined); else R.onPeerJoin = joined;
+      parole = R;
+    }
+  } catch (e) { console.warn('parole', e); }
+  paroleBusy = false;
+}
+setInterval(paroleSync, 4000);
+async function onPard(d, id) {
+  if (!Array.isArray(d)) return;
+  for (const r of d.slice(0, 100)) {
+    if (!r || typeof r.k !== 'string' || !Number.isFinite(r.t) || typeof r.s !== 'string') continue;
+    if (r.ok) {   // they got it
+      const b = bans.find(b => b.k === r.k && b.p?.t === r.t); if (!b || !await keyCheck(r.k, 'pardoned|' + r.k + '|' + r.t, r.s)) continue;
+      bans = bans.filter(q => q !== b); saveBans(); flash(b.n + ' is unbanned and can play again.', OWN_BG); if (modMenu.g.visible) drawModMenu(); continue;
+    }
+    if (r.k !== devPub || !banLeft() || r.t > Date.now() + 864e5) continue;
+    const at = +stored('cc_banat') || (+stored('cc_ban') - 24*3600000); if (r.t < at) continue;   // (a note from before this ban)
+    const x = pardText(r.k, r.t), good = r.a ? stored('cc_banby') === 'admin' && await certOk(r.a, r.e, r.cs) && await keyCheck(r.a, x, r.s) : await ownerCheck(x, r.s);   // admins can't undo the owner's bans
+    if (!good || !banLeft()) continue;
+    store('cc_ban', ''); paroleStay = Date.now() + 6000; sendPard?.([{ ok: 1, k: r.k, t: r.t, s: await devSign('pardoned|' + r.k + '|' + r.t) }], id);
+    flash('You\'ve been UNBANNED! Finding you a lobby…', 'rgba(20,90,40,.94)'); joinPublic();
+  }
+}
 // staff can fly: hold a trigger and you fly where that hand points. FLY stops at walls; NO-CLIP goes through them
 const flyDir = new V3(), flyQ = new THREE.Quaternion();
 function flyStep(dt) {
@@ -5618,6 +5674,8 @@ function modPages() {
         if (M.kickArm === p.id && performance.now() < M.kickT) { adm('kick', p.id); say('Kicked ' + p.name + '.'); M.sel = null; M.kickArm = null; }
         else { M.kickArm = p.id; M.kickT = performance.now() + 3000; } } }].filter(Boolean));
   }
+  page('BANS', bans.some(b => b.e > Date.now()) ? bans.filter(b => b.e > Date.now()).map(b => { const n = b.n.slice(0, 14), h = Math.ceil((b.e - Date.now())/3600000) + 'h';
+    return b.p ? { t: n + ': unbanned, waiting for them to play', dot: b.c, note: 1 } : b.k ? { t: 'UNBAN ' + n + '  ' + h, dot: b.c, f: () => unban(b) } : { t: n + ': can\'t be unbanned, ' + h + ' left', dot: b.c, note: 1 }; }) : [{ t: 'Nobody is banned.', note: 1 }]);
   page('EVERYONE', [{ t: 'ALL TO SAFE ROOM', f: () => { adm('safe'); say('Sent everyone to the safe room.'); } }, { t: 'END MONSTER ROUND', f: () => adm('end') }]);
   page('LEVELS', [{ t: 'YOUR LEVEL: ' + levelOf(totalXP).L, note: 1 }, { t: '+1 LEVEL', f: () => giveLevels(1) }, { t: '+10 LEVELS', f: () => giveLevels(10) }, { t: 'MAX LEVEL', f: () => giveLevels(MAX_LEVEL) }]);
   if (isOwner) {   // everyone they've made an admin, online or not. Taking it away works either way: it stops the next time that person plays
@@ -5754,7 +5812,7 @@ storeLamps.push(new V3(6.25, 2.6, -32.85));   // one of the moving store lamps l
   plate(0.8, 0.2, 256, 64, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.fillStyle = '#ff4a3a'; x.font = '900 40px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('STAFF ONLY', w/2, h/2 + 2); }, 7.05, 1.52, -29.98);
   const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.05), new THREE.MeshLambertMaterial({ color: '#3a2a1c' })); board.position.set(4.6, 1.45, -35.27); scene.add(board);
   const board2 = board.clone(); board2.position.x = 7.05; scene.add(board2);
-  plate(1.5, 0.3, 512, 102, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#c060ff'; x.font = '900 40px Nunito, sans-serif'; x.fillText('BAN HAMMER', w/2, 30); x.fillStyle = '#e8e0d0'; x.font = '700 22px Nunito, sans-serif'; x.fillText('HIT A PLAYER TO BAN THEM FOR 24 HOURS.', w/2, 66); x.fillText('GRIP HERE AGAIN TO PUT IT BACK.', w/2, 88); }, 7.05, 1.0, -35.28);
+  plate(1.5, 0.3, 512, 102, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#c060ff'; x.font = '900 40px Nunito, sans-serif'; x.fillText('THE GAUNTLET', w/2, 30); x.fillStyle = '#e8e0d0'; x.font = '700 22px Nunito, sans-serif'; x.fillText('HOLD GRIP AND POINT. LET GO TO SNAP.', w/2, 66); x.fillText('GRIP HERE AGAIN TO PUT IT BACK.', w/2, 88); }, 7.05, 1.0, -35.28);
   plate(1.5, 0.3, 512, 102, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ff4a3a'; x.font = '900 40px Nunito, sans-serif'; x.fillText('KICK HAMMER', w/2, 30); x.fillStyle = '#e8e0d0'; x.font = '700 22px Nunito, sans-serif'; x.fillText('GRIP TO TAKE IT. HIT A PLAYER TO KICK THEM.', w/2, 66); x.fillText('GRIP HERE AGAIN TO PUT IT BACK.', w/2, 88); }, 4.6, 1.0, -35.28);
 }
 // the hammers, built facing the way a hand's mesh does: the handle runs along -Y (where the controller points), the head's
@@ -5785,13 +5843,141 @@ function hamShine(M, t, held) {   // the head glows and slowly breathes, brighte
   const u = M.userData, k = 0.5 + 0.5*Math.sin(t*3); u.glow.material.opacity = 0.34 + k*0.14 + (held ? 0.12 : 0); u.metal.emissiveIntensity = 0.75 + k*0.25;
 }
 // on their racks in the staff room
-const HAMMERS = [{ kind: 'kick', rest: new V3(4.6, 1.34, -35.05) }, { kind: 'ban', rest: new V3(7.05, 1.34, -35.05) }];
+const HAMMERS = [{ kind: 'kick', rest: new V3(4.6, 1.34, -35.05) }, { kind: 'ban', rest: new V3(7.05, 1.54, -35.05) }];
 const HAMMER_REST = HAMMERS[0].rest;
 const HAMMER_REST_Q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, 1), new V3(0, -1, 0), new V3(1, 0, 0)));   // standing on the rack, head up, its name facing you
-for (const H of HAMMERS) { H.mesh = makeHammer(H.kind); scene.add(H.mesh); }
+// ---------- the gauntlet: a gold armoured glove with six stones that you wear over your hand. Hold the grip and your thumb and finger press
+// together, ready to snap, and everyone you point at lights up. Let go and it snaps: they're all banned for 24 hours. The trigger
+// lets everybody go again without snapping. ----------
+// (its shine is a picture of a lit metal ball, so the flashlight can't wash it out to white)
+const GA_SHINE = canvasTex(128, 128, (x, w, h) => {
+  x.fillStyle = '#0c0a10'; x.fillRect(0, 0, w, h); let g = x.createRadialGradient(50, 40, 4, 64, 64, 64); g.addColorStop(0, '#ffffff'); g.addColorStop(0.16, '#e8e0d4'); g.addColorStop(0.5, '#948a80'); g.addColorStop(0.8, '#3c3438'); g.addColorStop(0.93, '#5c5048'); g.addColorStop(1, '#8c7c68'); x.fillStyle = g; x.beginPath(); x.arc(64, 64, 64, 0, 7); x.fill();
+  g = x.createLinearGradient(0, 74, 0, 98); g.addColorStop(0, 'rgba(255,240,210,0)'); g.addColorStop(0.5, 'rgba(255,240,210,.34)'); g.addColorStop(1, 'rgba(255,240,210,0)'); x.fillStyle = g; x.fillRect(8, 74, 112, 24);
+});
+const GA_GOLD = new THREE.MeshMatcapMaterial({ vertexColors: true, matcap: GA_SHINE, fog: false }), GA_GEM = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+const GA_PIV = [new V3(), HAND_J[0][0], HAND_J[0][1], HAND_J[1][0], HAND_J[1][1], HAND_TH[0], HAND_TH[1]], GA_GEO = {};   // (which point each bone turns round)
+function gauntGeo(side) {
+  if (GA_GEO[side]) return GA_GEO[side];
+  const parts = GA_PIV.map(() => ({ gold: [], gem: [] })), gold = '#e0a52c', dark = '#8a5a14', t = new THREE.Object3D();
+  const put = (i, kind, geo, col) => parts[i][kind].push([geo.index ? geo.toNonIndexed() : geo, new THREE.Color(col)]);
+  const at = (geo, p, dir, sx = 1, sy = 1, sz = 1) => { t.position.copy(p); t.quaternion.setFromUnitVectors(new V3(0, 0, 1), dir.clone().normalize()); t.scale.set(sx, sy, sz); t.updateMatrix(); return geo.applyMatrix4(t.matrix); };   // its Z turned to face dir
+  const shell = (i, f, x0, y0, z0, x1, y1, z1, col) => {   // a smooth shell following the hand's own shape
+    const P = polygonize(f, x0, y0, z0, x1, y1, z1, 0.0055), N = new Float32Array(P.length), e = 0.001;
+    for (let k = 0; k < P.length; k += 3) { const [x, y, z] = [P[k], P[k + 1], P[k + 2]], a = f(x + e, y, z) - f(x - e, y, z), b = f(x, y + e, z) - f(x, y - e, z), c = f(x, y, z + e) - f(x, y, z - e), l = Math.hypot(a, b, c) || 1; N[k] = a/l; N[k + 1] = b/l; N[k + 2] = c/l; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); put(i, 'gold', g, col);
+  };
+  shell(0, (x, y, z) => palmD(x, y, z) - 0.0045, -0.04, -0.075, -0.06, 0.045, 0.055, 0.068, gold);
+  const digit = (i, A, B, rad, col) => {
+    const d = new V3().subVectors(B, A), n = d.clone().normalize();
+    shell(i, (x, y, z) => segD(x, y, z, A, B, rad), Math.min(A.x, B.x) - rad - 0.006, Math.min(A.y, B.y) - rad - 0.006, Math.min(A.z, B.z) - rad - 0.006, Math.max(A.x, B.x) + rad + 0.006, Math.max(A.y, B.y) + rad + 0.006, Math.max(A.z, B.z) + rad + 0.006, col);
+    for (const q of [0.2, 0.62]) put(i, 'gold', at(new THREE.TorusGeometry(rad + 0.0005, 0.0032, 6, 18), A.clone().addScaledVector(d, q), n), dark);   // the plates' edges
+  };
+  HAND_J.forEach((J, f) => { digit(1 + 2*f, J[0], J[1], 0.0198, gold); digit(2 + 2*f, J[1], J[2], 0.0186, '#f0bc48'); });
+  digit(NP - 2, HAND_TH[0], HAND_TH[1], 0.0192, gold); digit(NP - 1, HAND_TH[1], HAND_TH[2], 0.0174, '#f0bc48');
+  // the cuff, flaring out over the wrist
+  put(0, 'gold', new THREE.LatheGeometry([[0.03, 0.076], [0.036, 0.034], [0.041, 0.03], [0.046, 0.044], [0.053, 0.074], [0.05, 0.079], [0.03, 0.076]].reverse().map(([a, b]) => new THREE.Vector2(a, b)), 22).scale(0.86, 1, 1).translate(0, 0, 0.004), '#c98a1e');
+  for (const [y, a] of [[0.034, 0.0435], [0.073, 0.053]]) put(0, 'gold', new THREE.TorusGeometry(a, 0.0036, 6, 26).rotateX(Math.PI/2).scale(0.86, 1, 1).translate(0, y, 0.004), dark);
+  // the stones: four over the knuckles, one on the thumb and the big one on the back of the hand
+  const gem = (i, p, dir, rad, col) => { put(i, 'gem', at(new THREE.IcosahedronGeometry(rad, 2), p, dir, 1, 1, 0.65), col); put(i, 'gold', at(new THREE.TorusGeometry(rad*1.08, rad*0.28, 6, 18), p, dir), dark); };
+  const X = new V3(1, 0, 0); [['#b030ff', -0.0255], ['#2a7aff', -0.0055], ['#ff2030', 0.0145], ['#ff8a10', 0.0345]].forEach(([c, z]) => gem(0, new V3(0.0305, -0.031, z), X, 0.0082, c));
+  gem(0, new V3(0.031, 0.006, 0.004), X, 0.0155, '#ffe838');
+  const td = new V3(0.5, 0.1, -0.85).normalize(); gem(NP - 2, HAND_TH[0].clone().lerp(HAND_TH[1], 0.42).addScaledVector(td, 0.0185), td, 0.0075, '#20ff60');
+  return GA_GEO[side] = parts.map((P, i) => { const out = {}; for (const kind of ['gold', 'gem']) {
+    const n = P[kind].reduce((a, [g]) => a + g.attributes.position.count, 0); if (!n) continue;
+    const p = new Float32Array(n*3), m = new Float32Array(n*3), c = new Float32Array(n*3), O = GA_PIV[i]; let o = 0;
+    for (const [g, col] of P[kind]) { const A = g.attributes.position, B = g.attributes.normal; for (let v = 0; v < A.count; v++, o++) {
+      const w = side < 0 ? (v % 3 === 1 ? v + 1 : v % 3 === 2 ? v - 1 : v) : v;   // (mirrored for the left hand, so each triangle flips too)
+      p[o*3] = (A.getX(w) - O.x)*side; p[o*3 + 1] = A.getY(w) - O.y; p[o*3 + 2] = A.getZ(w) - O.z; m[o*3] = B.getX(w)*side; m[o*3 + 1] = B.getY(w); m[o*3 + 2] = B.getZ(w);
+      const k = kind === 'gem' ? 0.72 + 0.5*Math.max(0, B.getX(w)*0.6 - B.getY(w)*0.6 - B.getZ(w)*0.5) : 1; c[o*3] = col.r*k; c[o*3 + 1] = col.g*k; c[o*3 + 2] = col.b*k; } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); out[kind] = g;
+  } return out; });
+}
+function makeGauntlet(side = 1) {
+  const g = new THREE.Group(), geo = gauntGeo(side), bones = GA_PIV.map((P, i) => { const b = new THREE.Group(); for (const k of ['gold', 'gem']) if (geo[i][k]) b.add(new THREE.Mesh(geo[i][k], k === 'gold' ? GA_GOLD : GA_GEM)); return b; });
+  const sub = (a, b) => new V3((a.x - b.x)*side, a.y - b.y, a.z - b.z); g.add(bones[0]);
+  for (let f = 0; f < NF; f++) { bones[1 + 2*f].position.copy(sub(HAND_J[f][0], GA_PIV[0])); bones[0].add(bones[1 + 2*f]); bones[2 + 2*f].position.copy(sub(HAND_J[f][1], HAND_J[f][0])); bones[1 + 2*f].add(bones[2 + 2*f]); }
+  bones[NP - 2].position.copy(sub(HAND_TH[0], GA_PIV[0])); bones[0].add(bones[NP - 2]); bones[NP - 1].position.copy(sub(HAND_TH[1], HAND_TH[0])); bones[NP - 2].add(bones[NP - 1]);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_WHITE, color: '#ffc040', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.2, fog: false })); glow.scale.setScalar(0.3); glow.position.set(0.02*side, -0.02, 0); g.add(glow);
+  g.userData = { bones, glow, side, hy: 0 }; return g;
+}
+// How the fingers go. ready: the finger bent over with the thumb stretched across and pressed hard against its pad. done: the finger
+// has slapped down into the palm and the thumb has shot off past it
+const SNAP_Q = (() => {
+  const u1 = new V3().subVectors(HAND_TH[1], HAND_TH[0]).normalize(), u2 = new V3().subVectors(HAND_TH[2], HAND_TH[1]).normalize(), q = (a, b) => new THREE.Quaternion().setFromUnitVectors(a, b.clone().normalize()), z = a => new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), -a), line = q(u2, u1);
+  return { ready: [z(1.1), z(1.0), z(0.5), z(0.65), q(u1, new V3(-0.0535, -0.0258, 0.0115)), line], done: [z(1.5), z(1.65), z(0.6), z(0.8), q(u1, new V3(-0.03, -0.045, -0.04)), line] };
+})();
+const snQ = new THREE.Quaternion(), snE = new THREE.Euler(), snP = new V3();
+const gaMir = (q, side) => side < 0 ? snQ.set(q.x, -q.y, -q.z, q.w) : snQ.copy(q);
+function snapPose(m, G, st, dt) {   // st 1: holding it ready. m: the hand, G: the gauntlet on it
+  const u = m.userData, B = u.bones, s = u.side, now = performance.now(), since = (now - (u.snapAt ?? -1e9))/1000;
+  u.sr = (u.sr || 0) + ((st === 1 ? 1 : 0) - (u.sr || 0))*(1 - Math.exp(-13*dt));
+  const r = u.sr < 0.004 ? 0 : u.sr, d = since < 0.05 ? since/0.05 : since < 0.65 ? 1 : Math.max(0, 1 - (since - 0.65)/0.35), shake = st === 1 ? Math.sin(now*0.06)*0.022*r : 0;
+  const base = [-s*u.ct*1.1, -s*u.ct*1.3, -s*u.cg*1.15, -s*u.cg*1.35];
+  for (let i = 0; i < 6; i++) { const b = B[1 + i]; if (i < 4) snE.set(0, 0, base[i]); else snE.set(0, s*u.cth*(i === 4 ? 0.5 : 0.7), 0); b.quaternion.setFromEuler(snE);
+    if (r) b.quaternion.slerp(gaMir(SNAP_Q.ready[i], s), r); if (d) b.quaternion.slerp(gaMir(SNAP_Q.done[i], s), d); if (shake && i < 4) b.rotateZ(shake*(i < 2 ? 1 : 0.4)); }
+  G.position.copy(m.position); G.quaternion.copy(m.quaternion); G.scale.copy(m.scale); for (let i = 1; i < B.length; i++) G.userData.bones[i].quaternion.copy(B[i].quaternion);
+  const burstK = since < 0.5 ? 1 - since/0.5 : 0, gl = G.userData.glow; gl.material.opacity = 0.16 + r*(0.4 + 0.12*Math.sin(now*0.02)) + burstK*0.6; gl.scale.setScalar(0.3 + r*0.16 + burstK*1.3);
+  if (r > 0.5 && Math.random() < dt*26) { B[2].getWorldPosition(snP); emit(snP, ['#ffd24a', '#b030ff', '#2a7aff', '#ff2030', '#20ff60'][Math.floor(Math.random()*5)], 0.35, 0.5, -0.1); }   // sparks between the finger and thumb
+}
+function snapGo(m, loud = true) {   // SNAP
+  m.userData.snapAt = performance.now(); if (!loud) return; m.updateMatrixWorld(true); m.userData.bones[2].getWorldPosition(snP);
+  for (let k = 0; k < 18; k++) emit(snP, k % 3 ? '#ffd24a' : '#ffffff', 1.9, 0.6, 0);
+  const v = Math.max(0, 1 - snP.distanceTo(eyeH)/30); if (ac && v > 0.02) { const t = ac.currentTime + 0.03; noiseHit(t, 0.07, 3000, 1500, 1.3*v, 1.2); noiseHit(t, 0.035, 5200, 3800, 0.8*v, 1); tone('sine', 150, 28, t + 0.02, 1.3, 0.6*v); }
+}
+function turnToDust(p) {   // whoever it got crumbles away
+  if (!p.has) return; const a = p.avatar.position, k = p.avatar.scale.x; p.hideUntil = performance.now() + 5000;
+  for (let i = 0; i < 80; i++) { snP.set(a.x + (Math.random() - 0.5)*0.4*k, a.y + (0.15 - Math.random()*0.75)*k, a.z + (Math.random() - 0.5)*0.4*k); emit(snP, i % 3 ? '#6a5a4c' : p.color, 0.5, 1.6, -0.25); }
+}
+// who's lit up: a gold glow all over them, through walls, that only you see
+const GA = { on: false, marks: new Map(), worn: [null, null], beam: null, was: false };
+const GA_MARK = new THREE.MeshBasicMaterial({ color: '#ffb820', transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, fog: false });
+function mark(p) {
+  const list = [], roots = [p.avatar, ...p.hands, ...p.arms.flatMap(a => [a.upper, a.fore])];
+  for (const root of roots) root.traverseVisible(o => { if (o.isMesh && !o.userData.gaMark) list.push(o); });
+  GA.marks.set(p.id, list.map(o => { let c; if (o.isSkinnedMesh) { c = new THREE.SkinnedMesh(o.geometry, GA_MARK); c.bind(o.skeleton, o.bindMatrix); } else c = new THREE.Mesh(o.geometry, GA_MARK); c.frustumCulled = false; c.renderOrder = 50; c.userData.gaMark = true; o.add(c); return c; }));
+}
+function unmark(id) { const L = GA.marks.get(id); if (!L) return; for (const c of L) c.removeFromParent(); GA.marks.delete(id); }
+const gaA = new V3(), gaD = new V3(), gaB = new V3();
+function gauntAim(m) {   // the player you're pointing at (a little help with far-away ones)
+  gaA.copy(m.position); gaD.set(0, -1, 0).applyQuaternion(m.quaternion); let best = null, bs = 1;
+  for (const p of peers.values()) {
+    if (!p.has || p.owner || p.admin || !p.avatar.visible) continue;   // it doesn't work on staff
+    const k = p.avatar.scale.x; gaB.copy(p.avatar.position); gaB.y -= 0.25*k; gaB.sub(gaA); const along = gaB.dot(gaD); if (along < 0.15 || along > 60) continue;
+    const off = Math.sqrt(Math.max(0, gaB.lengthSq() - along*along))/(0.42*k + along*0.03); if (off < bs && losClear(gaA, p.avatar.position)) { bs = off; best = p; }
+  }
+  return best;
+}
+function gauntStop(snap) {   // let go: snap, or (snap false) call it off
+  const ids = [...GA.marks.keys()]; GA.on = false; ids.forEach(unmark); if (GA.beam) GA.beam.visible = false;
+  sendTool?.({ h: hamHand, k: 'ban', s: snap ? 2 : 0 }); if (!snap) return;
+  const h = hands[hamHand]; snapGo(h.mesh); pulse(h, 1, 250);
+  const got = ids.map(id => peers.get(id)).filter(p => p && !p.owner && !p.admin); if (!got.length) return;
+  for (const p of got) adm('ban', p.id);
+  flash('SNAP! Banned ' + got.map(p => p.name).join(', ') + ' for 24 hours. You can unban them in your mod menu.', OWN_BG);
+}
+function gauntTick(dt, pressed) {   // pressed: the grip went down on it just now, away from the rack
+  const h = hands[hamHand], m = h.mesh, ok = !dead && !meMonster && m.visible && !h.lost && (!GA.on || !GA.vr || (h.gp && renderer.xr.getSession()?.visibilityState === 'visible'));
+  if (pressed && ok && !GA.on) { GA.vr = !!h.gp; GA.on = true; GA.skip = false; sendTool?.({ h: hamHand, k: 'ban', s: 1 }); pulse(h, 0.4, 80); if (ac) tone('sine', 42, 80, ac.currentTime, 0.9, 0.35); }
+  if (GA.on) {
+    if (!ok) gauntStop(false);   // (you died, or the headset lost your controller: that's not letting go)
+    else if (!gripOf(h)) gauntStop(!GA.skip);
+    else {
+      const tr = (h.gp?.buttons?.[0]?.value || 0) > 0.6; if (tr && !GA.was && GA.marks.size) { [...GA.marks.keys()].forEach(unmark); GA.skip = true; flash('Let them all go. Nobody gets banned.', OWN_BG); } GA.was = tr;
+      for (const id of [...GA.marks.keys()]) { const p = peers.get(id); if (!p || !p.has || p.owner || p.admin) unmark(id); }
+      const p = tr ? null : gauntAim(m); if (p && !GA.marks.has(p.id)) { mark(p); GA.skip = false; pulse(h, 0.7, 60); if (ac) tone('sine', 520, 500, ac.currentTime, 0.12, 0.12); }
+      GA_MARK.opacity = 0.42 + 0.14*Math.sin(performance.now()*0.008);
+      if (!GA.beam) { GA.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 1, 6, 1, true).translate(0, -0.5, 0), new THREE.MeshBasicMaterial({ color: '#ffc040', transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); GA.beam.frustumCulled = false; scene.add(GA.beam); }
+      GA.beam.visible = true; GA.beam.position.copy(m.position); GA.beam.quaternion.copy(m.quaternion); GA.beam.scale.set(1, p ? p.avatar.position.distanceTo(m.position) : 14, 1); GA.beam.translateY(-0.13*m.scale.x);
+    }
+  }
+}
+for (const H of HAMMERS) { H.mesh = H.kind === 'ban' ? makeGauntlet(1) : makeHammer(H.kind); scene.add(H.mesh); }
+{ const g = HAMMERS[1].mesh, post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.12, 14), new THREE.MeshLambertMaterial({ color: '#2a2430' })), arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.28), post.material);
+  g.scale.setScalar(1.35); g.userData.bones.forEach((b, i) => { if (i > 0 && i < 5) b.rotation.z = -0.2; }); post.position.set(7.05, 1.39, -35.05); arm.position.set(7.05, 1.33, -35.13); scene.add(post, arm); }
 const hamPrev = new V3(), hamHead = new V3(), hamGrip = [false, false];
 let hamHand = -1, hamK = 0, hamCool = 0, doorStaff = null;
 function setHammer(i, k = hamK) {
+  if (GA.on) gauntStop(false);
   hamHand = i; hamK = k; sendTool?.({ h: i, k: HAMMERS[k].kind });
   if (i >= 0) { const M = HAMMERS[k].mesh; M.updateMatrixWorld(true); M.localToWorld(hamPrev.set(0, M.userData.hy, 0)); }
 }
@@ -5799,6 +5985,7 @@ function bonk(at, ban) {
   if (ac) { const t = ac.currentTime; tone('sine', ban ? 180 : 260, 50, t, ban ? 0.5 : 0.25, 0.5); tone('sawtooth', ban ? 90 : 120, 30, t, 0.25, 0.25, 600); if (ban) tone('square', 880, 220, t + 0.05, 0.4, 0.08, 2000); }
   for (let k = 0; k < (ban ? 60 : 24); k++) emit(at, ban ? (k % 2 ? '#a020ff' : '#ffffff') : (k % 2 ? '#ff1a1a' : '#ffee10'), ban ? 1.4 : 0.7, 0.7, -0.2);
 }
+const gauntOn = i => hamHand === i && HAMMERS[hamK].kind === 'ban';
 function hammerTick(dt) {
   const staff = isOwner || isAdmin, t = performance.now()/1000;
   if (doorStaff !== staff) {   // the door: see-through for staff (they walk through it), solid for everyone else
@@ -5806,28 +5993,37 @@ function hammerTick(dt) {
     staffDoorMat.opacity = staff ? 0.35 : 1; staffDoorMat.depthWrite = !staff; staffLed.material.color.set(staff ? '#30ff60' : '#ff2020');
   }
   if (!staff && hamHand >= 0) setHammer(-1);
+  let squeezed = false;
   for (let i = 0; i < 2; i++) {
     const h = hands[i], g = !dead && gripOf(h), down = g && !hamGrip[i]; hamGrip[i] = g;
     if (!down || !staff) continue;
     if (hamHand < 0) {
       const k = HAMMERS.findIndex(H => h.last.distanceTo(H.rest) < 0.3);
-      if (k >= 0) { setHammer(i, k); flash(HAMMERS[k].kind === 'ban' ? 'BAN HAMMER: hit a player with it to ban them from the game for 24 hours. Grip at its rack to put it back.' : 'KICK HAMMER: hit a player with it to kick them out of the room. Grip at the rack to put it back.', OWN_BG); }
-    } else if (hamHand === i && h.last.distanceTo(HAMMERS[hamK].rest) < 0.35) { setHammer(-1); flash('Hammer put back.', OWN_BG); }
+      if (k >= 0) { setHammer(i, k); flash(HAMMERS[k].kind === 'ban' ? 'THE GAUNTLET: hold the grip and point at players to light them up. Let go to snap: they\'re banned for 24 hours. Pull the trigger to let them off. Grip at its stand to take it off.' : 'KICK HAMMER: hit a player with it to kick them out of the room. Grip at the rack to put it back.', OWN_BG); }
+    } else if (hamHand === i && h.last.distanceTo(HAMMERS[hamK].rest) < 0.35) { setHammer(-1); flash(HAMMERS[hamK].kind === 'ban' ? 'Gauntlet put back.' : 'Hammer put back.', OWN_BG); }
+    else if (hamHand === i && HAMMERS[hamK].kind === 'ban') squeezed = true;
   }
   // other staff members' hammers
   for (const p of peers.values()) {
     const show = p.has && (p.owner || p.admin) && p.toolH >= 0;
     p.hams ||= {};
-    for (const kind of ['kick', 'ban']) {
+    {
+      const on = show && p.toolK === 'ban'; if (!on && p.gaunt) { scene.remove(p.gaunt); p.gaunt = null; p.hands.forEach(m => m.layers.set(0)); }
+      if (on && p.gauntH !== p.toolH && p.gaunt) { scene.remove(p.gaunt); p.gaunt = null; p.hands.forEach(m => m.layers.set(0)); }
+      if (on) { const m = p.hands[p.toolH]; if (!p.gaunt) { p.gaunt = makeGauntlet(m.userData.side); p.gauntH = p.toolH; scene.add(p.gaunt); } m.layers.mask = 0; p.gaunt.visible = m.visible; snapPose(m, p.gaunt, p.toolS, dt); }
+    }
+    for (const kind of ['kick']) {
       const on = show && (p.toolK || 'kick') === kind;
       if (on && !p.hams[kind]) { p.hams[kind] = makeHammer(kind); scene.add(p.hams[kind]); }
       const M = p.hams[kind]; if (!M) continue;
       M.visible = on; if (on) { const m = p.hands[p.toolH]; M.position.copy(m.position); M.quaternion.copy(m.quaternion); hamShine(M, t, true); }
     }
   }
-  HAMMERS.forEach((H, k) => { const held = hamHand >= 0 && k === hamK; if (!held) { H.mesh.position.copy(H.rest); H.mesh.quaternion.copy(HAMMER_REST_Q); } hamShine(H.mesh, t, held); });
+  HAMMERS.forEach((H, k) => { const held = hamHand >= 0 && k === hamK; if (H.kind === 'ban') { H.mesh.visible = !held; H.mesh.position.copy(H.rest); H.mesh.quaternion.copy(HAMMER_REST_Q); H.mesh.userData.glow.material.opacity = 0.22 + 0.08*Math.sin(t*3); return; } if (!held) { H.mesh.position.copy(H.rest); H.mesh.quaternion.copy(HAMMER_REST_Q); } hamShine(H.mesh, t, held); });
+  for (let i = 0; i < 2; i++) { const on = gauntOn(i), m = hands[i].mesh; m.layers.mask = on ? 0 : 1; if (on && !GA.worn[i]) { GA.worn[i] = makeGauntlet(m.userData.side); scene.add(GA.worn[i]); } if (GA.worn[i]) GA.worn[i].visible = on && m.visible; }   // (it's worn instead of your bare hand)
   if (hamHand < 0) return;
   const H = HAMMERS[hamK], M = H.mesh, m = hands[hamHand].mesh;
+  if (H.kind === 'ban') { gauntTick(dt, squeezed); snapPose(m, GA.worn[hamHand], GA.on ? 1 : 0, dt); return; }
   M.position.copy(m.position); M.quaternion.copy(m.quaternion);
   M.updateMatrixWorld(true); M.localToWorld(hamHead.set(0, M.userData.hy, 0));
   const sp = hamPrev.distanceTo(hamHead)/Math.max(dt, 1e-3); hamPrev.copy(hamHead);
@@ -5839,9 +6035,8 @@ function hammerTick(dt) {
     const dh = hamHead.distanceTo(a), db = Math.hypot(hamHead.x - a.x, hamHead.y - (a.y - 0.35*sc), hamHead.z - a.z);
     if (Math.min(dh, db) > 0.3*sc) continue;
     hamCool = performance.now() + 1200;
-    bonk(hamHead, H.kind === 'ban'); pulse(hands[hamHand], 1, 200);
-    if (H.kind === 'ban') { adm('ban', p.id); flash('BANNED ' + p.name + ' for 24 hours!', OWN_BG); }
-    else { adm('kick', p.id); flash('BONK! Kicked ' + p.name + '.', OWN_BG); }
+    bonk(hamHead); pulse(hands[hamHand], 1, 200);
+    { adm('kick', p.id); flash('BONK! Kicked ' + p.name + '.', OWN_BG); }
     break;
   }
 }const mmL = new V3();
@@ -5927,7 +6122,7 @@ function cheekTick(dt) {
     const h = hands[i];
     if (dt > 0) { kA.copy(h.last).sub(h.prev).divideScalar(dt); h.v.lerp(kA, 0.5); }
     h.prev.copy(h.last);
-    const grip = mode === 'vr' && gripOf(h) && !armGone(h);
+    const grip = mode === 'vr' && gripOf(h) && !armGone(h) && !gauntOn(i);
     if (grip && !h.grip && !meMonster) {                     // just squeezed: grab the closest thing in reach
       let best = null, bestD = GRAB_R + 0.02;
       for (const [k, o] of loose) {
@@ -9802,7 +9997,7 @@ function lootTick(dt) {
   }
   const can = mode && !dead && !meMonster;
   for (let i = 0; i < 2; i++) {
-    const h = hands[i], grip = can && gripOf(h) && !armGone(h);
+    const h = hands[i], grip = can && gripOf(h) && !armGone(h) && !gauntOn(i);
     if (grip && !lootGripWas[i] && !handLoot[i]) {
       let best = null, bd = 0.22;
       for (const L of loot) if (L.on && L.hand < 0) { const d = h.last.distanceTo(L.g.position.clone().setY(L.g.position.y + 0.08)); if (d < bd) { bd = d; best = L; } }
