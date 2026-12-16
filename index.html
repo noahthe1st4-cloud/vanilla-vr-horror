@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b81';   // bump on every upload: players on older copies get updated
+const BUILD = 'b82';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -576,6 +576,8 @@ function loadSfx() {
       for (let i = 0; i + w < d.length; i += w) { let q = 0; for (let k = 0; k < w; k += 2) q += d[i + k]*d[i + k]; e.push(Math.sqrt(q*2/w)); top = Math.max(top, e[e.length - 1]); }
       buf.from = Math.max(0, e.findIndex(v => v > top*0.3) - 1)/50; buf.gain = clamp(0.42/Math.max(0.02, top), 0.4, 4); SFX[n] = buf;
     }).catch(e => console.warn('could not load ' + n, e));
+  for (const n of ['hello', 'stalker'])
+    fetch(n + '.wav').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => { SFX[n] = buf; }).catch(e => console.warn('could not load ' + n, e));
   makePartyMusic().then(buf => {
     const s = ac.createBufferSource(); s.buffer = buf; s.loop = true;
     const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2500;   // (ceiling speakers, a room away)
@@ -849,8 +851,8 @@ function furPatch(mat, tip = 2.6) {
     sh.fragmentShader = 'uniform sampler2D uFur;\nvarying float vSh;\nvarying vec2 vFuv;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
 if (vSh > 0.01) { float hF = texture2D(uFur, vFuv).r; if (hF < vSh*0.86 + 0.06) discard; }
-if (vSh > -0.5) diffuseColor.rgb *= mix(0.5, ${tip.toFixed(1)}, max(vSh, 0.0)*max(vSh, 0.0));`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vSh > -0.5) totalEmissiveRadiance *= 0.02 + 0.16*vSh*vSh;');   // (your colour only just shows, at the very tips)
+if (vSh > -0.5) { vec3 hue = emissive*3.33; float dye = smoothstep(0.05, 0.12, max(hue.r, max(hue.g, hue.b))); diffuseColor.rgb = mix(diffuseColor.rgb*mix(0.5, ${tip.toFixed(1)}, max(vSh, 0.0)*max(vSh, 0.0)), hue*mix(0.5, 0.95, max(vSh, 0.0)), dye*0.94); }`)   // (dyed your colour all the way down, darker at the roots)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vSh > -0.5) totalEmissiveRadiance *= 0.1 + 0.2*vSh*vSh;');   // (and a little of it shows in the dark)
   };
   return mat;
 }
@@ -878,7 +880,7 @@ function furGeo(src, layers, len, uv, keep = null) {
 }
 const furUV = (x, y, z, nx, ny, nz) => { const a = Math.abs(nx), b = Math.abs(ny), c = Math.abs(nz); return a > b && a > c ? [z, y] : b > c ? [x, z] : [x, y]; };
 const FUR_COL = '#232224';
-// Fur for arms and fists: black like the body, with your colour only in the very tips
+// Fur for arms and fists: your colour, like the body (the shader takes it from the emissive colour; nearly-black colours stay black)
 function furMat(color) { return furPatch(new THREE.MeshLambertMaterial({ color: FUR_COL, emissive: color, emissiveIntensity: 0.3 })); }
 // Far away you can't see strands, so only the skin is drawn there; and nothing at all when it's well behind you.
 const furC = new THREE.Vector3(), furD = new THREE.Vector3();
@@ -1482,9 +1484,10 @@ function stepVR(dt) {
   else if (col[0] || col[1]) {
     const s = velAvg.length();
     if (s > VEL_LIMIT) {
-      const jm = meMonster ? 1.3 : JUMP_MULT, mj = meMonster ? 7.5 : MAX_JUMP;   // the monster is stronger
+      const jm = meMonster ? 1.3 : JUMP_MULT, mj = meMonster ? 7.5 : MAX_JUMP, bk = speedK();   // the monster is stronger
       if (s * jm > mj) vel.copy(velAvg).setLength(mj);
       else vel.copy(velAvg).multiplyScalar(jm);
+      if (bk !== 1) { vel.x *= bk; vel.z *= bk; vel.y *= 1 + (bk - 1)*0.3; }   // (a speed boost: much further along, only a bit higher)
     }
   }
   // lying on the floor with no hand down: you don't slide along it, you stop
@@ -3392,6 +3395,7 @@ function prey() {
   for (const p of peers.values()) if (p.has && !(deadUntil.get(p.id) > now)) out.push({ id: p.id, head: p.tHead });
   return out;
 }
+var sendStk = null;
 const isLeader = () => [selfId, ...[...peers.values()].filter(p => (p.map || 'mall') === curMap).map(p => p.id)].sort()[0] === selfId;   // (each map's monster is run by someone on that map)
 const lkEye = new V3(), lkFwd = new V3();
 function lurkBrain(dt) {
@@ -3725,7 +3729,7 @@ function deathTick(dt) {
     if (k < SCARE_HIT) { T.x += (Math.random() - 0.5)*0.02; T.y += (Math.random() - 0.5)*0.02; T.z += (Math.random() - 0.5)*0.02; }
     headWorld(tA); rig.position.add(tB.copy(T).sub(tA)); rig.updateMatrixWorld(true); lastRigPos.copy(rig.position);
     if (k > SCARE_HIT) { blackout.visible = true; blackout.material.opacity = 1; }
-    if (k > SCARE_END - 0.2) { dead = null; respawn(); }
+    if (k > SCARE_END - 0.2) { dead = null; respawn(); flash(MON_NAME[curMap] + ' GOT YOU', 'rgba(110,10,14,.92)'); }
     return;
   }
   // it holds you up off the ground by the throat, face to face; when it's done it lets you drop
@@ -3754,7 +3758,7 @@ const lkFoot = [0, 0], gutsCurve = new THREE.CatmullRomCurve3([new V3(), new V3(
 let lkSmoke = 0, chasedMe = false;
 function lurkTick(dt) {
   const now = performance.now();
-  const paused = monsterOn() || ADM.lurkOff;
+  const paused = monsterOn() || ADM.lurkOff || ADM.monOff.has(curMap);
   const limbs = !paused && !lkSpider;   // the spider kills with its jaws: the old body's arms stay hidden
   lkAv.visible = !paused && !lkSpider; for (const a of lkArms) a.upper.visible = a.fore.visible = limbs; for (const m of lkHands) m.visible = limbs;
   if (lkSpider) {
@@ -3764,7 +3768,9 @@ function lurkTick(dt) {
     // legs scuttle faster the faster it moves; standing still it just twitches; mid-kill its legs scrabble and clench
     if (lkMix) lkMix.update(dt*(lkRate ? lkRate() : LK.kill ? 0.6 : LK.speed > 0.2 ? 0.2 + LK.speed*0.36 : 0.12));
   }
-  if (paused) { LK.kill = null; guts.visible = false; playerMonsterTick(dt); deathFade(dt); return; }
+  if (paused) { LK.kill = null; guts.visible = false; playerMonsterTick(dt); deathFade(dt);
+    if (!monsterOn()) { const on = foeHunts(); chaseXP(on); if (on && !chasedMe) for (const h of hands) pulse(h, 0.8, 300); chasedMe = on; if (on && !dead) { vignette.visible = true; vignette.material.opacity = 0.75 + 0.25*Math.sin(now/200); } }   // (this map's main monster is off, but the others aren't)
+    return; }
   if (room === null || isLeader()) {
     lurkBrain(dt);
     LK.sendT -= dt;
@@ -3870,6 +3876,7 @@ function resetLurker() {
   if (mapLkAt) LK.pos.copy(mapLkAt); else LK.pos.set(0, 0, 14); LK.net.copy(LK.pos); LK.yaw = LK.netYaw = Math.PI; LK.st = 'wander'; LK.tgt = null; LK.goal = null; LK.kill = null; LK.path = [];
   LK.vel.set(0, 0, 0); LK.lunge = 0; LK.stumble = 0; LK.wind = 0; LK.cue = 0; LK.aimYaw = null; LK.track.clear(); LK.hunger = 0.3;
   deadUntil.clear(); resetFoes();
+  if (ADM.monOff.has(curMap)) { LK.pos.y = -50; LK.net.copy(LK.pos); }
 }
 
 // ---------- Be the Monster: press PLAY on the pedestal in the safe store and you become the Lurker for 3 minutes ----------
@@ -5231,6 +5238,7 @@ async function connect(roomName) {
     let getEat; [sendEat, getEat] = action('eat');
     getEat(d => { if (d && (d.m || 'mall') === curMap && typeof d.v === 'string' && [d.x, d.y, d.z].every(Number.isFinite) && !LK.kill) beginKill(d.v, d); });
     let getFoe; [sendFoe, getFoe] = action('foe'); getFoe((d, id) => onFoe(d, id));
+    let getStk; [sendStk, getStk] = action('stk'); getStk((d, id) => onStk(d, id));
     let getCheek; [sendCheek, getCheek] = action('cheek');
     getCheek((d, id) => onCheekMsg(d, id));
     let getGate; [sendGate, getGate] = action('gate');
@@ -5404,7 +5412,18 @@ function relabel(p) {
   p.avatar.add(u.label);
 }
 // what the owner has switched on (every game keeps a copy) and what it means for you
-const ADM = { lurkOff: false, frozen: new Set(), muted: new Set() };
+// every monster's name, for the mod menu and for when one gets you. (mall, play and tv are those maps' main monsters)
+const MON_NAME = { mall: 'PARTY MONSTER', balloons: 'BALLOON MAN', stalker: 'THE STALKER', play: 'YELLOW SMILEY', gallops: 'CAROUSEL HORSE', jack: 'JACK IN THE BOX', tv: 'SKINLESS GORILLA', neighbor: 'MANNEQUIN MAN', signoff: 'TV HEAD' };
+function monSet(k, on) {
+  if (!MON_NAME[k]) return;
+  if (on) ADM.monOff.delete(k); else ADM.monOff.add(k);
+  if (k === 'stalker') { if (!on) stalkEnd(); }
+  else if (k === curMap) { LK.kill = null; LK.tgt = null; LK.goal = null; LK.path = []; LK.st = 'wander'; LK.pos.copy(mapLkAt || LK.pos.set(0, 0, 14)); if (!on) LK.pos.y = -50; LK.net.copy(LK.pos); }
+  else for (const f of FOES) if (f.kind === k) { f.tgt = null; f.goal = null; f.path = []; }
+}
+let mySpeed = 1;   // staff can give themselves a speed boost
+const speedK = () => isOwner || isAdmin ? mySpeed : 1;
+const ADM = { monOff: new Set(), lurkOff: false, frozen: new Set(), muted: new Set() };
 const admSeen = new Set();
 let adminFrozen = false, ownerFly = 0;   // 0 off, 1 flying (walls stop you), 2 no-clip (straight through anything)
 const OWN_BG = 'rgba(150,110,20,.92)';
@@ -5440,6 +5459,8 @@ function applyAdm(d, from, rank = 'owner') {
   if (rank === 'admin' && !all && targetStaff) return;
   switch (d.c) {
     case 'lurk': ADM.lurkOff = !on; if (fromOwner) flash(on ? who + ' let the monster loose again.' : who + ' put the monster to sleep.', OWN_BG); break;
+    case 'mon': { const [k, o] = d.a.split(':'); if (!MON_NAME[k] || !all) break; monSet(k, o === '1'); if (fromOwner) flash(who + ' turned ' + MON_NAME[k] + (o === '1' ? ' on.' : ' off.'), OWN_BG); break; }
+    case 'stalk': if (me) stalkCall(); break;
     case 'freeze':
       if (on) ADM.frozen.add(d.v); else ADM.frozen.delete(d.v);
       if (me) { adminFrozen = on; flash(on ? who + ' froze you.' : who + ' unfroze you.', OWN_BG); }
@@ -5486,6 +5507,7 @@ function applyAdm(d, from, rank = 'owner') {
 }
 // when the owner leaves, whatever they switched on switches off
 function ownerGone() {
+  for (const k of [...ADM.monOff]) monSet(k, true);
   if (!ADM.lurkOff && !ADM.frozen.size && !ADM.muted.size && !adminFrozen) return;
   ADM.lurkOff = false; ADM.frozen.clear(); ADM.muted.clear(); adminFrozen = false;
 }
@@ -5495,6 +5517,7 @@ function staffHello(id) {
   if (isOwner) for (const k of [...revoked].slice(-20)) adm('ungrant', '*', k, id);
   if (hamHand >= 0) sendTool?.({ h: hamHand }, id);
   if (ADM.lurkOff) adm('lurk', '*', '0', id);
+  for (const k of ADM.monOff) adm('mon', '*', k + ':0', id);
   for (const v of ADM.frozen) adm('freeze', v, '1', id);
   for (const v of ADM.muted) adm('mute', v, '1', id);
 }
@@ -5564,7 +5587,9 @@ function drawModMenu() {
   text(isOwner ? '\u2605 OWNER MENU' : '\u25C6 ADMIN MENU', 24, 44, '900 40px Nunito, sans-serif', isOwner ? '#ffd34a' : '#6ad0ff');
   btn(770, 16, 115, 56, 'CLOSE', () => { M.g.visible = false; }, '#5a1a1a');
   if (isOwner) btn(540, 16, 215, 56, M.view === 'admins' ? 'BACK' : 'ADMINS (' + adminList.length + ')', () => { M.view = M.view === 'admins' ? '' : 'admins'; M.apage = 0; M.revArm = null; }, '#1a3a5a', M.view === 'admins');
+  btn(370, 16, 160, 56, M.view === 'mods' ? 'BACK' : 'MODS', () => { M.view = M.view === 'mods' ? '' : 'mods'; }, '#4a1a5a', M.view === 'mods');
   if (isOwner && M.view === 'admins') { drawAdminList(x, text, btn); M.tex.needsUpdate = true; return; }
+  if (M.view === 'mods') { drawModsPage(text, btn); M.tex.needsUpdate = true; return; }
   text('EVERYONE', 24, 100, '800 22px Nunito, sans-serif', '#cbbf9f');
   btn(15, 118, 210, 64, ADM.lurkOff ? 'MONSTER: OFF' : 'MONSTER: ON', () => adm('lurk', '*', ADM.lurkOff ? '1' : '0'), undefined, ADM.lurkOff);
   btn(235, 118, 210, 64, 'END ROUND', () => adm('end'));
@@ -5626,6 +5651,29 @@ function drawModMenu() {
   btn(600, 604, 140, 72, '+10 LEVELS', () => giveLevels(10), '#2a4a1a');
   btn(750, 604, 135, 72, 'MAX', () => giveLevels(MAX_LEVEL), '#4a3a0a');
   M.tex.needsUpdate = true;
+}
+// the MODS page: your speed, going to any map, switching single monsters off (for everybody), and calling the stalker
+function drawModsPage(text, btn) {
+  const M = modMenu, head = (t, y) => text(t, 24, y, '800 22px Nunito, sans-serif', '#cbbf9f');
+  head('MY SPEED', 98);
+  [[1, 'NORMAL'], [1.5, 'FAST'], [2, 'FASTER'], [3, 'INSANE']].forEach(([k, t], i) => btn(15 + i*220, 114, 210, 60, t, () => { mySpeed = k; flash(k === 1 ? 'Normal speed.' : 'Speed boost: ' + k + ' times as fast.', OWN_BG); }, undefined, mySpeed === k));
+  head('TELEPORT TO', 198);
+  [['mall', 'FUNPLEX'], ['play', 'WIGGLE WORLD'], ['tv', 'SUNNY STREET']].forEach(([id, t], i) => btn(15 + i*293, 214, 283, 60, t, () => {
+    if (dead) return; if (meMonster) { if (holdV) dropVictim(false); endMonster(); }
+    WAYS.cool = performance.now() + 2500; if (id === curMap) respawn(); else chooseMap(id);
+  }, '#1a3a5a', curMap === id));
+  head('MONSTERS, FOR EVERYONE (TOUCH ONE TO TURN IT ON OR OFF)', 298);
+  [['mall', 'balloons', 'stalker'], ['play', 'gallops', 'jack'], ['tv', 'neighbor', 'signoff']].forEach((L, c) => {
+    text(['FUNPLEX', 'WIGGLE WORLD', 'SUNNY STREET'][c], 156 + c*293, 326, '800 19px Nunito, sans-serif', '#8a8070', 'center');
+    L.forEach((k, j) => { const off = ADM.monOff.has(k); btn(15 + c*293, 342 + j*68, 283, 60, (k === 'stalker' ? 'STALKER, ALL MAPS' : MON_NAME[k]) + (off ? ': OFF' : ': ON'), () => adm('mon', '*', k + (off ? ':1' : ':0')), off ? '#5a1a1a' : '#2a4a1a'); });
+  });
+  head('SPAWN THE STALKER', 572);
+  const p = M.sel && peers.get(M.sel);
+  btn(15, 590, 430, 72, 'ON ME', () => { if (ADM.monOff.has('stalker')) flash('The stalker is turned off.', OWN_BG); else if (!stalkCall()) flash('The stalker is already here.', OWN_BG); else if (isSafe(headWorld(tA))) flash('He comes when you leave the safe room.', OWN_BG); }, '#5a1a1a');
+  btn(455, 590, 430, 72, p ? 'ON ' + String(p.name).slice(0, 14) : 'ON SOMEONE RANDOM', () => {
+    const L = [...peers.values()].filter(q => q.has && (isOwner || !(q.owner || q.admin))), q = p || L[Math.floor(Math.random()*L.length)];
+    if (ADM.monOff.has('stalker')) flash('The stalker is turned off.', OWN_BG); else if (!q) flash('Nobody else is on this map.', OWN_BG); else { adm('stalk', q.id); flash('Sent the stalker after ' + q.name + '.', OWN_BG); }
+  }, '#5a1a1a');
 }
 // the owner's ADMINS page: everyone they've made an admin, online or not, each with a REMOVE button
 const AL_PER = 7;
@@ -6335,8 +6383,8 @@ let roomChain = Promise.resolve();
 function goRoom(key, shown) { roomChain = roomChain.then(() => goRoomNow(key, shown)).catch(() => {}); return roomChain; }
 async function goRoomNow(key, shown) {
   const old = room; room = null;
-  sendPose = sendProf = sendCheek = sendGate = sendLurk = sendEat = sendFoe = sendBem = sendRip = sendSplit = sendOwn = sendAdm = sendStaff = sendRevk = sendTool = sendCall = sendHold = sendMapC = null; addStreamTo = removeStreamAll = null;
-  ADM.lurkOff = false; ADM.frozen.clear(); ADM.muted.clear(); adminFrozen = false;
+  sendPose = sendProf = sendCheek = sendGate = sendLurk = sendEat = sendFoe = sendStk = sendBem = sendRip = sendSplit = sendOwn = sendAdm = sendStaff = sendRevk = sendTool = sendCall = sendHold = sendMapC = null; addStreamTo = removeStreamAll = null;
+  ADM.lurkOff = false; ADM.monOff.clear(); ADM.frozen.clear(); ADM.muted.clear(); adminFrozen = false; stalkEnd(true);
   try { await old?.leave?.(); } catch(e) {}
   for (const id of [...peers.keys()]) removePeer(id);
   for (const o of loose.values()) scene.remove(o.mesh);
@@ -8692,7 +8740,7 @@ function exitDoor(id, x, y, z, ry) {
   const b = (w, h, d, m, px, py, pz) => { const o = new THREE.Mesh(UBOX, m); o.scale.set(w, h, d); o.position.set(px, py + y, pz); g.add(o); return o; };
   const blue = lam('#2b56b4', '#2b56b4', 0.3), yel = lam('#f2bd2c', '#f2bd2c', 0.3); b(0.96, 2.04, 0.05, blue, 0, 1.02, 0.01); for (const s of [-1, 1]) b(0.09, 2.16, 0.09, yel, s*0.52, 1.08, 0.03); b(1.13, 0.09, 0.09, yel, 0, 2.12, 0.03); for (const py of [0.5, 1.4]) b(0.66, 0.66, 0.03, lam('#3f78e0', '#3f78e0', 0.25), 0, py, 0.035);
   const k = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), yel); k.position.set(0.37, 1.0 + y, 0.09); g.add(k);
-  const s = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.3), new THREE.MeshBasicMaterial({ map: canvasTex(440, 120, (c, w, h) => { c.fillStyle = '#16256a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#f5c02e'; c.lineWidth = 9; c.strokeRect(5, 5, w - 10, h - 10); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffd84a'; c.font = '900 46px Nunito, sans-serif'; c.fillText('BACK TO THE', w/2, 38); c.fillStyle = '#fff'; c.fillText('FUNPLEX', w/2, 84); }) })); s.position.set(0, 2.36 + y, 0.04); g.add(s);
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.3), new THREE.MeshBasicMaterial({ map: canvasTex(440, 120, (c, w, h) => { c.fillStyle = '#16256a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#f5c02e'; c.lineWidth = 9; c.strokeRect(5, 5, w - 10, h - 10); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffd84a'; c.font = '900 46px Nunito, sans-serif'; c.fillText('BACK TO' + (id === 'tv' ? '' : ' THE'), w/2, 38); c.fillStyle = '#fff'; c.fillText(id === 'tv' ? 'WIGGLE WORLD' : 'FUNPLEX', w/2, 84); }) })); s.position.set(0, 2.36 + y, 0.04); g.add(s);
   WAYS.doors.push({ id, g, y, was: true });
 }
 function wayGo(id) {
@@ -8701,6 +8749,11 @@ function wayGo(id) {
   // out of Wiggle World's door you come back out of the play tube you went in by (not the safe store)
   if (from === 'play' && curMap === 'mall') {
     rig.rotation.set(0, Math.PI/2, 0); rig.updateMatrixWorld(true); teleportHead(80.6, 6.3, -23); lastGood.copy(rig.position);
+  }
+  // and out of Sunny Street's door you're back at the far end of Wiggle World, by the doorway you went in by, with nothing waiting right beside it
+  if (from === 'tv' && curMap === 'play') {
+    const O = MAPS.play.O; rig.rotation.set(0, -Math.PI/2, 0); rig.updateMatrixWorld(true); teleportHead(O.x - 46.8, 1.35, O.z + 33); lastGood.copy(rig.position);
+    if (!othersHere()) { const p = foeSpot(0, tA.set(O.x + 12, 0, O.z), 16); if (p && !ADM.monOff.has('play')) { LK.pos.copy(p); LK.net.copy(p); } for (const f of FOES) if (f.pos.distanceTo(rig.position) < 22) { const q = foeSpot(0, tA.set(O.x + 8, 0, O.z + 8), 18); if (q) { f.pos.copy(q); f.net.copy(q); } } }
   }
 }
 // soft-play pillars round the mouth of the play tube
@@ -8720,7 +8773,7 @@ function waysTick(dt) {
   }
   // the doorway at the far end of Wiggle World: get past everything in there and walk on through to Sunny Street
   if (curMap === 'play') { const O = MAPS.play.O; if (inRoom(p, O.x - 51, O.x - 48.95, -0.5, 2.8, O.z + 32.1, O.z + 33.9)) { wayGo('tv'); return; } }
-  for (const D of WAYS.doors) { if (D.id !== curMap) continue; let on = false; for (let i = 0; i < 2; i++) { if (!toyHand(i)) continue; const q = D.g.worldToLocal(TOY.v.copy(hands[i].tip)); if (Math.abs(q.x) < 0.5 && q.y > D.y + 0.1 && q.y < D.y + 2.1 && q.z < 0.12 && q.z > -0.3) on = true; } if (on && !D.was) wayGo('mall'); D.was = on; }
+  for (const D of WAYS.doors) { if (D.id !== curMap) continue; let on = false; for (let i = 0; i < 2; i++) { if (!toyHand(i)) continue; const q = D.g.worldToLocal(TOY.v.copy(hands[i].tip)); if (Math.abs(q.x) < 0.5 && q.y > D.y + 0.1 && q.y < D.y + 2.1 && q.z < 0.12 && q.z > -0.3) on = true; } if (on && !D.was) wayGo(D.id === 'tv' ? 'play' : 'mall'); D.was = on; }
 }
 function toysTick(dt) {
   headWorld(TOY.head); waysTick(dt);
@@ -8730,11 +8783,11 @@ function toysTick(dt) {
 
 // =====================================================================================================================
 // ---------- MORE MONSTERS: besides the map's own. They make no sound at all until they catch you. Each hunts in its own way, and each can be beaten:
-//   the FUNPLEX      MR. BALLOONS    never loses you, even through walls, but he only walks
-//   WIGGLE WORLD     GALLOPS         a carousel horse. Charges dead straight: step aside, or let it hit a wall
-//                    JACK            comes in leaps, and each one is aimed before it starts
-//   SUNNY STREET     THE NEIGHBORS   only move while nobody's looking at them
-//                    MR. SIGNOFF     has a television for a head and can't see a thing. He hears you move. Stand still
+//   the FUNPLEX      BALLOON MAN     never loses you, even through walls, but he only walks
+//   WIGGLE WORLD     CAROUSEL HORSE  charges dead straight: step aside, or let it hit a wall
+//                    JACK IN THE BOX comes in leaps, and each one is aimed before it starts
+//   SUNNY STREET     MANNEQUIN MAN   only moves while nobody's looking at him
+//                    TV HEAD         has a television for a head and can't see a thing. He hears you move. Stand still
 // One player per map runs them (the same one who runs the map's monster) and tells the others ten times a second; whether one
 // has caught YOU is decided on your own headset, so what you dodge on your screen, you dodged. Each is one skinned mesh: one draw call.
 // =====================================================================================================================
@@ -8884,11 +8937,11 @@ const FOE_MODEL = {
 // what each is like: h = where its face is, r = how close it has to get, top = its running speed
 const FOE_KIND = {
   crawler: { name: 'A PARTY CRAWLER', ai: 'pounce', h: 1.05, f: 0.75, r: 0.85, tall: 1.5, roam: 1.7, top: 5.0, sight: 22, fov: -0.1, hear: 2.6, turn: 2.6, acc: 5 },
-  balloons: { name: 'MR. BALLOONS', ai: 'stalk', h: 2.5, f: 0.25, r: 0.8, tall: 2.7, roam: 1.3, top: 3.0, sight: 30, fov: -0.4, hear: 3.4, turn: 2.2, acc: 3 },
-  gallops: { name: 'GALLOPS', ai: 'charge', h: 1.75, f: 1.2, r: 1.0, tall: 2.1, roam: 2.2, top: 3.8, sight: 34, fov: -0.2, hear: 2.4, turn: 2.4, acc: 6 },
-  jack: { name: 'JACK', ai: 'hop', h: 2.1, f: 0.2, r: 0.9, tall: 2.3, roam: 3.4, top: 7.2, sight: 24, fov: -0.5, hear: 2.8, turn: 9, acc: 60 },
-  neighbor: { name: 'A NEIGHBOR', ai: 'freeze', h: 1.6, f: 0.15, r: 0.75, tall: 1.8, roam: 0, top: 4.9, sight: 26, fov: -2, hear: 0, turn: 14, acc: 30 },
-  signoff: { name: 'MR. SIGNOFF', ai: 'listen', h: 2.2, f: 0.25, r: 0.8, tall: 2.4, roam: 1.4, top: 5.3, sight: 0, fov: 2, hear: 3.1, turn: 2.3, acc: 4 }
+  balloons: { name: 'BALLOON MAN', ai: 'stalk', h: 2.5, f: 0.25, r: 0.8, tall: 2.7, roam: 1.3, top: 3.0, sight: 30, fov: -0.4, hear: 3.4, turn: 2.2, acc: 3 },
+  gallops: { name: 'CAROUSEL HORSE', ai: 'charge', h: 1.75, f: 1.2, r: 1.0, tall: 2.1, roam: 2.2, top: 3.8, sight: 34, fov: -0.2, hear: 2.4, turn: 2.4, acc: 6 },
+  jack: { name: 'JACK IN THE BOX', ai: 'hop', h: 2.1, f: 0.2, r: 0.9, tall: 2.3, roam: 3.4, top: 7.2, sight: 24, fov: -0.5, hear: 2.8, turn: 9, acc: 60 },
+  neighbor: { name: 'MANNEQUIN MAN', ai: 'freeze', h: 1.6, f: 0.15, r: 0.75, tall: 1.8, roam: 0, top: 4.9, sight: 26, fov: -2, hear: 0, turn: 14, acc: 30 },
+  signoff: { name: 'TV HEAD', ai: 'listen', h: 2.2, f: 0.25, r: 0.8, tall: 2.4, roam: 1.4, top: 5.3, sight: 0, fov: 2, hear: 3.1, turn: 2.3, acc: 4 }
 };
 const FOE_MAP = { mall: [['balloons']], play: [['gallops', 0, 12, 13], ['jack', 0, -16, 12]], tv: [['neighbor', 0], ['signoff']]   // (the numbers: the patch of the map it keeps coming back to) 
 }, FOE_SETS = {}, FOE_GEO = {};
@@ -8915,7 +8968,7 @@ function resetFoes() {
   }
 }
 function foeSet(f, st) { if (f.st !== st) { f.st = st; f.stT = 0; } }
-const foeHunts = () => !dead && !!mode && FOES.some(f => f.g.visible && f.tgt === selfId && (f.st === 'hunt' || f.st === 'wind' || f.st === 'dash') && !(f.K.ai === 'freeze' && f.pos.distanceTo(eyeH) > 12));
+const foeHunts = () => !dead && !!mode && (STK.on && STK.mine && STK.st === 'hunt' || FOES.some(f => f.g.visible && f.tgt === selfId && (f.st === 'hunt' || f.st === 'wind' || f.st === 'dash') && !(f.K.ai === 'freeze' && f.pos.distanceTo(eyeH) > 12)));
 const foeDist = () => { let d = Infinity; for (const f of FOES) if (f.g.visible) d = Math.min(d, f.pos.distanceTo(eyeH)*(f.tgt === selfId ? 0.6 : 1)); return d; };
 const showFear = () => curMap === 'tv' && !SHOW.on ? 1.12 : 1;   // (Sunny Street with the lights out)
 // ----- thinking (only on the headset of whoever runs this map's monsters) -----
@@ -9092,14 +9145,15 @@ let foeSendT = 0;
 function foesTick(dt) {
   const now = performance.now(), off = monsterOn() || ADM.lurkOff || !mode; FOE_T.value = (now/1000) % 1000;
   if (!FOES.length) return;
-  for (const f of FOES) f.g.visible = !off;
+  for (const f of FOES) { f.off = ADM.monOff.has(f.kind) && dead?.f !== f; f.g.visible = !off && !f.off; }
   if (off) return;
   const lead = room === null || isLeader(), me = !dead && !meMonster && !noclip() && !(ownerFly && (isOwner || isAdmin)) && !adminFrozen; headWorld(eyeH);
   if (lead) {
-    const list = prey(); if (!meMonster) for (const f of FOES) { if (dead?.f === f) continue; f.old.copy(f.pos); foeBrain(f, dt, list, now); f.speed += (Math.hypot(f.pos.x - f.old.x, f.pos.z - f.old.z)/Math.max(dt, 1e-3) - f.speed)*Math.min(1, dt*12); f.net.copy(f.pos); f.netYaw = f.yaw; }
+    const list = prey(); if (!meMonster) for (const f of FOES) { if (dead?.f === f || f.off) continue; f.old.copy(f.pos); foeBrain(f, dt, list, now); f.speed += (Math.hypot(f.pos.x - f.old.x, f.pos.z - f.old.z)/Math.max(dt, 1e-3) - f.speed)*Math.min(1, dt*12); f.net.copy(f.pos); f.netYaw = f.yaw; }
     if ((foeSendT -= dt) <= 0 && sendFoe && peers.size) { foeSendT = 0.1; sendFoe({ m: curMap, f: FOES.map(f => [r3(f.pos.x), r3(f.pos.y), r3(f.pos.z), r3(f.yaw), FOE_ST.indexOf(f.st), r3(f.speed)]), g: FOES.map(f => f.tgt || ''), l: SHOW.on ? 1 : 0 }); }
   } else { const k = 1 - Math.exp(-11*dt); for (const f of FOES) { if (dead?.f === f) continue; f.stT += dt; if (f.pos.distanceTo(f.net) > 6) f.pos.copy(f.net); f.pos.lerp(f.net, k); f.yaw += Math.atan2(Math.sin(f.netYaw - f.yaw), Math.cos(f.netYaw - f.yaw))*k; } }
   for (const f of FOES) {
+    if (f.off) continue;
     if (f.st !== f.was) f.was2 = f.was;
     const far = f.pos.distanceTo(eyeH) > 60; if (!far || dead?.f === f) foePose(f, dt, now); f.was = f.st;
     f.g.position.set(f.pos.x, f.pos.y + f.y, f.pos.z); f.g.rotation.y = f.yaw; if (far && dead?.f !== f) f.g.visible = false;
@@ -9109,6 +9163,135 @@ function foesTick(dt) {
     const dx = eyeH.x - f.pos.x, dz = eyeH.z - f.pos.z, y = eyeH.y - f.pos.y - f.y, front = f.kind === 'gallops' ? 0.55 : f.kind === 'crawler' ? 0.35 : 0, ex = dx + Math.sin(f.yaw)*front, ez = dz + Math.cos(f.yaw)*front;
     if (Math.min(Math.hypot(dx, dz), Math.hypot(ex, ez)) < f.K.r && y > 0.1 && y < f.K.tall + 0.35 && !isSafe(eyeH) && (f.K.ai !== 'freeze' || !foeWatched(f, [{ id: selfId, head: eyeH }])) && losClear(fC.set(f.pos.x, f.pos.y + Math.min(1.2, f.h), f.pos.z), eyeH)) { foeCatch(f); break; }
   }
+}
+
+// ---------- THE STALKER: one of you, only nobody's playing it ----------
+// Every five minutes there's a one in ten chance. Somebody says hello, a long way off. Then it's standing behind you with its back to you,
+// and its head turned right round to look. Only the head moves, as far round as it needs to. After five seconds it screams and comes.
+// The headset of whoever it's after runs it, and tells the others where it is. It's gone if you reach a safe room, or when the scream runs out.
+const STK_EVERY = 300, STK_CHANCE = 0.1, STK_STARE = 5, STK_CHASE = 10, STK_S = 1.2, STK_H = 1.14;
+const STK = { on: false, mine: false, who: null, st: '', t: 0, roll: STK_EVERY, want: false, wantT: 0, map: '', sendT: 0, seenT: 0, rel: 0, pit: 0, snd: null, av: null, arms: null, hd: null,
+  K: { name: 'THE STALKER', turn: 5.5, acc: 14 }, pos: new V3(0, -50, 0), net: new V3(), yaw: 0, netYaw: 0, vel: new V3(), path: [], pathT: 0, speed: 0, ph: 0, b: {} };
+const stkA = new V3(), stkB = new V3(), stkL = new V3(), stkR = new V3(), stkE = new THREE.Euler(), stkQ = new THREE.Quaternion();
+function stalkBuild() {
+  if (STK.av) return;
+  const av = STK.av = makeAvatar('#3b3b3b', ''); av.userData.label.visible = false; av.userData.pack.visible = false; av.scale.setScalar(STK_S); scene.add(av);
+  extraBodies.push({ g: av, color: () => '#3b3b3b' });
+  STK.arms = [makeArm('#3b3b3b'), makeArm('#3b3b3b')]; for (const a of STK.arms) { a.thick = STK_S; a.len = STK_S; }
+  STK.hd = [makeHand('#3b3b3b', -1), makeHand('#3b3b3b', 1)]; for (const m of STK.hd) { m.scale.setScalar(STK_S); scene.add(m); }
+  stalkShow(false);
+}
+function stalkShow(v) { if (!STK.av) return; STK.av.visible = v; for (const a of STK.arms) a.upper.visible = a.fore.visible = v; for (const m of STK.hd) m.visible = v; }
+// "hello", from somewhere down the hall: the top taken off it, and the room ringing after it. Loud enough to hear over talking
+let stkVerb = null;
+function stalkHello(v = 1) {
+  if (!ac || !SFX.hello) return 1; const t = ac.currentTime, o = ac.createBufferSource(); o.buffer = SFX.hello;
+  if (!stkVerb) { const n = ac.sampleRate*1.8 | 0, b = ac.createBuffer(2, n, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random()*2 - 1)*Math.pow(1 - i/n, 2.6); } stkVerb = ac.createConvolver(); stkVerb.buffer = b; stkVerb.connect(master); }
+  const lp = ac.createBiquadFilter(), hp = ac.createBiquadFilter(), dry = ac.createGain(), wet = ac.createGain(); lp.type = 'lowpass'; lp.frequency.value = 2100; hp.type = 'highpass'; hp.frequency.value = 260;
+  dry.gain.value = 0.5*v; wet.gain.value = 1.4*v; o.connect(hp).connect(lp); lp.connect(dry).connect(master); lp.connect(wet).connect(stkVerb); o.start(t + 0.05);
+  return SFX.hello.duration;
+}
+function stalkScream(v) {
+  stalkHush(0.05); if (!ac || !SFX.stalker) return; const o = ac.createBufferSource(), g = ac.createGain(); o.buffer = SFX.stalker; g.gain.value = v; o.connect(g).connect(master); o.start(); STK.snd = { o, g };
+}
+function stalkHush(s = 0.4) { const S = STK.snd; if (!S || !ac) return; STK.snd = null; const t = ac.currentTime; S.g.gain.cancelScheduledValues(t); S.g.gain.setTargetAtTime(0, t, s/3); try { S.o.stop(t + s + 0.1); } catch (e) {} }
+// ask for it to come after you (false: it's already out). It waits until you're out of the safe room
+function stalkCall() { if (STK.on || STK.want || ADM.monOff.has('stalker')) return false; STK.want = true; STK.wantT = 0; return true; }
+function stalkEnd(quiet) {
+  STK.want = false; if (!STK.on) return; const was = STK.mine;
+  if (!quiet && STK.av?.visible) for (let i = 0; i < 26; i++) emit(stkA.set(STK.pos.x + (Math.random() - 0.5)*0.5, STK.pos.y + Math.random()*1.3, STK.pos.z + (Math.random() - 0.5)*0.5), '#1a1820', 0.5, 1.2, -0.2);
+  STK.on = false; STK.mine = false; STK.who = null; STK.st = ''; STK.pos.y = -50; stalkShow(false); stalkHush(); if (was) sendStk?.({ m: STK.map, e: 1 });
+}
+function stalkPlace() {   // somewhere to stand, behind you
+  const H = headWorld(stkA), gy = groundAt(H.x, H.z, H.y - 0.3); camera.getWorldDirection(stkB); const back = Math.atan2(-stkB.x, -stkB.z);
+  for (const off of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.1, -1.1, 1.4, -1.4]) for (const d of [3.2, 2.6, 2.1, 1.7]) {
+    const a = back + off, x = H.x + Math.sin(a)*d, z = H.z + Math.cos(a)*d, y = groundAt(x, z, gy);
+    if (Math.abs(y - gy) > 0.7 || hitsCircle(x, z, y)) continue;
+    stkB.set(x, y + STK_H, z); if (isSafe(stkB) || !inMall(stkB) || !losClear(H, stkB)) continue;
+    STK.pos.set(x, y, z); return true;
+  }
+  return false;
+}
+function stalkTick(dt) {
+  const off = !mode || meMonster || monsterOn() || ADM.lurkOff || ADM.monOff.has('stalker');
+  if (mode && (STK.roll -= dt) <= 0) {   // (every headset keeps count; the one running this map's monsters rolls for it)
+    STK.roll = STK_EVERY;
+    if (!off && (room === null || isLeader()) && Math.random() < STK_CHANCE) { const L = [selfId, ...[...peers.values()].filter(p => p.has).map(p => p.id)], id = L[Math.floor(Math.random()*L.length)]; if (id === selfId) stalkCall(); else sendStk?.({ m: curMap, go: id }); }
+  }
+  if (off) { if (STK.on || STK.want) stalkEnd(); return; }
+  headWorld(eyeH);
+  if (STK.want && !STK.on && !dead && !isSafe(eyeH) && (STK.wantT += dt) > 1.5) {
+    stalkBuild(); STK.want = false; STK.on = STK.mine = true; STK.who = selfId; STK.map = curMap; STK.st = 'hello'; STK.t = 0; STK.pos.set(0, -50, 0); stalkHello(); sendStk?.({ m: curMap, h: 1 });
+  }
+  if (!STK.on) return;
+  STK.t += dt;
+  if (STK.mine) stalkMine(dt); else {
+    if (performance.now() - STK.seenT > 2500) { stalkEnd(); return; }
+    const k = 1 - Math.exp(-12*dt); if (STK.pos.distanceTo(STK.net) > 5) STK.pos.copy(STK.net); STK.pos.lerp(STK.net, k); STK.yaw += Math.atan2(Math.sin(STK.netYaw - STK.yaw), Math.cos(STK.netYaw - STK.yaw))*k;
+  }
+  if (STK.on && STK.st !== 'hello') stalkPose(dt);
+}
+function stalkMine(dt) {
+  const now = performance.now(), f = STK;
+  if (dead && dead.f !== STK) { stalkEnd(); return; }   // (something else got you first)
+  if (f.st === 'hello') {
+    if (f.t < 2.1) return;   // (the word, and a moment to wonder about it)
+    if (isSafe(eyeH)) { if (f.t > 30) stalkEnd(); return; }
+    if (!stalkPlace()) { if (f.t > 30) stalkEnd(); return; }
+    f.st = 'still'; f.t = 0; f.speed = 0; f.vel.set(0, 0, 0); f.path = []; f.pathT = 0; f.yaw = Math.atan2(-(f.pos.x - eyeH.x), -(f.pos.z - eyeH.z)) + 0.3*(Math.random() < 0.5 ? 1 : -1); f.rel = 0; f.pit = 0; f.first = true;   // (its back to you)
+  } else if (dead) { /* it has you: foeDeathTick counts it out */ if (!dead.hush && now - dead.t0 > SCARE_HIT*1000) { dead.hush = 1; stalkHush(0.1); f.on = false; f.mine = false; f.st = ''; f.pos.y = -50; stalkShow(false); sendStk?.({ m: f.map, e: 1 }); } return; }
+  else if (f.st === 'still') { if (isSafe(eyeH)) { stalkEnd(); return; } if (f.t > STK_STARE) { f.st = 'hunt'; f.t = 0; stalkScream(0.75); for (const h of hands) pulse(h, 1, 500); } }
+  else {
+    if (isSafe(eyeH) || f.t > STK_CHASE) { stalkEnd(); return; }
+    const foot = stkA.set(eyeH.x, groundAt(eyeH.x, eyeH.z, eyeH.y - 0.5), eyeH.z).clone(), n = walkClear(f.pos, foot) ? foot : foeRoute(f, foot, now, 350); foeGo(f, n.x, n.z, f.t < 0.6 ? 0.01 : 9, dt, f.K.turn, 5);   // (it screams before it moves: that's your head start)
+    const ox = f.pos.x, oy = f.pos.y, oz = f.pos.z, N = Math.max(1, Math.ceil(f.vel.length()*dt/0.2)); for (let i = 0; i < N; i++) lurkMove(f.vel.x*dt/N, f.vel.z*dt/N, dt/N, f.pos);
+    if (isSafe(stkB.set(f.pos.x, f.pos.y + 1, f.pos.z))) { f.pos.set(ox, oy, oz); f.vel.set(0, 0, 0); }
+    f.speed += (Math.hypot(f.pos.x - ox, f.pos.z - oz)/Math.max(dt, 1e-3) - f.speed)*Math.min(1, dt*10);
+    const d = Math.hypot(eyeH.x - f.pos.x, eyeH.z - f.pos.z), y = eyeH.y - f.pos.y; if (STK.snd) STK.snd.g.gain.setTargetAtTime(0.35 + 0.6*near(d, 14), ac.currentTime, 0.08);
+    if (d < 0.8 && y > -0.2 && y < 2.3 && !noclip() && !(ownerFly && (isOwner || isAdmin)) && !adminFrozen && losClear(stkB.set(f.pos.x, f.pos.y + 1, f.pos.z), eyeH)) stalkCatch();
+  }
+  if ((f.sendT -= dt) <= 0 && sendStk && peers.size) { f.sendT = 0.1; sendStk({ m: f.map, p: [r3(f.pos.x), r3(f.pos.y), r3(f.pos.z), r3(f.yaw), r3(f.speed)], s: f.st === 'hunt' ? 1 : 0 }); }
+}
+function stalkCatch() {
+  const f = STK; headWorld(tA); dead = { kind: 'foe', f, t0: performance.now(), p: new V3().copy(tA), s: null, hit: 0 };
+  vel.set(0, 0, 0); velHist.forEach(v => v.set(0, 0, 0)); velAvg.set(0, 0, 0);
+  camera.getWorldDirection(tC); const dx = f.pos.x - tA.x, dz = f.pos.z - tA.z;
+  turnBy(Math.atan2(-dx, -dz) - Math.atan2(-tC.x, -tC.z)); headWorld(tB); rig.position.add(tC.copy(tA).sub(tB)); rig.updateMatrixWorld(true); lastRigPos.copy(rig.position);
+  dead.s = headWorld(new V3()); dead.yaw = Math.atan2(dx, dz); if (STK.snd) STK.snd.g.gain.setTargetAtTime(1.1, ac.currentTime, 0.02);
+  hitFlash.material.color.set('#ffffff'); hitFlash.material.opacity = 0.45; for (const h of hands) { pulse(h, 1, 900); h.wasTouch = false; }
+  deadUntil.set(selfId, performance.now() + 4000);
+}
+function stalkPose(dt) {
+  const f = STK, av = f.av, t = performance.now()/1000, run = clamp(f.speed/5, 0, 1), got = dead?.f === f; stalkShow(true);
+  // who it's looking at
+  const T = f.mine ? eyeH : peers.get(f.who)?.tHead || eyeH; f.ph += f.speed*dt*1.15;
+  const bob = run*0.1*Math.abs(Math.sin(f.ph)); stkA.set(f.pos.x, f.pos.y + STK_H + bob - run*0.12, f.pos.z);
+  if (got) { const S = dead.s, q = 1 - Math.pow(1 - clamp((performance.now() - dead.t0)/140, 0, 1), 3), j = 0.03; f.yaw = dead.yaw; stkB.set(S.x + Math.sin(dead.yaw)*0.44, S.y - 0.03, S.z + Math.cos(dead.yaw)*0.44); stkA.lerp(stkB, q); stkA.x += (Math.random() - 0.5)*j; stkA.y += (Math.random() - 0.5)*j; stkA.z += (Math.random() - 0.5)*j; torch.intensity = torchOn ? 5 : 0; }
+  av.position.copy(stkA); av.rotation.set(0, f.yaw, 0);
+  // the head: round as far as it has to go, never the short way back, so it can end up right the way round
+  const want = Math.atan2(-(T.x - stkA.x), -(T.z - stkA.z)) - f.yaw, q = Math.atan2(Math.sin(want - f.rel), Math.cos(want - f.rel)), k = 1 - Math.exp(-(got ? 30 : 7)*dt);
+  f.rel += f.first ? q : q*k; f.first = false; f.pit += (clamp(Math.atan2(T.y - stkA.y, Math.hypot(T.x - stkA.x, T.z - stkA.z)), -0.9, 0.9) - f.pit)*k;
+  poseNeck(av, stkQ.setFromEuler(stkE.set(f.pit, f.rel, f.st === 'hunt' && !got ? 0.12*Math.sin(t*31) : 0, 'YXZ')));
+  // the arms: knuckles on the floor, dead still; then galloping
+  const fx = -Math.sin(f.yaw), fz = -Math.cos(f.yaw), rx = -fz, rz = fx;
+  [[stkL, -1, 0], [stkR, 1, 2.3]].forEach(([v, s, o], i) => {
+    const p = f.ph + o, sw = run*0.62*Math.sin(p), up = run*0.5*Math.max(0, Math.cos(p));
+    if (got) v.set(stkA.x + rx*s*0.3 + fx*0.25, stkA.y - 0.1, stkA.z + rz*s*0.3 + fz*0.25); else v.set(f.pos.x + rx*s*(0.36 - run*0.06) + fx*(0.2 + sw), f.pos.y + 0.13 + up, f.pos.z + rz*s*(0.36 - run*0.06) + fz*(0.2 + sw));
+    const m = f.hd[i]; m.position.copy(v); m.quaternion.setFromAxisAngle(Y_UP, f.yaw); if (got || up > 0.1) m.quaternion.multiply(HAND_FWD); setHandCurl(m, got ? 0.1 : 0.25, got ? 0.1 : 0.2); wristOf(m, v);
+  });
+  poseArms(f.arms, av.position, f.yaw, [stkL, stkR], STK_S);
+}
+function onStk(d, id) {   // news of it from whoever it's after
+  if (!d || d.m !== curMap) return;
+  if (d.go) { if (d.go === selfId) stalkCall(); return; }
+  if (ADM.monOff.has('stalker')) return;
+  if (d.h) { stalkHello(0.8); return; }
+  if (STK.on && (STK.mine || STK.who !== id)) return;
+  if (d.e) { stalkEnd(); return; }
+  if (!Array.isArray(d.p) || d.p.length !== 5 || !d.p.every(Number.isFinite)) return;
+  if (!STK.on) { stalkBuild(); STK.on = true; STK.mine = false; STK.who = id; STK.map = curMap; STK.st = 'still'; STK.pos.set(d.p[0], d.p[1], d.p[2]); STK.yaw = d.p[3]; STK.rel = 0; STK.first = true; }
+  STK.seenT = performance.now(); STK.net.set(d.p[0], d.p[1], d.p[2]); STK.netYaw = d.p[3]; STK.speed = clamp(d.p[4], 0, 12);
+  if (d.s && STK.st !== 'hunt') { STK.st = 'hunt'; stalkScream(0.8*near(STK.pos.distanceTo(eyeH), 40)); }
 }
 
 // ---------- the map list, and moving between maps ----------
@@ -9201,6 +9384,7 @@ function setMap(id) {
   if (!MAPS[id]) id = 'mall';
   const M = MAPS[id];
   if (!M.built) buildMapNow(id);
+  if (id !== curMap) stalkEnd(true);
   curMap = id; store('cc_map', id); TRAMPS = M.tramps || [];
   boxes.length = 0; for (const b of M.boxes) boxes.push(b);
   NODES.length = 0; for (const n of M.nodes) NODES.push(n);
@@ -9904,7 +10088,7 @@ renderer.setAnimationLoop(() => {
   xpTick(dt); artTick(dt); mutTick(dt); lootTick(dt);
   limbTick(dt);
   heartTick(dt);
-  lurkTick(dt); foesTick(dt);
+  lurkTick(dt); foesTick(dt); stalkTick(dt);
   mapTick(dt);
   coinTick(dt); watchTick(dt); holdSync();
   flickerTick(dt);
