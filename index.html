@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b82';   // bump on every upload: players on older copies get updated
+const BUILD = 'b83';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -721,7 +721,7 @@ function screech(vol) {
   s.connect(g).connect(master); s.start(t, 0.45); s.stop(t + 3.05);
 }
 // the jump scares. The monsters don't make a sound until they've got you: then it's one of these, right in your face
-const SCARES = { mall: ['scare1'], play: ['scare4'], tv: ['scare3'], player: ['scare1'], crawler: ['scare4'], balloons: ['scare2'], gallops: ['scare3'], jack: ['musicbox', 'scare1'], neighbor: ['scare2'], signoff: ['scare4'] };
+const SCARES = { mall: ['scare1'], play: ['scare4'], tv: ['scare3'], player: ['scare1'], crawler: ['scare4'], balloons: ['scare2'], gallops: ['scare3'], jack: ['musicbox', 'scare1'], neighbor: ['scare2'], signoff: ['scare4'], stalker: ['scare2'] };
 function roarScare(vol, who = curMap) {
   if (!ac || vol < 0.03) return;
   const list = SCARES[who] || SCARES.mall, t = ac.currentTime;
@@ -5413,7 +5413,7 @@ function relabel(p) {
 }
 // what the owner has switched on (every game keeps a copy) and what it means for you
 // every monster's name, for the mod menu and for when one gets you. (mall, play and tv are those maps' main monsters)
-const MON_NAME = { mall: 'PARTY MONSTER', balloons: 'BALLOON MAN', stalker: 'THE STALKER', play: 'YELLOW SMILEY', gallops: 'CAROUSEL HORSE', jack: 'JACK IN THE BOX', tv: 'SKINLESS GORILLA', neighbor: 'MANNEQUIN MAN', signoff: 'TV HEAD' };
+const MON_NAME = { mall: 'PARTY MONSTER', balloons: 'BALLOON MAN', stalker: 'THE STALKER', play: 'YELLOW SMILEY', gallops: 'CAROUSEL HORSE', jack: 'JACK IN THE BOX', tv: 'PAPER CRUMBLE', neighbor: 'MANNEQUIN MAN', signoff: 'TV HEAD' };
 function monSet(k, on) {
   if (!MON_NAME[k]) return;
   if (on) ADM.monOff.delete(k); else ADM.monOff.add(k);
@@ -5460,7 +5460,7 @@ function applyAdm(d, from, rank = 'owner') {
   switch (d.c) {
     case 'lurk': ADM.lurkOff = !on; if (fromOwner) flash(on ? who + ' let the monster loose again.' : who + ' put the monster to sleep.', OWN_BG); break;
     case 'mon': { const [k, o] = d.a.split(':'); if (!MON_NAME[k] || !all) break; monSet(k, o === '1'); if (fromOwner) flash(who + ' turned ' + MON_NAME[k] + (o === '1' ? ' on.' : ' off.'), OWN_BG); break; }
-    case 'stalk': if (me) stalkCall(); break;
+    case 'stalk': if (me) stalkAsked(from, d.a === 'now'); break;
     case 'freeze':
       if (on) ADM.frozen.add(d.v); else ADM.frozen.delete(d.v);
       if (me) { adminFrozen = on; flash(on ? who + ' froze you.' : who + ' unfroze you.', OWN_BG); }
@@ -5559,157 +5559,100 @@ function flyStep(dt) {
 }
 const noclip = () => ownerFly === 2 && (isOwner || isAdmin);
 
-// ---------- the owner menu: press Y and it opens on your left hand. Touch a button with your right index finger ----------
+// ---------- the owner menu: press Y and it opens, strapped to the back of your left hand. Touch a button with your right index finger ----------
+const MM_W = 800, MM_H = 960, MM_K = 0.31/MM_H, MM_ROWS = 7;   // (canvas size, and metres per pixel)
 const modMenu = (() => {
-  const c = document.createElement('canvas'); c.width = 900; c.height = 700;
+  const c = document.createElement('canvas'); c.width = MM_W; c.height = MM_H;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const g = new THREE.Group(); g.visible = false; scene.add(g);
-  g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.7), new THREE.MeshBasicMaterial({ map: tex, transparent: true })));
-  return { g, c, tex, btns: [], sel: null, page: 0, cool: 0, hold: 0, held: false, kickArm: null, kickT: 0, hover: -1, redrawT: 0 };
+  const rig2 = new THREE.Group(), g = new THREE.Group(), w = MM_W*MM_K, h = MM_H*MM_K; rig2.visible = false; rig2.add(g); hands[0].mesh.add(rig2);   // (part of the hand: wherever it goes, this goes)
+  // In the left hand's own space the fingers point down Y, the thumb down Z, and the back of the hand faces -X. The screen's bottom edge sits
+  // just above the wrist, and its top is tipped up off the fingers toward your eyes
+  const tilt = 0.52, up = new V3(-Math.sin(tilt), -Math.cos(tilt), 0), nrm = new V3(-Math.cos(tilt), Math.sin(tilt), 0);
+  g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, -1), up, nrm)); g.position.set(-0.048, 0.04, 0).addScaledVector(up, h/2);
+  const dark = new THREE.MeshLambertMaterial({ color: '#1c1a22', emissive: '#1c1a22', emissiveIntensity: 0.35 }), strap = new THREE.MeshLambertMaterial({ color: '#3a2a1c', emissive: '#3a2a1c', emissiveIntensity: 0.3 }), trim = new THREE.MeshBasicMaterial({ color: '#ffd34a' });
+  const sh = new THREE.Shape(), a = w/2 + 0.01, b = h/2 + 0.01, q = 0.016; sh.moveTo(-a + q, -b); sh.lineTo(a - q, -b); sh.quadraticCurveTo(a, -b, a, -b + q); sh.lineTo(a, b - q); sh.quadraticCurveTo(a, b, a - q, b); sh.lineTo(-a + q, b); sh.quadraticCurveTo(-a, b, -a, b - q); sh.lineTo(-a, -b + q); sh.quadraticCurveTo(-a, -b, -a + q, -b);
+  const box = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2, curveSegments: 5 }), dark); box.position.z = -0.0165; g.add(box);
+  const rim = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.006, h + 0.006), trim); rim.position.z = -0.0008; g.add(rim);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, fog: false })); face.position.z = 0.0006; g.add(face);
+  // the mount: a pad on the back of the hand, a post up to the screen, and two straps right round the palm
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); rig2.add(o); return o; };
+  add(new THREE.BoxGeometry(0.014, 0.062, 0.06), dark, -0.036, 0.004, 0.002); add(new THREE.BoxGeometry(0.016, 0.03, 0.04), dark, -0.046, -0.008, 0.002); add(new THREE.CylinderGeometry(0.009, 0.009, 0.07, 12).rotateX(Math.PI/2), trim, -0.039, 0.036, 0.002);
+  for (const y of [0.024, -0.018]) { const t = add(new THREE.TorusGeometry(1, 0.1, 6, 28).rotateX(Math.PI/2), strap, 0, y, 0.003); t.scale.set(0.037, 0.075, 0.052); }
+  return { g: rig2, scr: g, face, trim, c, tex, btns: [], sel: null, cat: 'SPEED', sub: 0, cool: 0, held: false, down: false, kickArm: null, kickT: 0, hover: -1, redrawT: 0 };
 })();
-const MM_PER = 6;
-function drawModMenu() {
-  const M = modMenu, x = M.c.getContext('2d'), W = 900, H = 700;
-  M.btns = [];
-  x.clearRect(0, 0, W, H);
-  x.fillStyle = 'rgba(14,12,10,.95)'; x.fillRect(0, 0, W, H);
-  x.strokeStyle = '#ffd34a'; x.lineWidth = 6; x.strokeRect(3, 3, W - 6, H - 6);
-  x.textBaseline = 'middle';
-  const text = (t, tx, ty, font, col, align = 'left') => { x.font = font; x.fillStyle = col; x.textAlign = align; x.fillText(t, tx, ty); };
-  const btn = (bx, by, bw, bh, label, fn, col = '#3a3226', on = false) => {
-    const hov = M.btns.length === M.hover;
-    M.btns.push({ x: bx, y: by, w: bw, h: bh, fn });
-    x.fillStyle = on ? '#9a7008' : col; x.fillRect(bx, by, bw, bh);
-    if (hov) { x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(bx, by, bw, bh); }
-    x.strokeStyle = hov ? '#fff' : '#ffd34a'; x.lineWidth = hov ? 4 : 2; x.strokeRect(bx, by, bw, bh);
-    text(label, bx + bw/2, by + bh/2 + 1, '800 ' + (label.length > 14 ? 21 : 25) + 'px Nunito, sans-serif', '#fff', 'center');
-  };
-  text(isOwner ? '\u2605 OWNER MENU' : '\u25C6 ADMIN MENU', 24, 44, '900 40px Nunito, sans-serif', isOwner ? '#ffd34a' : '#6ad0ff');
-  btn(770, 16, 115, 56, 'CLOSE', () => { M.g.visible = false; }, '#5a1a1a');
-  if (isOwner) btn(540, 16, 215, 56, M.view === 'admins' ? 'BACK' : 'ADMINS (' + adminList.length + ')', () => { M.view = M.view === 'admins' ? '' : 'admins'; M.apage = 0; M.revArm = null; }, '#1a3a5a', M.view === 'admins');
-  btn(370, 16, 160, 56, M.view === 'mods' ? 'BACK' : 'MODS', () => { M.view = M.view === 'mods' ? '' : 'mods'; }, '#4a1a5a', M.view === 'mods');
-  if (isOwner && M.view === 'admins') { drawAdminList(x, text, btn); M.tex.needsUpdate = true; return; }
-  if (M.view === 'mods') { drawModsPage(text, btn); M.tex.needsUpdate = true; return; }
-  text('EVERYONE', 24, 100, '800 22px Nunito, sans-serif', '#cbbf9f');
-  btn(15, 118, 210, 64, ADM.lurkOff ? 'MONSTER: OFF' : 'MONSTER: ON', () => adm('lurk', '*', ADM.lurkOff ? '1' : '0'), undefined, ADM.lurkOff);
-  btn(235, 118, 210, 64, 'END ROUND', () => adm('end'));
-  btn(455, 118, 210, 64, 'ALL TO SAFE STORE', () => { adm('safe'); flash('Sent everyone to the safe store.', OWN_BG); });
-  btn(675, 118, 102, 64, 'FLY', () => { ownerFly = ownerFly === 1 ? 0 : 1; flash(ownerFly ? 'Flying: hold a trigger to fly where that hand points. Walls stop you.' : 'Flying off.', OWN_BG); }, undefined, ownerFly === 1);
-  btn(783, 118, 102, 64, 'NOCLIP', () => { ownerFly = ownerFly === 2 ? 0 : 2; flash(ownerFly ? 'No-clip flying: hold a trigger to fly through anything, even out of the map.' : 'No-clip off.', OWN_BG); }, undefined, ownerFly === 2);
-  const list = [...peers.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+// every page is a list of rows: { t: label, f: what it does, on: true/false for a switch, sel: picked, col, dot: a colour, hot: danger }, or
+// { t, note: 1 } for a line of text, or two rows side by side in an array. Long pages carry on over to the next one by themselves.
+function modPages() {
+  const M = modMenu, P = [], page = (cat, rows) => { const n = Math.max(1, Math.ceil(rows.length/MM_ROWS)); for (let i = 0; i < n; i++) P.push({ cat, sub: i, n, rows: rows.slice(i*MM_ROWS, i*MM_ROWS + MM_ROWS) }); };
+  const say = t => flash(t, OWN_BG), list = [...peers.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))), short = p => String(p.name).slice(0, 14);
   if (M.sel && !peers.has(M.sel)) M.sel = null;
-  const pages = Math.max(1, Math.ceil(list.length/MM_PER)); M.page = Math.min(M.page, pages - 1);
-  text('PLAYERS (' + list.length + ')', 24, 215, '800 22px Nunito, sans-serif', '#cbbf9f');
-  if (!list.length) text('Nobody else is here.', 24, 262, '700 24px Nunito, sans-serif', '#8a8070');
-  list.slice(M.page*MM_PER, M.page*MM_PER + MM_PER).forEach((p, i) => {
-    const y = 236 + i*62, tags = (p.owner ? ' \u2605' : p.admin ? ' \u25C6' : '') + (ADM.frozen.has(p.id) ? ' ❄' : '') + (ADM.muted.has(p.id) ? ' 🔇' : '') + (p.id === monsterId ? ' ☠' : '');
-    btn(15, y, 415, 54, '', () => { M.sel = p.id; M.kickArm = null; }, M.sel === p.id ? '#6a4a10' : '#241f18');
-    x.fillStyle = p.color; x.beginPath(); x.arc(42, y + 27, 13, 0, 7); x.fill();
-    text(String(p.name).slice(0, 14) + tags, 66, y + 28, '800 25px Nunito, sans-serif', '#fff');
-  });
-  if (pages > 1) {
-    btn(15, 616, 120, 60, '◀', () => { M.page = (M.page + pages - 1) % pages; });
-    text((M.page + 1) + ' / ' + pages, 222, 646, '800 24px Nunito, sans-serif', '#cbbf9f', 'center');
-    btn(310, 616, 120, 60, '▶', () => { M.page = (M.page + 1) % pages; });
-  }
-  const p = M.sel && peers.get(M.sel);
-  if (!p) { text('Pick a player', 657, 300, '700 26px Nunito, sans-serif', '#8a8070', 'center'); text('on the left.', 657, 336, '700 26px Nunito, sans-serif', '#8a8070', 'center'); }
-  else if (!isOwner && (p.owner || p.admin)) {
-    text(String(p.name).slice(0, 16), 657, 222, '900 30px Nunito, sans-serif', p.color, 'center');
-    text(p.owner ? 'This is the owner.' : 'This is an admin.', 657, 300, '700 26px Nunito, sans-serif', '#8a8070', 'center');
-    text('Admin powers don\'t work on staff.', 657, 336, '700 22px Nunito, sans-serif', '#8a8070', 'center');
-  }
-  else {
-    text(String(p.name).slice(0, 16), 657, 222, '900 30px Nunito, sans-serif', p.color, 'center');
-    const fr = ADM.frozen.has(p.id), mu = ADM.muted.has(p.id), armed = M.kickArm === p.id && performance.now() < M.kickT;
-    btn(450, 250, 212, 66, 'GO TO', () => {
-      const q = p.avatar.position; headWorld(tA); tB.copy(tA).sub(q).setY(0); if (tB.lengthSq() < 1e-4) tB.set(0, 0, 1); tB.setLength(1);
-      teleportHead(q.x + tB.x, q.y, q.z + tB.z);
-    });
-    btn(673, 250, 212, 66, 'BRING', () => {
-      headWorld(tA); camera.getWorldDirection(tB); tB.y = 0; if (tB.lengthSq() < 1e-6) tB.set(0, 0, -1); tB.setLength(0.9);
-      adm('bring', p.id, [tA.x + tB.x, tA.y, tA.z + tB.z].map(r3).join(','));
-    });
-    btn(450, 326, 212, 66, fr ? 'UNFREEZE' : 'FREEZE', () => adm('freeze', p.id, fr ? '0' : '1'), undefined, fr);
-    btn(673, 326, 212, 66, 'SAFE STORE', () => adm('safe', p.id));
-    btn(450, 402, 212, 66, mu ? 'UNMUTE' : 'MUTE', () => adm('mute', p.id, mu ? '0' : '1'), undefined, mu);
-    btn(673, 402, 212, 66, 'MAKE MONSTER', () => adm('monster', p.id));
-    if (isOwner) btn(450, 478, 212, 66, p.admin ? 'REMOVE ADMIN' : 'MAKE ADMIN', () => {
-      if (p.admin) { revokeAdmin(p.adminPub || p.devPub || ''); flash(p.name + ' is no longer an admin.', OWN_BG); return; }
-      if (!p.devPub) { flash(p.name + '\'s game needs to update before they can be an admin.', OWN_BG); return; }
-      const k = p.devPub, e = Date.now() + ADMIN_DAYS*864e5;
-      ownerSign(certText(k, e)).then(cs => { adm('grant', p.id, k + '.' + e + '.' + cs); noteAdmin(k, p.name, e); flash(p.name + ' is now an admin.', OWN_BG); });
-    }, p.admin ? '#1a4a6a' : '#1a3a5a', p.admin);
-    btn(isOwner ? 673 : 450, 478, isOwner ? 212 : 435, 66, armed ? (isOwner ? 'TOUCH AGAIN' : 'TOUCH AGAIN TO KICK') : 'KICK', () => {
-      if (M.kickArm === p.id && performance.now() < M.kickT) { adm('kick', p.id); flash('Kicked ' + p.name + '.', OWN_BG); M.sel = null; M.kickArm = null; }
-      else { M.kickArm = p.id; M.kickT = performance.now() + 3000; }
-    }, armed ? '#b01818' : '#5a1a1a');
-  }
-  // give yourself levels
-  text('MY LEVEL: ' + levelOf(totalXP).L, 450, 584, '800 22px Nunito, sans-serif', '#cbbf9f');
-  btn(450, 604, 140, 72, '+1 LEVEL', () => giveLevels(1), '#2a4a1a');
-  btn(600, 604, 140, 72, '+10 LEVELS', () => giveLevels(10), '#2a4a1a');
-  btn(750, 604, 135, 72, 'MAX', () => giveLevels(MAX_LEVEL), '#4a3a0a');
-  M.tex.needsUpdate = true;
-}
-// the MODS page: your speed, going to any map, switching single monsters off (for everybody), and calling the stalker
-function drawModsPage(text, btn) {
-  const M = modMenu, head = (t, y) => text(t, 24, y, '800 22px Nunito, sans-serif', '#cbbf9f');
-  head('MY SPEED', 98);
-  [[1, 'NORMAL'], [1.5, 'FAST'], [2, 'FASTER'], [3, 'INSANE']].forEach(([k, t], i) => btn(15 + i*220, 114, 210, 60, t, () => { mySpeed = k; flash(k === 1 ? 'Normal speed.' : 'Speed boost: ' + k + ' times as fast.', OWN_BG); }, undefined, mySpeed === k));
-  head('TELEPORT TO', 198);
-  [['mall', 'FUNPLEX'], ['play', 'WIGGLE WORLD'], ['tv', 'SUNNY STREET']].forEach(([id, t], i) => btn(15 + i*293, 214, 283, 60, t, () => {
+  const fly = (k, on) => { ownerFly = ownerFly === k ? 0 : k; say(ownerFly ? on : 'Flying off.'); };
+  page('SPEED', [...[[1, 'NORMAL'], [1.5, 'FAST'], [2, 'FASTER'], [3, 'INSANE']].map(([k, t]) => ({ t: t + ' SPEED', sel: mySpeed === k, f: () => { mySpeed = k; say(k === 1 ? 'Normal speed.' : 'Speed boost: ' + k + ' times as fast.'); } })),
+    { t: 'FLY', on: ownerFly === 1, f: () => fly(1, 'Flying: hold a trigger to fly where that hand points. Walls stop you.') },
+    { t: 'NO-CLIP', on: ownerFly === 2, f: () => fly(2, 'No-clip flying: hold a trigger to fly through anything, even out of the map.') }]);
+  page('TELEPORT', [['mall', 'FUNPLEX'], ['play', 'WIGGLE WORLD'], ['tv', 'SUNNY STREET']].map(([id, t]) => ({ t, sel: curMap === id, f: () => {
     if (dead) return; if (meMonster) { if (holdV) dropVictim(false); endMonster(); }
-    WAYS.cool = performance.now() + 2500; if (id === curMap) respawn(); else chooseMap(id);
-  }, '#1a3a5a', curMap === id));
-  head('MONSTERS, FOR EVERYONE (TOUCH ONE TO TURN IT ON OR OFF)', 298);
-  [['mall', 'balloons', 'stalker'], ['play', 'gallops', 'jack'], ['tv', 'neighbor', 'signoff']].forEach((L, c) => {
-    text(['FUNPLEX', 'WIGGLE WORLD', 'SUNNY STREET'][c], 156 + c*293, 326, '800 19px Nunito, sans-serif', '#8a8070', 'center');
-    L.forEach((k, j) => { const off = ADM.monOff.has(k); btn(15 + c*293, 342 + j*68, 283, 60, (k === 'stalker' ? 'STALKER, ALL MAPS' : MON_NAME[k]) + (off ? ': OFF' : ': ON'), () => adm('mon', '*', k + (off ? ':1' : ':0')), off ? '#5a1a1a' : '#2a4a1a'); });
-  });
-  head('SPAWN THE STALKER', 572);
+    WAYS.cool = performance.now() + 2500; if (id === curMap) respawn(); else chooseMap(id); } })));
+  const sw = k => ({ t: MON_NAME[k], on: !ADM.monOff.has(k), f: () => adm('mon', '*', k + (ADM.monOff.has(k) ? ':1' : ':0')) });
+  page('MONSTERS', [{ t: 'ALL MONSTERS', on: !ADM.lurkOff, f: () => adm('lurk', '*', ADM.lurkOff ? '1' : '0') }, ...['mall', 'balloons', 'play', 'gallops', 'jack', 'tv', 'neighbor', 'signoff'].map(sw)]);
+  const no = () => ADM.monOff.has('stalker') || ADM.lurkOff ? (say('The stalker is turned off.'), true) : false;
+  page('STALKER', [sw('stalker'), { t: 'SPAWN ON ME', hot: 1, f: () => { if (no()) return; if (!stalkCall()) say('The stalker is already coming.'); else if (isSafe(headWorld(tA))) say('He comes when you leave the safe room.'); else say('He is coming.'); } },
+    { t: 'SPAWN ON SOMEONE RANDOM', hot: 1, f: () => { if (!no()) stalkRandom(); } }, ...list.filter(p => isOwner || !(p.owner || p.admin)).map(p => ({ t: 'SPAWN ON ' + short(p), dot: p.color, f: () => { if (!no()) stalkSend(p.id); } }))]);
   const p = M.sel && peers.get(M.sel);
-  btn(15, 590, 430, 72, 'ON ME', () => { if (ADM.monOff.has('stalker')) flash('The stalker is turned off.', OWN_BG); else if (!stalkCall()) flash('The stalker is already here.', OWN_BG); else if (isSafe(headWorld(tA))) flash('He comes when you leave the safe room.', OWN_BG); }, '#5a1a1a');
-  btn(455, 590, 430, 72, p ? 'ON ' + String(p.name).slice(0, 14) : 'ON SOMEONE RANDOM', () => {
-    const L = [...peers.values()].filter(q => q.has && (isOwner || !(q.owner || q.admin))), q = p || L[Math.floor(Math.random()*L.length)];
-    if (ADM.monOff.has('stalker')) flash('The stalker is turned off.', OWN_BG); else if (!q) flash('Nobody else is on this map.', OWN_BG); else { adm('stalk', q.id); flash('Sent the stalker after ' + q.name + '.', OWN_BG); }
-  }, '#5a1a1a');
+  if (!p) page('PLAYERS', list.length ? list.map(q => ({ t: short(q) + (q.owner ? ' \u2605' : q.admin ? ' \u25C6' : '') + (ADM.frozen.has(q.id) ? ' ❄' : '') + (ADM.muted.has(q.id) ? ' 🔇' : '') + (q.id === monsterId ? ' ☠' : ''), dot: q.color, f: () => { M.sel = q.id; M.sub = 0; M.kickArm = null; } })) : [{ t: 'Nobody else is here.', note: 1 }]);
+  else {
+    const back = { t: '◀ ALL PLAYERS', f: () => { M.sel = null; M.sub = 0; } }, fr = ADM.frozen.has(p.id), mu = ADM.muted.has(p.id), armed = M.kickArm === p.id && performance.now() < M.kickT;
+    if (!isOwner && (p.owner || p.admin)) page('PLAYERS', [back, { t: short(p), dot: p.color, note: 1 }, { t: 'Admin powers don\'t work on staff.', note: 1 }]);
+    else page('PLAYERS', [back, { t: short(p), dot: p.color, note: 1 },
+      [{ t: 'GO TO', f: () => { if (!p.has) { say(p.name + ' is on another map.'); return; } const q = p.avatar.position; headWorld(tA); tB.copy(tA).sub(q).setY(0); if (tB.lengthSq() < 1e-4) tB.set(0, 0, 1); tB.setLength(1); teleportHead(q.x + tB.x, q.y, q.z + tB.z); } },
+       { t: 'BRING', f: () => { headWorld(tA); camera.getWorldDirection(tB); tB.y = 0; if (tB.lengthSq() < 1e-6) tB.set(0, 0, -1); tB.setLength(0.9); adm('bring', p.id, [tA.x + tB.x, tA.y, tA.z + tB.z].map(r3).join(',')); } }],
+      [{ t: 'FREEZE', on: fr, f: () => adm('freeze', p.id, fr ? '0' : '1') }, { t: 'MUTE', on: mu, f: () => adm('mute', p.id, mu ? '0' : '1') }],
+      [{ t: 'SAFE ROOM', f: () => adm('safe', p.id) }, { t: 'MONSTER', f: () => adm('monster', p.id) }],
+      isOwner ? { t: 'ADMIN', on: !!p.admin, f: () => {
+        if (p.admin) { revokeAdmin(p.adminPub || p.devPub || ''); say(p.name + ' is no longer an admin.'); return; }
+        if (!p.devPub) { say(p.name + '\'s game needs to update before they can be an admin.'); return; }
+        const k = p.devPub, e = Date.now() + ADMIN_DAYS*864e5;
+        ownerSign(certText(k, e)).then(cs => { adm('grant', p.id, k + '.' + e + '.' + cs); noteAdmin(k, p.name, e); say(p.name + ' is now an admin.'); });
+      } } : null,
+      { t: armed ? 'TOUCH AGAIN TO KICK' : 'KICK', hot: 1, sel: armed, f: () => {
+        if (M.kickArm === p.id && performance.now() < M.kickT) { adm('kick', p.id); say('Kicked ' + p.name + '.'); M.sel = null; M.kickArm = null; }
+        else { M.kickArm = p.id; M.kickT = performance.now() + 3000; } } }].filter(Boolean));
+  }
+  page('EVERYONE', [{ t: 'ALL TO SAFE ROOM', f: () => { adm('safe'); say('Sent everyone to the safe room.'); } }, { t: 'END MONSTER ROUND', f: () => adm('end') }]);
+  page('LEVELS', [{ t: 'YOUR LEVEL: ' + levelOf(totalXP).L, note: 1 }, { t: '+1 LEVEL', f: () => giveLevels(1) }, { t: '+10 LEVELS', f: () => giveLevels(10) }, { t: 'MAX LEVEL', f: () => giveLevels(MAX_LEVEL) }]);
+  if (isOwner) {   // everyone they've made an admin, online or not. Taking it away works either way: it stops the next time that person plays
+    const now = Date.now();
+    page('ADMINS', adminList.length ? adminList.map(a => {
+      const q = [...peers.values()].find(v => v.adminPub === a.k || v.devPub === a.k), days = Math.ceil(((a.e || 0) - now)/864e5), armed = M.revArm === a.k && performance.now() < M.revT;
+      if (q && q.name && q.name !== 'Player' && q.name !== a.n) { a.n = String(q.name).slice(0, 20); saveAdminList(); }
+      return { t: armed ? 'TOUCH AGAIN TO REMOVE' : 'REMOVE ' + String(a.n || 'UNKNOWN').slice(0, 12) + (days > 0 ? '  ' + days + 'd' : '  EXPIRED'), dot: q ? '#4ad04a' : '#5a5448', hot: 1, sel: armed, f: () => {
+        if (M.revArm === a.k && performance.now() < M.revT) { const n = a.n || 'That player'; revokeAdmin(a.k); say(n + ' is no longer an admin.'); M.revArm = null; }
+        else { M.revArm = a.k; M.revT = performance.now() + 3000; } } };
+    }) : [{ t: 'You haven\'t made any admins yet.', note: 1 }]);
+  }
+  return P;
 }
-// the owner's ADMINS page: everyone they've made an admin, online or not, each with a REMOVE button
-const AL_PER = 7;
-function drawAdminList(x, text, btn) {
-  const M = modMenu, now = Date.now();
-  for (const r of adminList) {
-    const p = [...peers.values()].find(q => q.adminPub === r.k || q.devPub === r.k);
-    r.on = !!p;
-    if (p && p.name && p.name !== 'Player' && p.name !== r.n) { r.n = String(p.name).slice(0, 20); saveAdminList(); }
-  }
-  text('YOUR ADMINS', 24, 100, '800 22px Nunito, sans-serif', '#cbbf9f');
-  text('Removing works even if they\'re offline: their admin powers stop the next time they play.', 24, 132, '700 19px Nunito, sans-serif', '#8a8070');
-  if (!adminList.length) {
-    text('You haven\'t made anyone an admin yet.', 450, 330, '700 26px Nunito, sans-serif', '#8a8070', 'center');
-    text('(Admins you made before this update show up here once you see them online.)', 450, 372, '700 19px Nunito, sans-serif', '#6a6458', 'center');
-    return;
-  }
-  const pages = Math.max(1, Math.ceil(adminList.length/AL_PER)); M.apage = Math.min(M.apage || 0, pages - 1);
-  adminList.slice(M.apage*AL_PER, M.apage*AL_PER + AL_PER).forEach((r, i) => {
-    const y = 156 + i*64;
-    x.fillStyle = '#241f18'; x.fillRect(15, y, 870, 56);
-    x.fillStyle = r.on ? '#4ad04a' : '#5a5448'; x.beginPath(); x.arc(40, y + 28, 11, 0, 7); x.fill();
-    text('◆ ' + (r.n || 'Unknown player'), 62, y + 29, '800 25px Nunito, sans-serif', '#fff');
-    const days = Math.ceil(((r.e || 0) - now)/864e5);
-    text((r.on ? 'ONLINE' : 'OFFLINE') + ' · ' + (days > 0 ? days + (days === 1 ? ' day left' : ' days left') : 'EXPIRED'), 400, y + 29, '700 20px Nunito, sans-serif', r.on ? '#8ae08a' : '#8a8070');
-    const armed = M.revArm === r.k && performance.now() < M.revT;
-    btn(665, y + 4, 212, 48, armed ? 'TOUCH AGAIN' : 'REMOVE ADMIN', () => {
-      if (M.revArm === r.k && performance.now() < M.revT) { const n = r.n || 'That player'; revokeAdmin(r.k); flash(n + ' is no longer an admin.', OWN_BG); M.revArm = null; }
-      else { M.revArm = r.k; M.revT = performance.now() + 3000; }
-    }, armed ? '#b01818' : '#5a1a1a');
-  });
-  if (pages > 1) {
-    btn(15, 616, 140, 60, '◀', () => { M.apage = (M.apage + pages - 1) % pages; M.revArm = null; });
-    text((M.apage + 1) + ' / ' + pages, 450, 646, '800 24px Nunito, sans-serif', '#cbbf9f', 'center');
-    btn(745, 616, 140, 60, '▶', () => { M.apage = (M.apage + 1) % pages; M.revArm = null; });
-  }
+function drawModMenu() {
+  const M = modMenu, x = M.c.getContext('2d'), W = MM_W, H = MM_H, P = modPages(), own = isOwner ? '#ffd34a' : '#6ad0ff', F = 'px Nunito, sans-serif';
+  let at = P.findIndex(p => p.cat === M.cat && p.sub === M.sub); if (at < 0) at = Math.max(0, P.findIndex(p => p.cat === M.cat)); const p = P[at]; M.cat = p.cat; M.sub = p.sub;
+  M.btns = []; M.trim.color.set(own); x.textBaseline = 'middle';
+  const bg = x.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#1d1230'); bg.addColorStop(1, '#08060d'); x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  const text = (t, tx, ty, size, col, align = 'left', max = 0) => { x.font = '900 ' + size + F; if (max) { const w = x.measureText(t).width; if (w > max) x.font = '900 ' + Math.floor(size*max/w) + F; } x.fillStyle = col; x.textAlign = align; x.fillText(t, tx, ty); };
+  const btn = (bx, by, bw, bh, fn, col, edge) => { const hov = M.btns.length === M.hover; M.btns.push({ x: bx, y: by, w: bw, h: bh, fn }); x.beginPath(); x.roundRect(bx, by, bw, bh, 18); x.fillStyle = col; x.fill(); if (hov) { x.fillStyle = 'rgba(255,255,255,.2)'; x.fill(); } x.lineWidth = hov ? 7 : 3; x.strokeStyle = hov ? '#ffffff' : edge; x.stroke(); };
+  text((isOwner ? '\u2605 OWNER' : '\u25C6 ADMIN') + ' MOD MENU', 28, 38, 30, own);
+  text(p.cat + (p.n > 1 ? ' ' + (p.sub + 1) : ''), 28, 88, 56, '#ffffff', 'left', 620);
+  btn(W - 112, 18, 92, 92, () => { M.g.visible = false; }, '#6a1a1a', '#ff8a8a'); text('✕', W - 66, 66, 50, '#fff', 'center');
+  const row = (b, bx, by, bw) => {
+    const bh = 90, sw = typeof b.on === 'boolean', pad = b.dot ? 72 : 28; if (!b.note) btn(bx, by, bw, bh, b.f, b.sel ? '#8a6408' : b.hot ? '#5a1620' : '#2b2140', b.sel ? own : b.hot ? '#c04a5a' : '#6a4aa0');
+    if (b.dot) { x.fillStyle = b.dot; x.beginPath(); x.arc(bx + 40, by + bh/2, 17, 0, 7); x.fill(); x.lineWidth = 3; x.strokeStyle = '#ffffff'; x.stroke(); }
+    const pw = sw ? 96 : 0; text(b.t, bx + pad, by + bh/2 + 2, b.note ? 34 : 38, b.note ? '#cbbfe0' : '#ffffff', 'left', bw - pad - 20 - (pw ? pw + 16 : 0));
+    if (sw) { x.beginPath(); x.roundRect(bx + bw - pw - 16, by + 20, pw, bh - 40, 25); x.fillStyle = b.on ? '#2aa84a' : '#8a2230'; x.fill(); text(b.on ? 'ON' : 'OFF', bx + bw - pw/2 - 16, by + bh/2 + 2, 30, '#fff', 'center'); }
+  };
+  p.rows.forEach((b, i) => { const y = 132 + i*100; if (Array.isArray(b)) b.forEach((q, j) => row(q, 20 + j*385, y, 375)); else row(b, 20, y, W - 40); });
+  const go = d => () => { const q = P[(at + d + P.length) % P.length]; M.cat = q.cat; M.sub = q.sub; M.hover = -1; if (q.cat !== 'PLAYERS') M.sel = null; };
+  btn(20, H - 114, 200, 94, go(-1), '#4a1a6a', '#c08aff'); text('◀', 120, H - 65, 54, '#fff', 'center'); btn(W - 220, H - 114, 200, 94, go(1), '#4a1a6a', '#c08aff'); text('▶', W - 120, H - 65, 54, '#fff', 'center');
+  text('PAGE ' + (at + 1) + ' / ' + P.length, W/2, H - 65, 36, '#cbbfe0', 'center');
+  M.tex.needsUpdate = true;
 }
 function giveLevels(k) {
   const lv = levelOf(totalXP);
@@ -5717,19 +5660,8 @@ function giveLevels(k) {
   let need = lv.need - lv.into; for (let L = lv.L + 1; L < Math.min(MAX_LEVEL, lv.L + k); L++) need += xpNeed(L);
   gainXP(need, isOwner ? 'OWNER POWERS' : 'ADMIN POWERS');
 }
-// it floats just above your left hand, a bit to the right, facing you (half size: 45 x 35 cm)
-const mmR = new V3();
-function placeModMenu() {
-  const M = modMenu;
-  headWorld(tA); camera.getWorldDirection(tB); mmR.crossVectors(tB, Y_UP); if (mmR.lengthSq() < 1e-6) mmR.set(1, 0, 0); mmR.normalize();
-  M.g.scale.setScalar(0.5);
-  M.g.position.copy(hands[0].last).addScaledVector(Y_UP, 0.2).addScaledVector(mmR, 0.16);
-  M.g.lookAt(tA);
-}
 function openModMenu() {
-  const M = modMenu;
-  placeModMenu();
-  M.g.visible = true; M.cool = performance.now() + 600; M.hover = -1; drawModMenu();
+  const M = modMenu; M.g.visible = true; M.cool = performance.now() + 400; M.hover = -1; M.down = true; drawModMenu();
 }
 // ---------- admins: the owner can make other players admins ----------
 // Every copy of the game makes itself a device key the first time it runs, and keeps it on that device. Making someone
@@ -5920,19 +5852,13 @@ function modMenuTick(dt) {
   if (y && !M.held) { if (M.g.visible) M.g.visible = false; else openModMenu(); }
   M.held = y;
   if (!M.g.visible) return;
-  placeModMenu();
-  M.g.updateMatrixWorld(true);
-  let hov = -1, press = null;
-  for (const h of [hands[1]]) {   // pressed with your right index finger
-    mmL.copy(h.tip); M.g.worldToLocal(mmL);
-    if (Math.abs(mmL.x) > 0.45 || Math.abs(mmL.y) > 0.35 || mmL.z > 0.12 || mmL.z < -0.1) continue;
-    const px = (mmL.x + 0.45)*1000, py = (0.35 - mmL.y)*1000;
-    const i = M.btns.findIndex(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
-    if (i < 0) continue;
-    hov = i;
-    if (mmL.z < 0.04 && now > M.cool) press = [i, h];
-  }
-  if (press) { M.cool = now + 450; pulse(press[1], 0.6, 50); pcClick(); M.btns[press[0]].fn(); }
+  M.g.scale.setScalar(1/hands[0].mesh.scale.x); M.scr.updateWorldMatrix(true, false);
+  let hov = -1, press = null; const h = hands[1];   // pressed with your right index finger
+  mmL.copy(h.tip); M.scr.worldToLocal(mmL);
+  const px = mmL.x/MM_K + MM_W/2, py = MM_H/2 - mmL.y/MM_K, over = px > 0 && px < MM_W && py > 0 && py < MM_H && mmL.z < 0.08 && mmL.z > -0.05;
+  if (over) { hov = M.btns.findIndex(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h); if (mmL.z < 0.014 && !M.down) { M.down = true; if (hov >= 0 && now > M.cool) press = [hov, h]; } }
+  if (mmL.z > 0.024) M.down = false; else if (!over) M.down = true;   // (lift your finger off before it counts again, and it only counts from the front)
+  if (press) { M.cool = now + 200; pulse(press[1], 0.6, 50); pcClick(); M.btns[press[0]].fn(); }
   M.redrawT -= dt;
   if (press || hov !== M.hover || M.redrawT <= 0) { M.hover = hov; M.redrawT = 1; if (M.g.visible) drawModMenu(); }
 }
@@ -8968,7 +8894,7 @@ function resetFoes() {
   }
 }
 function foeSet(f, st) { if (f.st !== st) { f.st = st; f.stT = 0; } }
-const foeHunts = () => !dead && !!mode && (STK.on && STK.mine && STK.st === 'hunt' || FOES.some(f => f.g.visible && f.tgt === selfId && (f.st === 'hunt' || f.st === 'wind' || f.st === 'dash') && !(f.K.ai === 'freeze' && f.pos.distanceTo(eyeH) > 12)));
+const foeHunts = () => !dead && !!mode && (STK.on && STK.st === 'hunt' || FOES.some(f => f.g.visible && f.tgt === selfId && (f.st === 'hunt' || f.st === 'wind' || f.st === 'dash') && !(f.K.ai === 'freeze' && f.pos.distanceTo(eyeH) > 12)));
 const foeDist = () => { let d = Infinity; for (const f of FOES) if (f.g.visible) d = Math.min(d, f.pos.distanceTo(eyeH)*(f.tgt === selfId ? 0.6 : 1)); return d; };
 const showFear = () => curMap === 'tv' && !SHOW.on ? 1.12 : 1;   // (Sunny Street with the lights out)
 // ----- thinking (only on the headset of whoever runs this map's monsters) -----
@@ -9168,10 +9094,10 @@ function foesTick(dt) {
 // ---------- THE STALKER: one of you, only nobody's playing it ----------
 // Every five minutes there's a one in ten chance. Somebody says hello, a long way off. Then it's standing behind you with its back to you,
 // and its head turned right round to look. Only the head moves, as far round as it needs to. After five seconds it screams and comes.
-// The headset of whoever it's after runs it, and tells the others where it is. It's gone if you reach a safe room, or when the scream runs out.
+// Only the one it's after can see or hear it: it runs on their headset and nobody else is told. It's gone if you reach a safe room, or when the scream runs out.
 const STK_EVERY = 300, STK_CHANCE = 0.1, STK_STARE = 5, STK_CHASE = 10, STK_S = 1.2, STK_H = 1.14;
-const STK = { on: false, mine: false, who: null, st: '', t: 0, roll: STK_EVERY, want: false, wantT: 0, map: '', sendT: 0, seenT: 0, rel: 0, pit: 0, snd: null, av: null, arms: null, hd: null,
-  K: { name: 'THE STALKER', turn: 5.5, acc: 14 }, pos: new V3(0, -50, 0), net: new V3(), yaw: 0, netYaw: 0, vel: new V3(), path: [], pathT: 0, speed: 0, ph: 0, b: {} };
+const STK = { on: false, st: '', t: 0, roll: STK_EVERY, want: false, wantT: 0, rel: 0, pit: 0, snd: null, av: null, arms: null, hd: null,
+  K: { name: 'THE STALKER', turn: 5.5, acc: 14 }, pos: new V3(0, -50, 0), yaw: 0, vel: new V3(), path: [], pathT: 0, speed: 0, ph: 0 };
 const stkA = new V3(), stkB = new V3(), stkL = new V3(), stkR = new V3(), stkE = new THREE.Euler(), stkQ = new THREE.Quaternion();
 function stalkBuild() {
   if (STK.av) return;
@@ -9182,14 +9108,10 @@ function stalkBuild() {
   stalkShow(false);
 }
 function stalkShow(v) { if (!STK.av) return; STK.av.visible = v; for (const a of STK.arms) a.upper.visible = a.fore.visible = v; for (const m of STK.hd) m.visible = v; }
-// "hello", from somewhere down the hall: the top taken off it, and the room ringing after it. Loud enough to hear over talking
-let stkVerb = null;
-function stalkHello(v = 1) {
-  if (!ac || !SFX.hello) return 1; const t = ac.currentTime, o = ac.createBufferSource(); o.buffer = SFX.hello;
-  if (!stkVerb) { const n = ac.sampleRate*1.8 | 0, b = ac.createBuffer(2, n, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random()*2 - 1)*Math.pow(1 - i/n, 2.6); } stkVerb = ac.createConvolver(); stkVerb.buffer = b; stkVerb.connect(master); }
-  const lp = ac.createBiquadFilter(), hp = ac.createBiquadFilter(), dry = ac.createGain(), wet = ac.createGain(); lp.type = 'lowpass'; lp.frequency.value = 2100; hp.type = 'highpass'; hp.frequency.value = 260;
-  dry.gain.value = 0.5*v; wet.gain.value = 1.4*v; o.connect(hp).connect(lp); lp.connect(dry).connect(master); lp.connect(wet).connect(stkVerb); o.start(t + 0.05);
-  return SFX.hello.duration;
+// "hello", from somewhere down the hall: muffled and thin, but loud enough to hear over talking
+function stalkHello() {
+  if (!ac || !SFX.hello) return; const o = ac.createBufferSource(), lp = ac.createBiquadFilter(), hp = ac.createBiquadFilter(), g = ac.createGain(); o.buffer = SFX.hello;
+  lp.type = 'lowpass'; lp.frequency.value = 1700; hp.type = 'highpass'; hp.frequency.value = 300; g.gain.value = 0.6; o.connect(hp).connect(lp).connect(g).connect(master); o.start(ac.currentTime + 0.05);
 }
 function stalkScream(v) {
   stalkHush(0.05); if (!ac || !SFX.stalker) return; const o = ac.createBufferSource(), g = ac.createGain(); o.buffer = SFX.stalker; g.gain.value = v; o.connect(g).connect(master); o.start(); STK.snd = { o, g };
@@ -9198,13 +9120,13 @@ function stalkHush(s = 0.4) { const S = STK.snd; if (!S || !ac) return; STK.snd 
 // ask for it to come after you (false: it's already out). It waits until you're out of the safe room
 function stalkCall() { if (STK.on || STK.want || ADM.monOff.has('stalker')) return false; STK.want = true; STK.wantT = 0; return true; }
 function stalkEnd(quiet) {
-  STK.want = false; if (!STK.on) return; const was = STK.mine;
+  STK.want = false; if (!STK.on) return;
   if (!quiet && STK.av?.visible) for (let i = 0; i < 26; i++) emit(stkA.set(STK.pos.x + (Math.random() - 0.5)*0.5, STK.pos.y + Math.random()*1.3, STK.pos.z + (Math.random() - 0.5)*0.5), '#1a1820', 0.5, 1.2, -0.2);
-  STK.on = false; STK.mine = false; STK.who = null; STK.st = ''; STK.pos.y = -50; stalkShow(false); stalkHush(); if (was) sendStk?.({ m: STK.map, e: 1 });
+  STK.on = false; STK.st = ''; STK.pos.y = -50; stalkShow(false); stalkHush();
 }
 function stalkPlace() {   // somewhere to stand, behind you
   const H = headWorld(stkA), gy = groundAt(H.x, H.z, H.y - 0.3); camera.getWorldDirection(stkB); const back = Math.atan2(-stkB.x, -stkB.z);
-  for (const off of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.1, -1.1, 1.4, -1.4]) for (const d of [3.2, 2.6, 2.1, 1.7]) {
+  for (const off of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.1, -1.1, 1.4, -1.4, 1.8, -1.8]) for (const d of [3.2, 2.6, 4, 2.1, 1.7, 1.3]) {
     const a = back + off, x = H.x + Math.sin(a)*d, z = H.z + Math.cos(a)*d, y = groundAt(x, z, gy);
     if (Math.abs(y - gy) > 0.7 || hitsCircle(x, z, y)) continue;
     stkB.set(x, y + STK_H, z); if (isSafe(stkB) || !inMall(stkB) || !losClear(H, stkB)) continue;
@@ -9213,6 +9135,7 @@ function stalkPlace() {   // somewhere to stand, behind you
   return false;
 }
 function stalkTick(dt) {
+  stalkAskTick(dt);
   const off = !mode || meMonster || monsterOn() || ADM.lurkOff || ADM.monOff.has('stalker');
   if (mode && (STK.roll -= dt) <= 0) {   // (every headset keeps count; the one running this map's monsters rolls for it)
     STK.roll = STK_EVERY;
@@ -9221,14 +9144,11 @@ function stalkTick(dt) {
   if (off) { if (STK.on || STK.want) stalkEnd(); return; }
   headWorld(eyeH);
   if (STK.want && !STK.on && !dead && !isSafe(eyeH) && (STK.wantT += dt) > 1.5) {
-    stalkBuild(); STK.want = false; STK.on = STK.mine = true; STK.who = selfId; STK.map = curMap; STK.st = 'hello'; STK.t = 0; STK.pos.set(0, -50, 0); stalkHello(); sendStk?.({ m: curMap, h: 1 });
+    stalkBuild(); STK.want = false; STK.on = true; STK.st = 'hello'; STK.t = 0; STK.pos.set(0, -50, 0); stalkHello();
   }
   if (!STK.on) return;
   STK.t += dt;
-  if (STK.mine) stalkMine(dt); else {
-    if (performance.now() - STK.seenT > 2500) { stalkEnd(); return; }
-    const k = 1 - Math.exp(-12*dt); if (STK.pos.distanceTo(STK.net) > 5) STK.pos.copy(STK.net); STK.pos.lerp(STK.net, k); STK.yaw += Math.atan2(Math.sin(STK.netYaw - STK.yaw), Math.cos(STK.netYaw - STK.yaw))*k;
-  }
+  stalkMine(dt);
   if (STK.on && STK.st !== 'hello') stalkPose(dt);
 }
 function stalkMine(dt) {
@@ -9239,7 +9159,7 @@ function stalkMine(dt) {
     if (isSafe(eyeH)) { if (f.t > 30) stalkEnd(); return; }
     if (!stalkPlace()) { if (f.t > 30) stalkEnd(); return; }
     f.st = 'still'; f.t = 0; f.speed = 0; f.vel.set(0, 0, 0); f.path = []; f.pathT = 0; f.yaw = Math.atan2(-(f.pos.x - eyeH.x), -(f.pos.z - eyeH.z)) + 0.3*(Math.random() < 0.5 ? 1 : -1); f.rel = 0; f.pit = 0; f.first = true;   // (its back to you)
-  } else if (dead) { /* it has you: foeDeathTick counts it out */ if (!dead.hush && now - dead.t0 > SCARE_HIT*1000) { dead.hush = 1; stalkHush(0.1); f.on = false; f.mine = false; f.st = ''; f.pos.y = -50; stalkShow(false); sendStk?.({ m: f.map, e: 1 }); } return; }
+  } else if (dead) { /* it has you: foeDeathTick counts it out */ if (!dead.hush && now - dead.t0 > SCARE_HIT*1000) { dead.hush = 1; stalkHush(0.1); f.on = false; f.st = ''; f.pos.y = -50; stalkShow(false); } return; }
   else if (f.st === 'still') { if (isSafe(eyeH)) { stalkEnd(); return; } if (f.t > STK_STARE) { f.st = 'hunt'; f.t = 0; stalkScream(0.75); for (const h of hands) pulse(h, 1, 500); } }
   else {
     if (isSafe(eyeH) || f.t > STK_CHASE) { stalkEnd(); return; }
@@ -9250,21 +9170,19 @@ function stalkMine(dt) {
     const d = Math.hypot(eyeH.x - f.pos.x, eyeH.z - f.pos.z), y = eyeH.y - f.pos.y; if (STK.snd) STK.snd.g.gain.setTargetAtTime(0.35 + 0.6*near(d, 14), ac.currentTime, 0.08);
     if (d < 0.8 && y > -0.2 && y < 2.3 && !noclip() && !(ownerFly && (isOwner || isAdmin)) && !adminFrozen && losClear(stkB.set(f.pos.x, f.pos.y + 1, f.pos.z), eyeH)) stalkCatch();
   }
-  if ((f.sendT -= dt) <= 0 && sendStk && peers.size) { f.sendT = 0.1; sendStk({ m: f.map, p: [r3(f.pos.x), r3(f.pos.y), r3(f.pos.z), r3(f.yaw), r3(f.speed)], s: f.st === 'hunt' ? 1 : 0 }); }
 }
 function stalkCatch() {
   const f = STK; headWorld(tA); dead = { kind: 'foe', f, t0: performance.now(), p: new V3().copy(tA), s: null, hit: 0 };
   vel.set(0, 0, 0); velHist.forEach(v => v.set(0, 0, 0)); velAvg.set(0, 0, 0);
   camera.getWorldDirection(tC); const dx = f.pos.x - tA.x, dz = f.pos.z - tA.z;
   turnBy(Math.atan2(-dx, -dz) - Math.atan2(-tC.x, -tC.z)); headWorld(tB); rig.position.add(tC.copy(tA).sub(tB)); rig.updateMatrixWorld(true); lastRigPos.copy(rig.position);
-  dead.s = headWorld(new V3()); dead.yaw = Math.atan2(dx, dz); if (STK.snd) STK.snd.g.gain.setTargetAtTime(1.1, ac.currentTime, 0.02);
+  dead.s = headWorld(new V3()); dead.yaw = Math.atan2(dx, dz); if (STK.snd) STK.snd.g.gain.setTargetAtTime(0.5, ac.currentTime, 0.02); roarScare(1, 'stalker');
   hitFlash.material.color.set('#ffffff'); hitFlash.material.opacity = 0.45; for (const h of hands) { pulse(h, 1, 900); h.wasTouch = false; }
   deadUntil.set(selfId, performance.now() + 4000);
 }
 function stalkPose(dt) {
   const f = STK, av = f.av, t = performance.now()/1000, run = clamp(f.speed/5, 0, 1), got = dead?.f === f; stalkShow(true);
-  // who it's looking at
-  const T = f.mine ? eyeH : peers.get(f.who)?.tHead || eyeH; f.ph += f.speed*dt*1.15;
+  const T = eyeH; f.ph += f.speed*dt*1.15;
   const bob = run*0.1*Math.abs(Math.sin(f.ph)); stkA.set(f.pos.x, f.pos.y + STK_H + bob - run*0.12, f.pos.z);
   if (got) { const S = dead.s, q = 1 - Math.pow(1 - clamp((performance.now() - dead.t0)/140, 0, 1), 3), j = 0.03; f.yaw = dead.yaw; stkB.set(S.x + Math.sin(dead.yaw)*0.44, S.y - 0.03, S.z + Math.cos(dead.yaw)*0.44); stkA.lerp(stkB, q); stkA.x += (Math.random() - 0.5)*j; stkA.y += (Math.random() - 0.5)*j; stkA.z += (Math.random() - 0.5)*j; torch.intensity = torchOn ? 5 : 0; }
   av.position.copy(stkA); av.rotation.set(0, f.yaw, 0);
@@ -9281,17 +9199,32 @@ function stalkPose(dt) {
   });
   poseArms(f.arms, av.position, f.yaw, [stkL, stkR], STK_S);
 }
-function onStk(d, id) {   // news of it from whoever it's after
-  if (!d || d.m !== curMap) return;
-  if (d.go) { if (d.go === selfId) stalkCall(); return; }
-  if (ADM.monOff.has('stalker')) return;
-  if (d.h) { stalkHello(0.8); return; }
-  if (STK.on && (STK.mine || STK.who !== id)) return;
-  if (d.e) { stalkEnd(); return; }
-  if (!Array.isArray(d.p) || d.p.length !== 5 || !d.p.every(Number.isFinite)) return;
-  if (!STK.on) { stalkBuild(); STK.on = true; STK.mine = false; STK.who = id; STK.map = curMap; STK.st = 'still'; STK.pos.set(d.p[0], d.p[1], d.p[2]); STK.yaw = d.p[3]; STK.rel = 0; STK.first = true; }
-  STK.seenT = performance.now(); STK.net.set(d.p[0], d.p[1], d.p[2]); STK.netYaw = d.p[3]; STK.speed = clamp(d.p[4], 0, 12);
-  if (d.s && STK.st !== 'hunt') { STK.st = 'hunt'; stalkScream(0.8*near(STK.pos.distanceTo(eyeH), 40)); }
+// Sending it after people. Their headset says whether it could: 'ok', 'safe' (it's waiting for them to leave a safe room), or 'no'
+function stalkAsked(from, now) {   // someone sent it after me. now: only if it can start right away
+  const busy = !mode || meMonster || monsterOn() || ADM.lurkOff || ADM.monOff.has('stalker') || STK.on, safe = !!mode && isSafe(headWorld(tA));
+  let a = 'ok'; if (busy || (now && (safe || dead || STK.want))) a = 'no'; else { stalkCall(); if (safe) a = 'safe'; }
+  sendStk?.({ r: a }, from);
+}
+const STKQ = { list: [], id: null, t: 0, any: false };
+function stalkSend(id) { STKQ.list = []; STKQ.any = false; STKQ.id = id; STKQ.t = 4; adm('stalk', id); }
+// someone random: goes through everybody in a random order until it finds one it can start on right now, whichever map they're on
+function stalkRandom() {
+  const L = [...peers.values()].filter(p => p.alive && (isOwner || !(p.owner || p.admin))).map(p => p.id); for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(Math.random()*(i + 1)); [L[i], L[j]] = [L[j], L[i]]; }
+  if (!L.length) { flash(peers.size ? 'There is nobody he can go after.' : 'Nobody else is here, so he is coming for you.', OWN_BG); if (!peers.size) stalkCall(); return; }
+  STKQ.list = L; STKQ.any = true; STKQ.first = L[0]; stalkNext();
+}
+function stalkNext() {
+  while (STKQ.list.length) { const id = STKQ.list.shift(); if (!peers.has(id)) continue; STKQ.id = id; STKQ.t = 2.5; adm('stalk', id, 'now'); return; }
+  const id = STKQ.first; STKQ.id = null; if (peers.has(id)) stalkSend(id); else flash('He could not find anybody.', OWN_BG);   // (everyone's busy or in a safe room: he waits for the first one)
+}
+function stalkAskTick(dt) { if (!STKQ.id || (STKQ.t -= dt) > 0) return; const n = peers.get(STKQ.id)?.name || 'They'; STKQ.id = null; if (STKQ.any) stalkNext(); else flash('No answer from ' + n + '\'s game. They may need to update.', OWN_BG); }
+function onStk(d, id) {
+  if (!d) return;
+  if (d.go) { if (d.go === selfId && d.m === curMap) stalkCall(); return; }   // (the five-minute roll picked me)
+  if (!d.r || STKQ.id !== id) return; const n = peers.get(id)?.name || 'them';
+  if (d.r === 'no' && STKQ.any) { STKQ.id = null; stalkNext(); return; }
+  STKQ.id = null; STKQ.list = [];
+  flash(d.r === 'ok' ? 'The stalker is after ' + n + '.' : d.r === 'safe' ? n + ' is in a safe room. He is waiting for them to leave.' : 'He can\'t go after ' + n + ' right now.', OWN_BG);
 }
 
 // ---------- the map list, and moving between maps ----------
