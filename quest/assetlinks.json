@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.vanillavr.horror",
+      "sha256_cert_fingerprints": [
+        "CB:8A:B9:8E:4E:13:10:2C:85:FB:16:A3:C8:0F:BC:E3:4D:A8:02:B3:EB:8B:8F:03:43:DF:64:EE:DA:16:9F:03"
+      ]
+    }
+  }
+]

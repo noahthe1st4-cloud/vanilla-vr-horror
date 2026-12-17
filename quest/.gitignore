@@ -1,0 +1,5 @@
+# NEVER upload the signing key: anyone who has it could make fake updates of the app
+signing/
+node_modules/
+android/
+out/

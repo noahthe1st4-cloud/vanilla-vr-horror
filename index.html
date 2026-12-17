@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vanilla VR</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Press+Start+2P&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -72,7 +74,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b87';   // bump on every upload: players on older copies get updated
+const BUILD = 'b88';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -9684,14 +9686,26 @@ $('ver').addEventListener('click', async e => {
 $('splash').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enterVR(); } });
 // arriving from another VR page: the browser may let us go straight in with no tap
 navigator.xr?.addEventListener?.('sessiongranted', () => {
-  if (inSession) return;
-  navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] }).then(startSession).catch(() => {});
+  if (inSession || entering) return;
+  ready.xr = true; enterVR();
 });
+// The Quest app (quest/ has the project that makes the APK) opens this same page with ?app=1. There's nothing to tap there:
+// opening the app is the tap, so it goes straight into VR. If the headset isn't ready yet, it tries a few more times, and
+// again whenever the app is brought back.
+const IN_APP = new URLSearchParams(location.search).has('app');
+let appTries = 0;
+async function appEnter() {
+  if (!IN_APP || inSession || entering || document.hidden || !navigator.xr) return;
+  try { if (await navigator.xr.isSessionSupported('immersive-vr')) { ready.xr = true; await enterVR(); } } catch (e) {}
+  if (!inSession && ++appTries < 8) setTimeout(appEnter, 700);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { appTries = 0; setTimeout(appEnter, 200); } });
 if (navigator.xr?.isSessionSupported) {
   navigator.xr.isSessionSupported('immersive-vr').then(ok => { ready.xr = !!ok; splashUpdate(); }).catch(() => { ready.xr = false; splashUpdate(); });
 } else { ready.xr = false; }
 splashUpdate();
 pcDraw();
+if (IN_APP) setTimeout(appEnter, 0);   // (once the rest of the page has run)
 
 // idle camera behind the loading screen
 camera.position.set(0, 1.6, 0);
