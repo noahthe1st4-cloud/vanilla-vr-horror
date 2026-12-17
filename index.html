@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b91';   // bump on every upload: players on older copies get updated
+const BUILD = 'b92';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -333,9 +333,9 @@ for (const [cx, side, , kind] of OPEN_STORES) {
 for (const name of ['TOY BARN', 'SOUND SHACK', 'PET CORNER', 'JEANS DEPOT']) { const [cx, side] = OPEN_STORES.find(o => o[2] === name); for (let i = 0; i < 4; i++) coinSpots.push(new V3(cx - 1.2 + i*0.4, 1.09, side*(MZ + 0.5 + SD - 1.1))); }
 for (let i = 0; i < 4; i++) coinSpots.push(new V3(-22.6 + i*0.5, 6.13, -26.5), new V3(-70, 1.15, -1.1 + i*0.5));   // and on the long counter upstairs, and the desk in the pillar hall
 const benchBoxes = [];   // (drawn as real benches once their model loads)
-for (const [x, z] of [[3, 9.6], [-12, 15], [13, 15], [24.6, -2]]) benchBoxes.push(addBox(x, 0.25, z, 2.2, 0.5, 0.6, 'kiosk'));
-for (const [x, z] of [[0, 21], [4, -21], [-24, 21]]) benchBoxes.push(addBox(x, UP + 0.25, z, 2.2, 0.5, 0.6, 'kiosk'));
-const planters = [[6, -13.5], [-6, -13.5], [-25, 4.8], [25, 3.2]];
+for (const [x, z] of [[3, 9.6], [-8, 12.6], [5, 12.4], [30.4, 2.6]]) benchBoxes.push(addBox(x, 0.25, z, 2.2, 0.5, 0.6, 'kiosk'));
+for (const [x, z] of [[-15.5, -7.4], [26.2, 4], [-24, 15]]) benchBoxes.push(addBox(x, UP + 0.25, z, 2.2, 0.5, 0.6, 'kiosk'));
+const planters = [[6, -13.5], [-6, -13.5], [-9.6, -8], [30.4, -5]];
 for (const [x, z] of planters) addBox(x, 0.45, z, 1.6, 0.9, 1.6, 'planter');
 addBox(-6, 0.9, 6, 0.7, 1.8, 0.7, 'pin');   // statue (drawn below)
 
@@ -354,10 +354,10 @@ addBox(3.2, 0.5, -24.3, 2, 1, 0.7, 'wood');   // old shop counter
 // the accessory store is a safe zone too: nothing can follow you in there either
 const inArea = (v, B) => v.x > B.x0 && v.x < B.x1 && v.z > B.z0 && v.z < B.z1 && v.y < B.top + 0.2;
 var curMap = 'mall', spawnYaw = 0, mapLkAt = null, safeName = 'SAFE STORE', lkRate = null, mallMon = null, mapInit = false;   // (the maps: see MAPS)
-const isSafe = v => curMap === 'mall' ? (inArea(v, STORE) || inArea(v, STAFF_AREA)) : !!MAPS[curMap]?.safe && inArea(v, MAPS[curMap].safe);
+const isSafe = v => curMap === 'mall' ? (inArea(v, STORE) || inArea(v, STAFF_AREA) || inArea(v, HOUSE)) : !!MAPS[curMap]?.safe && inArea(v, MAPS[curMap].safe);
 // somewhere to hide: the hidden rooms. Monsters lose you in there and can't come in
 const hid = v => curMap === 'mall' ? SECRETS.some(S => inArea(v, S) && v.y > (S.y0 ?? (S.id === 'crow' ? UP : -1))) : false;
-const noHunt = v => isSafe(v) || hid(v);
+const noHunt = v => isSafe(v) || hid(v) || v.z < -31.5 && v.x < -70;   // (the long corridor has something of its own)
 // the computer: a desk with a keyboard you press with your hands, and a monitor behind it
 const DESK = { x: 0, z: -28.9 + SB, w: 1.2, d: 0.55, top: 0.75 };
 addBox(DESK.x, DESK.top/2, DESK.z, DESK.w, DESK.top, DESK.d, 'pc');
@@ -369,6 +369,8 @@ addBox(0, 1.75, -MZ - 0.25, 4, 3.5, 0.6, 'monwall').mon = true;
 // a little stand by the computer, where a dummy shows off the cosmetic you're wearing
 addBox(1.65, 0.45, -29.4 + SB, 0.5, 0.9, 0.5, 'wood');
 // ---------- three secret rooms, off the edges of the mall. Finding each one the first time is worth mutagen ----------
+// the long corridor, the staircase it comes out on, and the house at the far end of the field
+const HALL = { c: -81, w: 1.8, h: 3, z0: -236, z1: -30.4 }, SKY = { sz: -243, n: 26, run: 1.1, rise: 0.25, sw: 4.5, top: 6.5, ux: 0.75 }, HOUSE = { x0: -85.5, x1: -76.5, z0: -437, z1: -430, h: 3.1, top: 9.8, back: -435.2 };
 const SECRETS = [
   { id: 'nest', name: 'THE NEST', x0: MX + 0.5, x1: MX + 6, z0: -3, z1: 3, top: 2.6, spot: new V3(MX + 4.6, 0.35, 0) },
   { id: 'crow', name: "THE CROW'S NEST", x0: -MX - 6, x1: -MX - 0.5, z0: 16.5, z1: 22.5, top: UP + 2.6, spot: new V3(-MX - 4.5, UP + 0.4, 21.6) },
@@ -609,7 +611,7 @@ let musicGain = null, musicOn = stored('cc_music') !== '0';   // (music can be m
 const MUSIC_VOL = 0.1;   // low: it's in the background
 function musicTick(fear) {   // fades in, and drops away while the monster is close so the scares stay loud
   if (!musicGain) return;
-  const want = MUSIC_VOL*(1 - 0.8*clamp(fear, 0, 1))*(dead ? 0 : 1)*(musicOn ? 1 : 0);
+  const want = MUSIC_VOL*(1 - 0.8*clamp(fear, 0, 1))*(dead || RUN3.st !== 'off' || eyeH.z < HALL.z0 ? 0 : 1)*(musicOn ? 1 : 0);
   musicGain.gain.setTargetAtTime(want, ac.currentTime, 0.6);
 }
 function playSfx(n, vol, rate = 1, at = 0) {
@@ -877,9 +879,9 @@ const CLAW_MAT = new THREE.MeshLambertMaterial({ color: '#1a0c0c', emissive: '#5
 // Built in the controller's grip pose: palm facing in (toward the other hand), fingers pointing ahead, thumb up.
 // side: -1 left hand, 1 right. Grip curls the second finger and the thumb; trigger curls the index finger.
 const WRIST_AT = new V3(0, 0.056, 0.003);   // where the forearm joins, on the opposite side of the palm from the fingers
-const HAND_F = [0.0158, 0.0162], NF = HAND_F.length, NP = 3 + 2*NF;   // (how thick each finger is)
+const HAND_F = [0.0163, 0.0163], NF = HAND_F.length, NP = 3 + 2*NF;   // (how thick each finger is)
 // in the right hand's frame (the left is its mirror): fingers point -Y, the palm faces -X, thumb and index finger on the -Z side
-const HAND_J = [[new V3(0.001, -0.034, -0.0235), new V3(-0.001, -0.080, -0.0325), new V3(-0.004, -0.118, -0.0405)], [new V3(0.001, -0.034, 0.0235), new V3(-0.001, -0.086, 0.0285), new V3(-0.004, -0.132, 0.0315)]];
+const HAND_J = [-1, 1].map(s => [new V3(0.001, -0.034, s*0.0225), new V3(-0.001, -0.083, s*0.0275), new V3(-0.004, -0.127, s*0.0305)]);
 const HAND_TH = [new V3(0.000, 0.008, -0.026), new V3(-0.004, 0.001, -0.066), new V3(-0.008, -0.0095, -0.094)];   // (sticking right out to the side, turned up a little at the end)
 const HWR_A = new V3(0.001, 0.016, 0.001), HWR_B = new V3(0.001, 0.066, 0.003);
 function segD(px, py, pz, A, B, r, r2 = r) {
@@ -1294,10 +1296,15 @@ const hands = [0, 1].map(i => ({
 }));
 hands.forEach(h => { scene.add(h.mesh); h.tip = new V3(); });   // tip: the index fingertip, which presses buttons
 const myArms = [makeArm(myColor), makeArm(myColor)];
+let bareAt = 0;
+function bareHand(d) {   // (the headset reports tracked hands as if they were controllers. You can't play with them)
+  const is = !!d.hand || (d.profiles || []).some(p => /hand/i.test(p)); if (is && performance.now() > bareAt) { bareAt = performance.now() + 8000; flash('PICK UP YOUR CONTROLLERS TO PLAY', 'rgba(40,46,44,.92)'); } return is;
+}
 for (const i of [0, 1]) {
   const c = renderer.xr.getController(i);
   rig.add(c);
   c.addEventListener('connected', e => {
+    if (bareHand(e.data)) return;
     const h = hands[e.data.handedness === 'left' ? 0 : 1];
     h.ctrl = c; h.gp = e.data.gamepad;
     c.getWorldPosition(h.last); h.wasTouch = false; h.lost = false; h.lp = null; xrHold = Math.max(xrHold, 0.15);
@@ -1305,7 +1312,7 @@ for (const i of [0, 1]) {
   c.addEventListener('disconnected', () => { for (const h of hands) if (h.ctrl === c) { h.ctrl = null; h.gp = null; } });
   // the grip pose: how the controller sits in your hand. Your fists turn with it (your wrists)
   const gr = renderer.xr.getControllerGrip(i); rig.add(gr);
-  gr.addEventListener('connected', e => { hands[e.data.handedness === 'left' ? 0 : 1].gripSpace = gr; });
+  gr.addEventListener('connected', e => { if (!bareHand(e.data)) hands[e.data.handedness === 'left' ? 0 : 1].gripSpace = gr; });
   gr.addEventListener('disconnected', () => { for (const h of hands) if (h.gripSpace === gr) h.gripSpace = null; });
 }
 const GIANT = { on: false, k: 1, zt: 0, was: false }, SPEC = { on: false, at: new V3(), map: '', fly: 0 };   // (the Power and Soul Stones)
@@ -2405,7 +2412,7 @@ const OBJECTIVES = [
   { t: 'DIVE UNDER THE CLOSING GATE', n: 1, ev: 'dive', xp: 90 },
   { t: 'HIDE IN A SECRET TUNNEL', n: 1, ev: 'hide', xp: 60 },
   { t: 'SPEND 90 SECONDS OUTSIDE', n: 90, ev: 'out', xp: 70 },
-  { t: 'CLIMB TO THE FIRST FLOOR', n: 1, ev: 'upper', xp: 40 },
+  { t: 'CLIMB UP TO THE ROOFS', n: 1, ev: 'upper', xp: 40 },
   { t: 'SEARCH UNIT 7', n: 1, ev: 'vault', xp: 40 },
   { t: 'TOUCH THE STATUE', n: 1, ev: 'statue', xp: 50 },
   { t: 'LOSE A MONSTER IN A SECRET TUNNEL', n: 1, ev: 'hidden', xp: 130 }
@@ -4963,7 +4970,7 @@ function modPages() {
   page('SPEED', [...[[1, 'NORMAL'], [1.5, 'FAST'], [2, 'FASTER'], [3, 'INSANE']].map(([k, t]) => ({ t: t + ' SPEED', sel: mySpeed === k, f: () => { mySpeed = k; say(k === 1 ? 'Normal speed.' : 'Speed boost: ' + k + ' times as fast.'); } })),
     { t: 'FLY', on: ownerFly === 1, f: () => fly(1, 'Flying: hold a trigger to fly where that hand points. Walls stop you.') },
     { t: 'NO-CLIP', on: ownerFly === 2, f: () => fly(2, 'No-clip flying: hold a trigger to fly through anything, even out of the map.') }]);
-  page('TELEPORT', [['SAFE ROOM', 0, 1.2, -27], ['ATRIUM', 1, 1.2, 8], ['PILLAR HALL', -62, 1.2, 20], ['LONG CORRIDOR', -81, 1.2, -32], ['THE CORRIDORS', 36.2, 1.2, 12], ['TOP FLOOR', 0, 11.2, 19]].map(([t, x, y, z]) => ({ t, f: () => { if (!dead) teleportHead(x, y, z); } })));
+  page('TELEPORT', [['SAFE ROOM', 0, 1.2, -27], ['THE SQUARE', 1, 1.2, 8], ['PILLAR HALL', -62, 1.2, 20], ['THE LONG CORRIDOR', -81, 1.2, -31], ['THE CORRIDORS', 36.2, 1.2, 12], ['THE ROOFTOPS', 16, 11.2, 0]].map(([t, x, y, z]) => ({ t, f: () => { if (!dead) teleportHead(x, y, z); } })));
   const sw = k => ({ t: MON_NAME[k], on: !ADM.monOff.has(k), f: () => adm('mon', '*', k + (ADM.monOff.has(k) ? ':1' : ':0')) });
   page('MONSTERS', [{ t: 'ALL MONSTERS', on: !ADM.lurkOff, f: () => adm('lurk', '*', ADM.lurkOff ? '1' : '0') }, ...['mall', 'balloons', 'gallops', 'jack', 'neighbor', 'signoff'].map(sw)]);
   const no = () => ADM.monOff.has('stalker') || ADM.lurkOff ? (say('The stalker is turned off.'), true) : false;
@@ -5526,7 +5533,7 @@ function clearTrips(L, id) {
   });
 }
 function giantFits() {
-  headWorld(tA); const g = groundAt(tA.x, tA.z, tA.y - 0.3), top = g + Math.max(1.2, camera.position.y)*GIANT_K + 0.9, R = 0.95; if (g < -1 || top > MAPS[curMap].bounds.y1 || isSafe(tA)) return false;
+  headWorld(tA); const g = groundAt(tA.x, tA.z, tA.y - 0.3), top = g + Math.max(1.2, camera.position.y)*GIANT_K + 0.9, R = 0.95; if (g < -1 || top > 15.6 || tA.z < -32 && tA.x < -70 || isSafe(tA)) return false;
   for (const b of boxesNear(tA.x, tA.z)) if (!b.off && b.max.y > g + 2.4 && b.min.y < top && b.min.x < tA.x + R && b.max.x > tA.x - R && b.min.z < tA.z + R && b.max.z > tA.z - R) return false;
   return true;
 }
@@ -6325,10 +6332,10 @@ vec3 grimed(vec3 c, vec3 p, vec3 n) {
   q = texture2D(uGr, u*(fl ? vec2(0.117) : vec2(0.137, 0.2))).rgb; d = fl ? q.r : q.g;
   m = texture2D(uGr, u.yx*vec2(0.031, 0.023) + 0.37).r; d = min(1.0, d*(0.86 + 0.3*m));
   float pe = smoothstep(0.8, 0.5, m), bare = smoothstep(0.46, 0.28, q.b)*pe, rim = smoothstep(0.95, 0.6, q.b)*(1.0 - bare)*(0.35 + 0.65*pe);
+  gH = dot(c, vec3(0.3, 0.59, 0.11))*0.006 + d*0.004;
   if (!fl) { float lu = smoothstep(0.07, 0.24, dot(c, vec3(0.3, 0.59, 0.11)))*step(a.y, 0.3); c = mix(c, mix(c*0.5, vec3(0.4, 0.365, 0.31)*(0.7 + 0.5*q.r), lu), bare*0.9)*(1.0 - 0.3*rim); }   // (pale paint comes away to plaster; dark things just wear)
   else c *= 1.0 - 0.34*bare - 0.2*rim;
   if (n.y > 0.7) { gSp = mix(0.03, 0.3, smoothstep(0.45, 0.95, d)); gSh = 46.0; } else { gSp = 0.03 + 0.1*d; gSh = 20.0; }   // (dirt is dull; what's still clean shines, floors most of all)
-  gH = dot(c, vec3(0.3, 0.59, 0.11))*0.006 + d*0.004 - (fl ? 0.001 : 0.004)*bare;
   c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.5 + 0.34*d);
   return c*mix(vec3(0.16, 0.13, 0.09), vec3(1.0, 0.98, 0.94), d); }`;
 // a colour with a pattern painted on in world space, so it never stretches, whatever the size of the box
@@ -6652,7 +6659,6 @@ function mapNodes(pts, links, safe, R = 4.7) {
 // are not always where you left them. ----------
 // =====================================================================================================================
 const FUN = { zones: [], kits: [], doorPts: [], lamps: [], tubes: [], panes: [] };
-const LOOP = { x0: -82.3, x1: -79.7, z0: -70, z1: -30, seg: 4, at: -50 };   // the corridor that doesn't end: past `at` you're quietly put back one length
 const MAZE = { x: 40, z: -30, p: 4, nx: 11, nz: 15, h: 4.2, n: 0, open: null, want: null, lock: [], box: [], ends: [], ready: false };
 const MIRR = { z: 30, x0: -78, x1: -46, y1: 3.8 };   // the window in the pillar hall, and the room built backwards behind it
 {
@@ -6780,54 +6786,80 @@ const MIRR = { z: 30, x0: -78, x1: -46, y1: 3.8 };   // the window in the pillar
   { const t = FUN.stat = ptex(256, 192, (c, w, h) => { for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const v = R5()*190 + 30 | 0; c.fillStyle = `rgb(${v},${v},${v + 10})`; c.fillRect(x, y, 2, 2); } }); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
   { const L = [], add = (g, x, y, z, rx = 0) => { const q = g.index ? g.toNonIndexed() : g.clone(); for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); L.push(q.rotateX(rx).translate(x, y, z)); }; add(CHS, 0, 0.45, 0); add(CHB, 0, 0.76, -0.2, -0.14); for (const a of [-1, 1]) for (const b of [-1, 1]) add(CHL, a*0.175, 0.22, b*0.17); FUN.chairs = new THREE.InstancedMesh(mergeGeometries(L), K_CH, 9); FUN.chairs.frustumCulled = false; A.g.add(FUN.chairs); }
 
-  // =========================== THE ATRIUM (x -32..32, z -22..22, three floors round an open middle) ===========================
-  bx(A, -32.5, 32.5, -0.1, 0.001, -22.5, 22.5, M.floor, false);
+  // =========================== THE BURIED STREET (x -32..32, z -22..22, 15 m high) ===========================
+  // Part of a town, down here under a concrete lid: four blocks of flats round a little square, alleys through them, walkways between the
+  // roofs. The units open off the pavement. Somebody still has the lights on. The houses on the ceiling are the right way up, if you ask them.
+  bx(A, -32.5, 32.5, -0.1, 0.001, -22.5, 22.5, fm('#5d5c59', floorT, 1/4, { s: B }), false);
   const SD2 = [[-19, -15, 3.4], [15, 19, 3.4]], ND = [[-28, -24, 3.4], [-10, -6, 3.4], [-2, 2, 3.4], [6, 10, 3.4], [24, 28, 3.4]];
   wX(A, -22.5, -22, -32.5, 32.5, 0, 5, M.wall, [[-30.8, -30, 2.0], [-2, 2, 3.5], ...SD2]);
   wX(A, 22, 22.5, -32.5, 32.5, 0, 5, M.wall, ND);
   FUN.doorPts = FUN.doorPts.filter(p => p.x !== 0);   // (nothing can follow you into the safe room or the wardrobe)
   wX(A, -22.5, -22, -32.5, 32.5, 5, 10, M.wall, [[-28, -24, 2.9], [24, 28, 2.9]]);
-  wX(A, 22, 22.5, -32.5, 32.5, 5, 10, M.wall, [[-24, -20, 2.9], [-3, 3, 2.9], [23, 27, 2.9]]);
+  wX(A, 22, 22.5, -32.5, 32.5, 5, 10, M.wall, [[-24, -20, 2.9], [23, 27, 2.9]]);
   for (const z of [-22.5, 22]) wX(A, z, z + 0.5, -32.5, 32.5, 10, 15, M.wall);
   wZ(A, -32.5, -32, -22, 22, 0, 5, M.wall, [[-4, 4, 3.6]]); wZ(A, -32.5, -32, -22, 22, 5, 10, M.wall, [[18.9, 20.1, 1.2]]); wZ(A, -32.5, -32, -22, 22, 10, 15, M.wall);
   wZ(A, 32, 32.5, -22, 22, 0, 5, M.wall, [[-16, -12, 3.2], [-0.6, 0.6, 1.1], [12, 16, 3.2]]); wZ(A, 32, 32.5, -22, 22, 5, 10, M.wall, [[-15, -13, 2.8], [13, 15, 2.8]]); wZ(A, 32, 32.5, -22, 22, 10, 15, M.wall, [[18, 20, 2.9]]);
-  bx(A, -32.5, 32.5, 15, 15.4, -22.5, 22.5, M.ceil);
-  slab(A, -32, 32, 17, 22, 5); slab(A, -32, 32, -22, -17, 5); slab(A, -32, -27, -17, 17, 5); slab(A, 27, 32, -17, 17, 5);
-  rail(A, -27, -22.15, 17, 17.1, 5); rail(A, -17.85, 27, 17, 17.1, 5); rail(A, -27, 17.85, -17.1, -17, 5); rail(A, 22.15, 27, -17.1, -17, 5); rail(A, -27.05, -26.95, -17, 17, 5); rail(A, 26.95, 27.05, -17, 17, 5);
-  slab(A, -32, 10, 17, 22, 10); slab(A, 20, 32, 17, 22, 10); slab(A, 10, 20, 17, 19.3, 10);
-  slab(A, -10, 32, -22, -17, 10); slab(A, -32, -20, -22, -17, 10); slab(A, -20, -10, -19.3, -17, 10);
-  slab(A, -1.7, 1.7, -17, 17, 10);
-  rail(A, -32, -1.7, 17, 17.1, 10); rail(A, 1.7, 32, 17, 17.1, 10); rail(A, -32, -1.7, -17.1, -17, 10); rail(A, 1.7, 32, -17.1, -17, 10); rail(A, -1.75, -1.65, -17, 17, 10); rail(A, 1.65, 1.75, -17, 17, 10);
-  stairs(A, 10, 20.7, 1, 0, 2.5, 5, 10, 20, 0.5, [-1]); stairs(A, -10, -20.7, -1, 0, 2.5, 5, 10, 20, 0.5, [1]);
-  rail(A, 10, 20, 19.2, 19.3, 10); rail(A, 9.95, 10.05, 19.3, 22, 10); rail(A, -20, -10, -19.3, -19.2, 10); rail(A, -10.05, -9.95, -22, -19.3, 10);
-  stairs(A, 20, -5, 0, -1, 4.2, 0, 5, 20, 0.6); stairs(A, -20, 5, 0, 1, 4.2, 0, 5, 20, 0.6);
-  for (const x of [-25, -12.5, 12.5, 25]) for (const z of [-16.55, 16.55]) { A.box(x, 0, z, 0.86, 15, 0.86, M.flat, false); A.solid(x, 0, z, 0.78, 15, 0.78); }
-  // the ceiling has a floor of its own. Nobody's ever been seen on it
-  stairs(UPSIDE, 20, 5, 0, 1, 3.6, 0, 4.6, 18, 0.6, [-1, 1], false); stairs(UPSIDE, -20, -5, 0, -1, 3.6, 0, 4.6, 18, 0.6, [-1, 1], false);
-  for (const [x, z, r] of [[-9, 3, 0.3], [-10.4, 4.2, 2.1], [-8.2, 4.9, 4.4], [9, -6, 1.2], [10.2, -7.4, 5.2]]) { const o = new THREE.Group(); for (const [g, m, y, t] of [[CHS, K_CH, 0.45, 0], [CHB, K_CH, 0.76, -0.14]]) { const q = new THREE.Mesh(g, m); q.position.set(0, y, t ? -0.2 : 0); q.rotation.x = t; o.add(q); } for (const a of [-1, 1]) for (const b of [-1, 1]) { const q = new THREE.Mesh(CHL, M.steel); q.position.set(a*0.175, 0.22, b*0.17); o.add(q); } A.obj(o, x, 15, z, r); o.rotation.order = 'YXZ'; o.rotation.x = PI; }
-  UPSIDE.box(9.6, 0.7, -6.6, 1.6, 0.06, 0.8, M.steel); for (const s of [-1, 1]) UPSIDE.box(9.6 + s*0.7, 0, -6.6, 0.06, 0.7, 0.7, M.trim);
-  for (const [x, w] of [[-13, 2], [4, 2], [13, 2]]) for (const s of [-1, 1]) { UPSIDE.box(x, 0, s*11, w, 2.7, 0.24, M.flat); fakeDoor(A, x, 0, s*11 + 0.12, 0, 1, true); fakeDoor(A, x, 0, s*11 - 0.12, PI, 1, true); }
-  // doors where there's nothing to stand on; and a row of them, each a little smaller than the last
-  for (const [x, y, s] of [[-29.6, 11.9, 1], [7.2, 12.4, 1], [13.6, 6.1, 1]]) fakeDoor(A, x, y, s > 0 ? -21.99 : 21.99, s > 0 ? 0 : PI);
-  for (const [y, z] of [[6.4, -6], [11.6, 5], [6.4, 9.4]]) fakeDoor(A, -31.99, y, z, PI/2); for (const [y, z] of [[11.3, -8], [6.2, 3]]) fakeDoor(A, 31.99, y, z, -PI/2);
+  bx(A, -32.5, 32.5, 15, 15.4, -22.5, 22.5, M.dark);
+  // ----- the blocks -----
+  const brickT = ptex(512, 512, (c, w, h) => { c.fillStyle = '#6f6860'; c.fillRect(0, 0, w, h); for (let j = 0; j < 26; j++) for (let i = -1; i < 9; i++) { const v = 150 + R5()*80 | 0; c.fillStyle = `rgb(${v},${v*0.9 | 0},${v*0.82 | 0})`; c.fillRect(i*w/8 + (j % 2)*w/16 + 2, j*h/26 + 2, w/8 - 4, h/26 - 4); } speck(c, w, h, 9000, 0.16); });
+  const rendT = ptex(512, 512, (c, w, h) => { c.fillStyle = '#d8d4c8'; c.fillRect(0, 0, w, h); for (let i = 0; i < 40; i++) { const x = R5()*w, y = R5()*h, r = 12 + R5()*50; c.fillStyle = `rgba(${R5() < 0.5 ? '90,84,74' : '250,248,240'},.12)`; c.beginPath(); for (let k = 0; k < 12; k++) c.lineTo(x + Math.cos(k/12*6.28)*r*(0.6 + R5()*0.6), y + Math.sin(k/12*6.28)*r*(0.6 + R5()*0.6)); c.fill(); } speck(c, w, h, 14000, 0.12); });
+  const BM = [fm('#8a6f5e', brickT, 1/2), fm('#9b9c8c', rendT, 1/3, { s: SURF.plaster }), fm('#6d7478', brickT, 1/2), fm('#a08c78', rendT, 1/3, { s: SURF.plaster }), fm('#7c6a66', rendT, 1/3, { s: SURF.plaster })];
+  const WIN = FUN.win = { L: [], im: null };
+  // windows up every side of a block. Most of them are dark
+  function windows(x0, x1, z0, z1, y0, y1, skip = []) {
+    for (const [ax, c, a, b, ry] of [[1, z0, x0, x1, PI], [1, z1, x0, x1, 0], [0, x0, z0, z1, -PI/2], [0, x1, z0, z1, PI/2]]) {
+      if (skip.includes(ry)) continue; const n = Math.floor((b - a - 0.8)/2.1); if (n < 1) continue;
+      for (let y = y0 + 1.2; y + 1.5 < y1; y += 2.5) for (let i = 0; i < n; i++) { const u = (a + b)/2 + (i - (n - 1)/2)*2.1, s = Math.sign(c - (ax ? (z0 + z1)/2 : (x0 + x1)/2)); WIN.L.push({ x: ax ? u : c + s*0.02, y: y + 0.7, z: ax ? c + s*0.02 : u, ry, on: R5() < 0.2 ? 0.25 + R5()*0.6 : 0, who: R5() < 0.35 }); A.box(ax ? u : c + s*0.05, y - 0.1, ax ? c + s*0.05 : u, ax ? 1.24 : 0.16, 0.09, ax ? 0.16 : 1.24, M.flat, false); }
+    }
+  }
+  // a block: solid, with a ledge round its roof you can step over. cut: [along x?, from, to] is an alley right through the bottom of it
+  function block(x0, x1, z0, z1, y0, y1, m, cut = null, skip = []) {
+    if (!cut) bx(A, x0, x1, y0, y1, z0, z1, m);
+    else { const [ax, p, q] = cut, h = 2.8; if (ax) { bx(A, x0, x1, y0, y1, z0, p, m); bx(A, x0, x1, y0, y1, q, z1, m); bx(A, x0, x1, h, y1, p, q, m); } else { bx(A, x0, p, y0, y1, z0, z1, m); bx(A, q, x1, y0, y1, z0, z1, m); bx(A, p, q, h, y1, z0, z1, m); } lamp(A, ax ? (x0 + x1)/2 : (p + q)/2, h - 0.01, ax ? (p + q)/2 : (z0 + z1)/2, !!ax, 0.4); }
+    bx(A, x0 - 0.02, x1 + 0.02, y1, y1 + 0.012, z0 - 0.02, z1 + 0.02, M.ceil, false); if (!y0) for (const [a, b, c, d] of [[x0 - 0.04, x1 + 0.04, z0 - 0.04, z0], [x0 - 0.04, x1 + 0.04, z1, z1 + 0.04], [x0 - 0.04, x0, z0, z1], [x1, x1 + 0.04, z0, z1]]) if (!cut) bx(A, a, b, 0, 0.5, c, d, M.flat, false);
+    windows(x0, x1, z0, z1, y0 + (cut ? 2.0 : y0 ? 0 : 0.1), y1 + 0.4, skip);
+  }
+  block(-28, -13, 6, 17, 0, 5, BM[0], [1, 11, 13]); block(-28, -21, 6, 13, 5, 10, BM[1]);
+  block(-28, -13, -17, -6, 0, 5, BM[2], [0, -21.6, -19.4]); block(-18, -13, -17, -11, 5, 12.4, BM[3]);
+  block(13, 28, -9, 9, 0, 5, BM[4], [1, -1.3, 1.3]); block(13, 21, -9, 9, 5, 10, BM[0]);
+  block(12, 20, 12.6, 17.2, 0, 7.2, BM[2]); block(12.5, 21, -17.2, -13.1, 0, 6.4, BM[1]);
+  // ----- the walkways and the stairs up to them -----
+  slab(A, -28.4, -26, -6, 6, 5); slab(A, -32, -19, 17, 22, 5); slab(A, -28, -24, -22, -17, 5); slab(A, 24, 28, -22, -9, 5); slab(A, 28, 32, -15.2, -12.8, 5); slab(A, 23, 27, 9, 22, 5); slab(A, 27, 32, 12.8, 15.2, 5);
+  slab(A, 21, 23.6, 3, 9, 10); slab(A, 17, 19, 9, 20, 10); slab(A, 19, 32, 18, 20, 10); slab(A, -21, 13, 7.5, 9.3, 10);
+  stairs(A, -14, 4.4, -1, 0, 3, 0, 5, 20, 0.6); stairs(A, 12, -10.6, 1, 0, 3, 0, 5, 20, 0.6); stairs(A, 22.3, -7, 0, 1, 2.4, 5, 10, 20, 0.5, [-1, 1]);
+  for (const [a, b, c, d, y] of [[-28.45, -28.35, -6, 6, 5], [-26.05, -25.95, -6, 2.8, 5], [-32, -28, 17, 17.1, 5], [-19.1, -19, 17, 22, 5], [-28, -27.9, -22, -17, 5], [-24.1, -24, -22, -17, 5], [24, 24.1, -22, -12.2, 5], [27.9, 28, -22, -15.2, 5], [27.9, 28, -12.8, -9, 5], [28, 32, -15.25, -15.15, 5], [28, 32, -12.85, -12.75, 5], [23, 23.1, 9, 22, 5], [26.9, 27, 9, 12.8, 5], [26.9, 27, 15.2, 22, 5], [27, 32, 12.75, 12.85, 5], [27, 32, 15.15, 15.25, 5],
+    [23.5, 23.6, 3, 9, 10], [21, 23.6, 8.9, 9, 10], [17, 17.1, 9, 20, 10], [18.9, 19, 9, 18, 10], [19, 32, 18, 18.1, 10], [17, 32, 19.9, 20, 10], [-21, 13, 7.5, 7.6, 10], [-21, 13, 9.2, 9.3, 10]]) rail(A, a, b, c, d, y);
+  for (const [x, z] of [[-23.5, 2.9], [-5, 8.4], [4, 8.4], [29.6, 19]]) A.box(x, 10, z, 0.1, 4.9, 0.1, M.trim, false);
+  // what's on the roofs
+  { const tank = new THREE.CylinderGeometry(0.95, 0.95, 1.9, 16); for (const [x, y, z] of [[-15.4, 5, 8.2], [-25.6, 10, 11], [15, 10, -6.5]]) { A.put(tank, M.steel, x, y + 1.5, z); for (const s of [-1, 1]) A.box(x + s*0.6, y, z, 0.12, 0.6, 1.5, M.trim, false); A.solid(x, y, z, 1.7, 2.4, 1.7); } for (const [x, y, z] of [[-14, 5, 15.8], [-17, 12.4, -15], [14, 10, 7.8], [-22, 10, 7], [26.8, 5, 7.4]]) { A.box(x, y, z, 0.05, 2.4, 0.05, M.trim, false); for (let i = 0; i < 5; i++) A.box(x, y + 1.5 + i*0.19, z, 0.03, 0.03, 0.9 - i*0.13, M.trim, false); } }
+  bx(A, -25.2, -24.1, 10, 12.1, 7.6, 7.72, M.flat); fakeDoor(A, -24.65, 10, 7.73, 0, 0.9); fakeDoor(A, -24.65, 10, 7.59, PI, 0.9);   // a door with nothing either side of it, on a roof
+  // ----- the street: kerbs, lamp posts, the line down the middle -----
+  for (const [x0, x1, z0, z1] of [[-32, 32, 20.2, 22], [-32, 32, -22, -20.2], [-11, 11, 10.4, 11.4], [-11, 11, -11.4, -10.4]]) bx(A, x0, x1, 0.001, 0.07, z0, z1, M.flat, false);
+  { const pt = fm('#b9b5a0'); for (let x = -30; x < -12; x += 2.6) bx(A, x, x + 1.4, 0.001, 0.006, -0.07, 0.07, pt, false); for (const z of [-19, 19]) for (let x = -29; x < 30; x += 2.6) bx(A, x, x + 1.4, 0.001, 0.006, z - 0.06, z + 0.06, pt, false); for (let i = 0; i < 6; i++) bx(A, -2.6 + i*0.95, -2.1 + i*0.95, 0.001, 0.007, -19.9, -17.6, pt, false); }
+  const post = (x, z, on, ax = true) => { A.box(x, 0, z, 0.13, 4.5, 0.13, M.trim, false); A.solid(x, 0, z, 0.16, 4.5, 0.16); A.box(x + (ax ? 0.55 : 0), 4.42, z + (ax ? 0 : 0.55), ax ? 1.2 : 0.08, 0.07, ax ? 0.08 : 1.2, M.trim, false); lamp(A, x + (ax ? 1 : 0), 4.42, z + (ax ? 0 : 1), ax, on, 0); };
+  post(-10.6, 10, 0.9); post(9.6, -9.8, 0.5, false); post(-10.6, -9.6, 0); post(9.4, 10.2, 0.7); post(-30, -8, 0.6, false); post(29.6, 6.6, 0.35, false); post(-9.6, 19.9, 0.3); post(22, -19.6, 0.55); post(10.6, 19.9, 0); post(-23, -19.6, 0); post(-2.6, -19.6, 1);
+  for (const [x, y, z, ax, on, f] of [[-22, 14.98, -2, true, 0.5, 10], [2, 14.98, 14, true, 0.4, 10], [24, 14.98, -18, true, 0.5, 5], [25, 14.98, 14, false, 0.6, 5], [-25, 14.98, 19.5, true, 0.6, 5]]) FUN.lamps[lamp(A, x, y, z, ax, on, f)].big = 15;
+  // a bus shelter. The timetable's blank. And a phone box
+  { const gl = M.glass; A.box(-9, 0, -14.6, 3.2, 0.08, 1.4, M.flat, false); for (const s of [-1, 1]) A.box(-9 + s*1.5, 0, -15.2, 0.08, 2.4, 0.08, M.trim); A.box(-9, 2.4, -14.7, 3.4, 0.08, 1.6, M.trim); A.put(new THREE.PlaneGeometry(3, 2.1), gl, -9, 1.25, -15.22); A.box(-9, 0.42, -14.9, 2.4, 0.06, 0.36, M.rust, false); A.solid(-9, 0, -14.9, 2.4, 0.48, 0.3); A.box(-10.2, 1.1, -15.1, 0.6, 0.9, 0.03, M.paint, false);
+    A.box(9, 0, 14.4, 0.95, 0.1, 0.95, M.red, false); A.box(9, 2.3, 14.4, 1, 0.2, 1, M.red, false); for (const a of [-1, 1]) for (const b of [-1, 1]) A.box(9 + a*0.43, 0.1, 14.4 + b*0.43, 0.08, 2.2, 0.08, M.red, false); for (const y of [0.7, 1.3, 1.9]) { A.box(9.43, y, 14.4, 0.03, 0.04, 0.8, M.red, false); A.box(9, y, 14.83, 0.8, 0.04, 0.03, M.red, false); } A.box(8.62, 1.1, 14.4, 0.14, 0.5, 0.3, M.black, false); A.solid(9, 0, 14.4, 0.95, 2.5, 0.95); }
+  // the swings. One of them's never quite still
+  { for (const s of [-1, 1]) { for (const q of [-1, 1]) { const o = A.box(7.6 + s*1.5, 0, 6.6 + q*0.45, 0.07, 2.5, 0.07, M.rust, false); o.rotation.x = -q*0.18; } A.solid(7.6 + s*1.5, 0, 6.6, 0.1, 2.4, 0.9); } A.box(7.6, 2.4, 6.6, 3.2, 0.08, 0.08, M.rust, false); FUN.swing = [-0.65, 0.65].map(dx => { const g = new THREE.Group(); for (const s of [-1, 1]) { const c = new THREE.Mesh(UBOX, M.steel); c.scale.set(0.015, 1.85, 0.015); c.position.set(s*0.2, -0.925, 0); g.add(c); } const b = new THREE.Mesh(UBOX, M.black); b.scale.set(0.46, 0.035, 0.18); b.position.y = -1.86; g.add(b); g.position.set(7.6 + dx, 2.4, 6.6); scene.add(g); return g; }); }
+  // ----- the houses on the ceiling -----
+  { const sh = new THREE.Shape(); sh.moveTo(-2.9, 0); sh.lineTo(2.9, 0); sh.lineTo(0, 2.1); sh.closePath(); const roof = new THREE.ExtrudeGeometry(sh, { depth: 5.6, bevelEnabled: false }).translate(0, 0, -2.8), tile = fm('#4d3530', brickT, 1), wm = fm('#a9a493', rendT, 1/3, { s: SURF.plaster });
+    for (const [x, z, r] of [[-5, -3, 0.1], [5.5, 3.5, -0.15], [-3, 13.5, 1.6], [4, -14, 0.05]]) { UPSIDE.box(x, 0, z, 5, 2.5, 5, wm).rotation.y = r; const o = A.put(roof, tile, x, 12.5, z, r); o.rotation.order = 'YXZ'; o.rotation.z = PI; for (const [a, b, on] of [[-1.4, 1, 0.5], [1.4, 1, 0], [-1.4, -1, 0], [1.2, -1, 0.35]]) { const c = Math.cos(r), s = Math.sin(r), lx = a, lz = b*2.53; WIN.L.push({ x: x + lx*c + lz*s, y: 13.8, z: z - lx*s + lz*c, ry: r + (b > 0 ? 0 : PI), on, who: on > 0.4, flip: true }); } fakeDoor(A, x + Math.sin(r)*2.52, 0, z + Math.cos(r)*2.52, r, 0.95, true); } }
+  // the windows, all drawn at once: the left half of the picture is an empty room, in the right half there's somebody in it
+  { const t = canvasTex(512, 384, (c, w, h) => { for (const q of [0, 1]) { const X = q*256, g = c.createRadialGradient(X + 128, 90, 10, X + 128, 160, 300); g.addColorStop(0, '#fff4d6'); g.addColorStop(0.5, '#c9a878'); g.addColorStop(1, '#4a3826'); c.fillStyle = g; c.fillRect(X, 0, 256, h); if (q) { c.save(); c.filter = 'blur(3px)'; c.fillStyle = '#17110c'; c.beginPath(); c.ellipse(X + 132, 150, 27, 38, 0, 0, 7); c.fill(); c.fillRect(X + 121, 180, 22, 34); c.beginPath(); c.moveTo(X + 70, h); c.quadraticCurveTo(X + 74, 222, X + 121, 208); c.lineTo(X + 143, 208); c.quadraticCurveTo(X + 190, 222, X + 194, h); c.fill(); c.restore(); }
+        for (const s of [0, 1]) { const x = X + (s ? 196 : 0); for (let i = 0; i < 12; i++) { c.fillStyle = `rgba(${60 + i % 3*26},${44 + i % 3*18},${34 + i % 3*12},.94)`; c.fillRect(x + i*5, 0, 5, h); } } for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(20,16,10,${R5()*0.2})`; c.fillRect(X + R5()*256, R5()*h, 1 + R5()*2, 2 + R5()*12); } c.fillStyle = '#26231f'; for (const x of [0, 122, 244]) c.fillRect(X + x, 0, 12, h); for (const y of [0, 120, h - 12]) c.fillRect(X, y, 256, 12); } });
+    const m = new THREE.MeshBasicMaterial({ map: t }), g = new THREE.PlaneGeometry(1.05, 1.5), at = new Float32Array(WIN.L.length); WIN.who = g.attributes.who = new THREE.InstancedBufferAttribute(at, 1);
+    m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float who;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = vMapUv.x*0.5 + who*0.5;'); };
+    const im = WIN.im = new THREE.InstancedMesh(g, m, WIN.L.length), o = new THREE.Object3D(), c = new THREE.Color(); WIN.L.forEach((w, i) => { o.position.set(w.x, w.y, w.z); o.rotation.set(0, w.ry, w.flip ? PI : 0, 'YXZ'); o.updateMatrix(); im.setMatrixAt(i, o.matrix); w.p = new V3(w.x, w.y, w.z); w.v = w.on; at[i] = w.on && w.who ? 1 : 0; im.setColorAt(i, c.setRGB(0.016 + w.on*0.75, 0.018 + w.on*0.6, 0.02 + w.on*0.42)); }); im.frustumCulled = false; scene.add(im); }
+  // ----- doors where there's nothing to stand on, benches, dry planters, and whoever this is a statue of -----
+  for (const [x, y, s] of [[-12, 8.9, 1], [7.2, 12, 1], [0, 7.4, -1]]) fakeDoor(A, x, y, s > 0 ? -21.99 : 21.99, s > 0 ? 0 : PI); for (const [y, z] of [[11.6, 5], [6.4, -12]]) fakeDoor(A, -31.99, y, z, PI/2); fakeDoor(A, 31.99, 7.2, 3, -PI/2);
   for (let i = 0, z = -20.6; i < 9; i++) { const s = Math.pow(0.8, i); fakeDoor(A, -31.99, 0, z + s*0.6, PI/2, s); z += s*1.2 + 0.28*s + 0.1; }
-  for (let i = 0, z = 7.2; i < 5; i++) { fakeDoor(A, 31.99, 0, -8.6 + i*1.5, -PI/2); if (i < 4 && i !== 2) fakeDoor(A, -31.99, 0, z + i*2.6, PI/2); }
-  // high windows with a light on behind them
-  { const t = canvasTex(128, 192, (c, w, h) => { const g = c.createRadialGradient(w/2, h*0.3, 4, w/2, h*0.45, h*0.75); g.addColorStop(0, '#f3ecd2'); g.addColorStop(0.5, '#9c9880'); g.addColorStop(1, '#2b2c28'); c.fillStyle = g; c.fillRect(0, 0, w, h); for (let i = 0; i < 500; i++) { c.fillStyle = `rgba(20,20,16,${R5()*0.16})`; c.fillRect(R5()*w, R5()*h, 1 + R5()*2, 2 + R5()*14); } c.fillStyle = '#151615'; for (const x of [0, w/2 - 2, w - 4]) c.fillRect(x, 0, 4, h); for (const y of [0, h/3, h*2/3, h - 4]) c.fillRect(0, y, w, 4); });
-    for (const [x, y, z, r, on] of [[-18, 11.6, -21.98, 0, 0.5], [24.5, 11.6, -21.98, 0, 0], [-6, 11.6, 21.98, PI, 0], [15, 11.6, 21.98, PI, 0.42], [-31.98, 11.6, -11, PI/2, 0.36], [31.98, 11.6, 9, -PI/2, 0.5], [31.98, 6.5, -4, -PI/2, 0]]) {
-      const m = new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color().setScalar(on*0.3 + 0.004) }), o = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.2), m); o.position.set(x, y + 1.1, z); o.rotation.y = r; A.g.add(o); if (on) FUN.panes.push({ o, m, on: on*0.3, x, y, z, r }); const ax = Math.abs(Math.sin(r)) > 0.5; A.box(x, y - 0.12, z, ax ? 0.3 : 1.8, 0.12, ax ? 1.8 : 0.3, M.flat, false); } }
-  // benches, dry planters, and whoever this is a statue of (the figure itself arrives with the monsters)
   for (const b of benchBoxes) { const [x, y, z] = b.c, [sx, sy, sz] = b.s; A.box(x, y + sy/2 - 0.12, z, sx, 0.12, sz, M.flat, false); for (const s of [-1, 1]) A.box(x + s*(sx/2 - 0.35), y - sy/2, z, 0.3, sy - 0.12, sz - 0.12, M.flat, false); }
-  { const tw = new THREE.CylinderGeometry(0.008, 0.022, 1, 5).translate(0, 0.5, 0), bark = fm('#2c2620'); for (const [x, z] of planters) { A.box(x, 0, z, 1.6, 0.88, 1.6, M.flat, false); A.box(x, 0.8, z, 1.36, 0.09, 1.36, fm('#1c1813'), false); for (let i = 0; i < 9; i++) { const o = A.put(tw, bark, x + (R5() - 0.5)*0.6, 0.86, z + (R5() - 0.5)*0.6, R5()*6.28); o.rotation.order = 'YXZ'; o.rotation.x = 0.1 + R5()*0.6; o.scale.set(1, 0.5 + R5()*1.1, 1); } } }
+  { const tw = new THREE.CylinderGeometry(0.008, 0.022, 1, 5).translate(0, 0.5, 0), bark = fm('#2c2620'); for (const [x, z] of planters) { A.box(x, 0, z, 1.6, 0.88, 1.6, M.flat, false); A.box(x, 0.8, z, 1.36, 0.09, 1.36, fm('#1c1813'), false); for (let i = 0; i < 16; i++) { const o = A.put(tw, bark, x + (R5() - 0.5)*0.6, 0.86, z + (R5() - 0.5)*0.6, R5()*6.28); o.rotation.order = 'YXZ'; o.rotation.x = 0.1 + R5()*0.6; o.scale.set(1.4, 0.8 + R5()*1.9, 1.4); } } }
   A.box(-6, 0, 6, 0.9, 0.22, 0.9, M.flat, false);
   for (let i = 0; i < 5; i++) { const s = A.box(-30.72 + i*0.16, 0.03, -21.97 + (i % 2)*0.03, 0.17, 1.99, 0.012, M.black, false); s.rotation.y = (i % 3 - 1)*0.16; } A.box(-30.4, 2.0, -21.96, 0.96, 0.09, 0.1, M.rust, false);   // strips of rubber over a gap in the wall
-  for (const [x, z, r] of [[15.5, -12, 0.4], [9.4, 4.4, 2.6], [-14.2, -7.6, 1.2], [-12.6, -8.8, 4.0]]) { const q = [0, 1, 2, 3][r*0.64 | 0]; chair(A, x, 0, z, q, K_CH); }
-  table(A, -13.4, 0, -8.2, K_CH2, 0); table(A, 14.6, 0, 8, K_CH2, 2);
-  for (const z of [-19.5, 19.5]) for (let x = -26; x <= 26; x += 10.4) { lamp(A, x, 4.6, z, true, some(0.3), 0); if (!(z > 0 && x > 9 && x < 21) && !(z < 0 && x < -9 && x > -21)) lamp(A, x, 9.6, z, true, some(0.28), 5); }
-  for (const x of [-29.5, 29.5]) for (const z of [-9, 1, 10]) lamp(A, x, 4.6, z, false, some(0.3), 0);
-  for (const [x, z, on] of [[-9, -4, 0.8], [8, 8, 0.45], [14, -11, 0], [-15, 11, 0]]) { const y = 5.2; A.box(x, y, z, 0.02, 9.8, 0.02, M.black, false); lamp(A, x, y, z, true, on, 0); }   // (hanging right down from the dark on long wires)
-  lamp(A, 0, 4.6, -20.4, true, 1, 0);
-  for (const [x, z, on] of [[-9.5, 1, 1], [10, -2, 0.8], [-19, -12, 0.7], [19, 12, 0.75]]) FUN.lamps[lamp(A, x, 14.99, z, x > 0, on, 10)].big = 15;   // (these light the other floor, the one on the ceiling)
 
   // ----- the rooms off the first floor. Offices, perhaps. Everything in them faces the wrong way -----
   slab(A, -32.5, 32.5, 22.5, 31, 5); wX(A, 31, 31.3, -32.5, 32.5, 5, 9.6); wZ(A, -32.5, -32.2, 22.5, 31, 5, 9.6); wZ(A, 32.2, 32.5, 22.5, 31, 5, 9.6);
@@ -6845,10 +6877,10 @@ const MIRR = { z: 30, x0: -78, x1: -46, y1: 3.8 };   // the window in the pillar
 
   // =========================== THE PILLAR HALL (x -86..-39, z -30..30, 4.4 m high) ===========================
   const WH = 4.4;
-  sol(W, -91, -32.5, -0.5, 0, -70.5, 30.4); bx(W, -86.4, -32.5, -0.1, 0.001, -30.4, 30.2, M.floor, false);
+  sol(W, -91, -32.5, -0.5, 0, -30.4, 30.4); sol(W, -63, -58, -0.5, 0, -53, -30.4); bx(W, -86.4, -32.5, -0.1, 0.001, -30.4, 30.2, M.floor, false);
   wZ(W, -39.4, -39, -30, 30, 0, WH, M.wall, [[-4, 4, 3.6]]); for (const s of [-1, 1]) wX(W, s > 0 ? 4 : -4.3, s > 0 ? 4.3 : -4, -39, -32.5, 0, WH, M.wall); bx(W, -39.4, -32.5, WH, WH + 0.3, -4.3, 4.3, M.ceil);
   wZ(W, -86.4, -86, -30, 30, 0, WH, M.wall, [[23.6, 24.8, 1.1]]);
-  wX(W, -30.4, -30, -86.4, -39, 0, WH, M.wall, [[LOOP.x0 + 0.2, LOOP.x1 - 0.2, 2.6], [-62, -59, 2.8]]);
+  wX(W, -30.4, -30, -86.4, -39, 0, WH, M.wall, [[HALL.c - 1.3, HALL.c + 1.3, 2.6], [-62, -59, 2.8]]);
   wX(W, 30, 30.4, -86.4, MIRR.x0, 0, WH); wX(W, 30, 30.4, MIRR.x1, -39, 0, WH); bx(W, MIRR.x0, MIRR.x1, 0, 0.3, 30, 30.4, M.wall); bx(W, MIRR.x0, MIRR.x1, MIRR.y1, WH, 30, 30.4, M.wall); sol(W, MIRR.x0, MIRR.x1, 0, WH, 30.02, 30.4);
   for (let x = MIRR.x0 + 2; x < MIRR.x1; x += 4) W.box(x, 0.3, 30.1, 0.08, MIRR.y1 - 0.3, 0.1, M.trim, false);
   bx(W, -86.4, -39, WH, WH + 0.3, -30.4, 30.4, M.ceil);
@@ -6866,9 +6898,76 @@ const MIRR = { z: 30, x0: -78, x1: -46, y1: 3.8 };   // the window in the pillar
   // ----- the corridor that gets smaller -----
   for (let i = 0; i < 9; i++) { const t = i/8, w = 3 - 1.8*t, h = 2.8 - 1.55*t, z1 = -30.4 - i*2.4, z0 = z1 - 2.4, c = -60.5; bx(W, c - 1.6, c - w/2, 0, 3.1, z0, z1, M.flat); bx(W, c + w/2, c + 1.6, 0, 3.1, z0, z1, M.flat); bx(W, c - w/2, c + w/2, h, 3.1, z0, z1, M.ceil); bx(W, c - w/2, c + w/2, -0.1, 0.001, z0, z1, M.floor, false); if (i % 3 === 1) lamp(W, c, h - 0.01, (z0 + z1)/2, true, [0.6, 0, 0.35][i/3 | 0]); }
   bx(W, -62.1, -58.9, 0, 3.1, -52.4, -52, M.flat); fakeDoor(W, -60.5, 0, -51.99, 0, 0.46); bx(W, -60.72, -60.28, 0.004, 0.02, -52, -51.97, M.litW, false);
-  // ----- the corridor that doesn't end: the same four metres, over and over -----
-  { const { x0, x1, z0, seg } = LOOP, hh = 2.6; bx(W, x0, x1, -0.1, 0.002, z0, -30.4, M.cFloor, false); bx(W, x0 - 0.3, x0, 0, hh, z0, -30.4, M.cWall); bx(W, x1, x1 + 0.3, 0, hh, z0, -30.4, M.cWall); bx(W, x0 - 0.3, x1 + 0.3, hh, hh + 0.2, z0, -30.4, M.cCeil); bx(W, x0, x1, 0, hh, z0 - 0.3, z0, M.void);
-    LOOP.lamps = []; for (let z = -32; z > z0; z -= seg) { fakeDoor(W, x0, 0, z, PI/2); fakeDoor(W, x1, 0, z, -PI/2); W.box(x0 + 0.06, 2.3, z - 2, 0.06, 0.06, 4, M.rust, false); const i = lamp(W, (x0 + x1)/2, hh - 0.01, z, true, 0.7); FUN.lamps[i].loop = true; FUN.lamps[i].bad = false; LOOP.lamps.push(i); } }
+  // ----- THE LONG CORRIDOR: two hundred metres of it, dead straight, and no two parts of it belong to the same building -----
+  const R = FUN.run = mapKit(O0); R.L0 = FUN.lamps.length;
+  { const { c, w, h, z0, z1 } = HALL, x0 = c - w, x1 = c + w, RR = rng(8101), T = (n, f) => ptex(n, n, f), clean = { clean: true };
+    const mark = (c2, n, col) => { for (let i = 0; i < n; i++) { c2.fillStyle = `rgba(${col},${RR()*0.12})`; c2.fillRect(RR()*1024, RR()*1024, 4 + RR()*70, 1 + RR()*3); } };
+    // (each wall picture is four metres square and starts at the floor, so a stripe at 1 m really is at 1 m)
+    const Y = m => 1024 - m*256, band = (c2, a, b, col) => { c2.fillStyle = col; c2.fillRect(0, Y(b), 1024, (b - a)*256); };
+    const hosp = T(1024, c2 => { c2.fillStyle = '#dfe2df'; c2.fillRect(0, 0, 1024, 1024); band(c2, 0.95, 1.4, '#a2abb0'); band(c2, 1.4, 1.43, '#7d868c'); band(c2, 0.92, 0.95, '#7d868c'); band(c2, 2.15, 2.4, '#b9c0c3'); band(c2, 0, 0.14, '#4e5558'); mark(c2, 240, '40,40,44'); speck(c2, 1024, 1024, 16000, 0.05); });
+    const school = T(1024, c2 => { c2.fillStyle = '#d8cfae'; c2.fillRect(0, 0, 1024, 1024); for (let j = 0; j < 10; j++) for (let i = 0; i < 28; i++) { const v = RR()*22 | 0; c2.fillStyle = `rgb(${74 + v},${104 + v},${88 + v})`; c2.fillRect(i*36.57 + 1, Y(0.145*(j + 1)) + 1, 34.5, 35); } band(c2, 1.45, 1.5, '#37463d'); mark(c2, 260, '50,40,30'); speck(c2, 1024, 1024, 16000, 0.08); });
+    const hotel = T(1024, c2 => { c2.fillStyle = '#6b2028'; c2.fillRect(0, 0, 1024, 1024); for (let j = 0; j < 12; j++) for (let i = 0; i < 8; i++) { const x = i*128 + (j % 2)*64 + 32, y = j*85.3 + 42; for (const X of [x, x - 1024]) { c2.strokeStyle = '#a8793e'; c2.lineWidth = 3; for (const s of [-1, 1]) { c2.beginPath(); c2.moveTo(X, y + 34); c2.bezierCurveTo(X + s*44, y + 18, X + s*36, y - 20, X, y - 34); c2.stroke(); c2.beginPath(); c2.arc(X + s*11, y + 4, 9, 0, 7); c2.stroke(); } c2.fillStyle = '#a8793e'; c2.beginPath(); c2.ellipse(X, y - 12, 4, 9, 0, 0, 7); c2.fill(); } }   // (if you look at it for long enough it's a lot of little faces)
+      band(c2, 0, 1.0, '#3a2416'); for (let i = 0; i < 8; i++) { c2.fillStyle = '#20130b'; c2.fillRect(i*128, Y(0.92), 128, 2); c2.strokeStyle = '#5a3a24'; c2.lineWidth = 4; c2.strokeRect(i*128 + 14, Y(0.84), 100, 168); } band(c2, 1.0, 1.06, '#5a3a24'); mark(c2, 200, '10,6,4'); speck(c2, 1024, 1024, 14000, 0.09); });
+    const vinyl = T(1024, c2 => { c2.fillStyle = '#bfc4c3'; c2.fillRect(0, 0, 1024, 1024); speck(c2, 1024, 1024, 60000, 0.16, 3); const g = c2.createLinearGradient(0, 0, 1024, 0); g.addColorStop(0, 'rgba(60,60,60,.2)'); g.addColorStop(0.5, 'rgba(255,255,255,.1)'); g.addColorStop(1, 'rgba(60,60,60,.2)'); c2.fillStyle = g; c2.fillRect(0, 0, 1024, 1024); mark(c2, 160, '20,20,20'); });
+    const check = T(1024, c2 => { for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const v = (i + j) % 2 ? 178 : 62, q = RR()*16; c2.fillStyle = `rgb(${v + q},${v + q - 4},${v + q - 16})`; c2.fillRect(i*128, j*128, 126, 126); } mark(c2, 260, '20,16,10'); speck(c2, 1024, 1024, 22000, 0.1); });
+    const carpet = T(1024, c2 => { c2.fillStyle = '#43161c'; c2.fillRect(0, 0, 1024, 1024); for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const x = i*128 + 64, y = j*128 + 64; for (const [r, col] of [[56, '#8a5a2c'], [44, '#1f2a2c'], [26, '#8a5a2c'], [14, '#43161c']]) { c2.fillStyle = col; c2.beginPath(); for (const [a, b] of [[0, -r], [r, 0], [0, r], [-r, 0]]) c2.lineTo(x + a, y + b); c2.fill(); } } speck(c2, 1024, 1024, 70000, 0.14); });
+    const tiles = T(1024, c2 => { c2.fillStyle = '#c9ccc8'; c2.fillRect(0, 0, 1024, 1024); speck(c2, 1024, 1024, 26000, 0.2, 3); c2.fillStyle = '#82867f'; for (let i = 0; i < 6; i++) { c2.fillRect(i*170.6, 0, 6, 1024); c2.fillRect(0, i*170.6, 1024, 6); } });
+    const HM = { hosp: fm('#c9cccb', hosp, 1/4, clean), vin: fm('#9a9e9f', vinyl, 1/4, clean), til: fm('#a9aca8', tiles, 1/4, clean), school: fm('#b3ab94', school, 1/4), chk: fm('#8f8a7c', check, 1/4), hotel: fm('#c0a8a0', hotel, 1/4), carp: fm('#b09a94', carpet, 1/4), bad: fm('#8f8f88', hosp, 1/4), badF: fm('#6f706c', vinyl, 1/4), badC: fm('#6a6c68', tiles, 1/4), bin: fm('#31383c'), blu: fm('#3f7f9a'), sheet: fm('#b9bdb8'), lk: fm('#4d6a66'), brown: fm('#4a2c1a'), gilt: fm('#8a6a34') };
+    // the run of it: [from, to, walls, floor, ceiling]
+    const SEC = [[z1, -62, M.flat, M.floor, M.ceil], [-62, -108, HM.hosp, HM.vin, HM.til], [-108, -148, HM.school, HM.chk, HM.til], [-148, -190, HM.hotel, HM.carp, HM.brown], [-190, z0, HM.bad, HM.badF, HM.badC]];
+    sol(R, x0 - 1, x1 + 1, -0.5, 0, z0, z1);
+    for (const [a, b, wm, fl, ce] of SEC) { for (let z = a; z > b; z -= 12) { const e = Math.max(b, z - 12); bx(R, x0, x1, -0.1, 0.002, e, z, fl, false); bx(R, x0 - 0.3, x0, 0, h, e, z, wm, false); bx(R, x1, x1 + 0.3, 0, h, e, z, wm, false); bx(R, x0, x1, h, h + 0.2, e, z, ce, false); } for (const s of [-1, 1]) bx(R, s < 0 ? x0 - 0.02 : x1 - 0.16, s < 0 ? x0 + 0.16 : x1 + 0.02, 0, h, b - 0.12, b + 0.12, M.trim, false); bx(R, x0, x1, h - 0.22, h, b - 0.12, b + 0.12, M.trim, false); }
+    sol(R, x0 - 0.5, x0, 0, h, z0, z1); sol(R, x1, x1 + 0.5, 0, h, z0, z1); sol(R, x0 - 0.5, x1 + 0.5, h, h + 0.4, z0, z1);
+    FUN.hallDoor = { b: R.solid(c, 0, -32.6, 2*w, h, 0.2), m: new THREE.Mesh(UBOX, M.door), y: 0 }; FUN.hallDoor.b.off = true; FUN.hallDoor.m.scale.set(2*w, h, 0.14); FUN.hallDoor.m.position.set(c, h*1.5, -32.6); FUN.hallDoor.m.visible = false; scene.add(FUN.hallDoor.m);
+    const L = (z, on, alongX = true) => { const i = lamp(R, c, h - 0.01, z, alongX, on); Object.assign(FUN.lamps[i], { hall: true, bad: on < 0.5 }); };
+    for (let z = -35; z > -62; z -= 6.5) L(z, 0.55); for (let z = -65; z > -108; z -= 5.4) L(z, 0.72, false); for (let z = -111; z > -148; z -= 6) L(z, 0.75); for (let z = -151; z > -190; z -= 6.4) L(z, 0.42); for (let z = -194; z > z0; z -= 9) L(z, 0.36, false);
+    const side = (s, d) => c + s*(w - d), door = (z, s) => fakeDoor(R, side(s, 0), 0, z, -s*PI/2);
+    const gurney = (z, s, flip = false) => { const x = side(s, 0.45), b = (y, sx, sy, sz, m, dz = 0) => R.box(x, flip ? h - y - sy : y, z + dz, sx, sy, sz, m, false); b(0.62, 0.66, 0.1, 1.9, HM.sheet); b(0.56, 0.7, 0.05, 2, M.steel); b(0.72, 0.5, 0.09, 0.34, HM.sheet, 0.7); for (const q of [-0.8, 0.8]) for (const e of [-0.28, 0.28]) R.box(x + e, flip ? h - 0.56 : 0, z + q, 0.04, 0.56, 0.04, M.steel, false); if (!flip) R.solid(x, 0, z, 0.7, 0.75, 1.9); };
+    const bin = (z, s, m) => { const x = side(s, 0.34); R.put(new THREE.CylinderGeometry(0.24, 0.2, 0.8, 14), m, x, 0.4, z); R.put(new THREE.CylinderGeometry(0.26, 0.26, 0.07, 14), M.black, x, 0.83, z); R.solid(x, 0, z, 0.42, 0.85, 0.42); };
+    // concrete
+    for (const z of [-40, -47, -55]) for (const s of [-1, 1]) door(z, s); chair(R, side(1, 0.4), 0, -51.5, 1, K_CH);
+    // a hospital
+    for (const s of [-1, 1]) { for (let z = -66; z > -106; z -= 8.2) door(z - (s > 0 ? 2.2 : 0), s); R.box(side(s, 0.06), 0.9, -85, 0.07, 0.1, 44, HM.sheet, false); }
+    gurney(-71.5, 1); bin(-69, -1, HM.bin); bin(-69.7, -1, HM.blu); gurney(-84, -1); bin(-92.5, 1, HM.blu); gurney(-99.5, 1); R.box(c, 2.6, -86, 1.5, 0.3, 0.08, M.black, false); R.sign('WARD 7', 1.3, 0.26, c, 2.75, -85.95, 0, { bg: '#0f1514', fg: '#9fd8c0' });
+    for (const [z, s] of [[-76, -1], [-95, 1]]) { R.box(side(s, 0.01), 1.1, z, 0.04, 1.1, 1.8, M.trim, false); R.box(side(s, 0.03), 1.16, z, 0.02, 0.98, 1.68, M.black, false); }   // windows into rooms with the lights off
+    // a school
+    { const face = canvasTex(256, 512, (c2, W2, H2) => { c2.fillStyle = '#49635f'; c2.fillRect(0, 0, W2, H2); speck(c2, W2, H2, 4000, 0.1); for (let i = 0; i < 5; i++) { c2.fillStyle = 'rgba(0,0,0,.5)'; c2.fillRect(50, 44 + i*20, 156, 7); c2.fillRect(50, 400 + i*16, 156, 6); } c2.fillStyle = '#1d2624'; c2.fillRect(0, 0, 6, H2); c2.fillRect(W2 - 6, 0, 6, H2); c2.fillStyle = '#b9bdb8'; c2.fillRect(196, 230, 22, 44); c2.fillStyle = '#cfc8a8'; c2.fillRect(96, 168, 64, 26); c2.fillStyle = '#222'; c2.font = '700 22px Nunito, sans-serif'; c2.textAlign = 'center'; c2.fillText('7', 128, 189); }), lf = new THREE.MeshLambertMaterial({ map: face, color: '#a8aca8' }), lg = new THREE.PlaneGeometry(0.4, 1.86);
+      for (const [s, a, n] of [[-1, -112, 14], [1, -121, 16], [-1, -132, 14], [1, -139, 10]]) { const z = a - n*0.2; R.box(side(s, 0.2), 0, z, 0.4, 1.9, n*0.4, HM.lk); for (let i = 0; i < n; i++) if ((i*7 + n) % 11) R.put(lg, lf, side(s, 0.405), 0.95, a - (i + 0.5)*0.4, -s*PI/2); else R.box(side(s, 0.404), 0.04, a - (i + 0.5)*0.4, 0.012, 1.82, 0.37, M.black, false); }
+      for (const [z, s, q] of [[-119, 1, 0], [-128.5, -1, 2], [-130, -1, 1]]) chair(R, side(s, 0.42), 0, z, q, K_CH2); for (const z of [-115.4, -135]) door(z, 1); }
+    // a hotel
+    { const dt = canvasTex(256, 512, (c2, W2, H2) => { c2.fillStyle = '#2a180d'; c2.fillRect(0, 0, W2, H2); c2.fillStyle = '#6a4226'; c2.fillRect(14, 12, W2 - 28, H2 - 12); for (let i = 0; i < 260; i++) { c2.strokeStyle = `rgba(30,14,6,${RR()*0.3})`; const x = 14 + RR()*(W2 - 28); c2.beginPath(); c2.moveTo(x, 12); c2.lineTo(x + RR()*6 - 3, H2); c2.stroke(); } c2.lineWidth = 5; for (const [y, b] of [[44, 170], [246, 220]]) for (const x of [38, 136]) { c2.strokeStyle = '#3a2212'; c2.strokeRect(x, y, 82, b); } c2.fillStyle = '#d0a850'; c2.beginPath(); c2.arc(222, 270, 10, 0, 7); c2.fill(); c2.font = '700 34px Georgia, serif'; c2.textAlign = 'center'; c2.fillText('237'.replace('3', '1'), 128, 236); }), dm = new THREE.MeshLambertMaterial({ map: dt, color: '#a89a90' });
+      for (const s of [-1, 1]) for (let z = -152; z > -189; z -= 5.2) { R.put(gDoor, dm, side(s, 0.012), 0, z - (s > 0 ? 2.6 : 0), -s*PI/2); const q = z - 2.6 - (s > 0 ? 2.6 : 0); if (q > -188) { R.box(side(s, 0.06), 1.85, q, 0.1, 0.16, 0.1, HM.gilt, false); R.box(side(s, 0.1), 2.0, q, 0.16, 0.2, 0.16, M.litW, false); } }
+      for (const [z, s] of [[-160.4, 1], [-171, -1], [-183, 1]]) { R.box(side(s, 0.2), 0, z, 0.36, 0.78, 1.1, HM.brown); R.box(side(s, 0.2), 0.78, z, 0.12, 0.26, 0.12, HM.gilt, false); } R.box(side(-1, 0.16), 0.004, -179, 0.26, 0.1, 0.12, M.black, false); R.box(side(-1, 0.16), 0.004, -179.2, 0.26, 0.1, 0.12, M.black, false); }
+    // the hospital again, only nobody's been looking after it, and some of it's fallen up
+    gurney(-196, 1); gurney(-201, -1, true); gurney(-207, 1, true); gurney(-214, -1); gurney(-222, 1, true); bin(-210, 1, HM.bin); chair(R, side(1, 0.45), 0, -218.5, 1, K_CH);
+    for (const s of [-1, 1]) for (let z = -194; z > z0 + 3; z -= 7.4) { const q = z - (s > 0 ? 3.4 : 0); if (q < z0 + 1.2) continue; R.box(side(s, 0.005), 0, q, 0.03, 2.3, 1.16, M.void, false); const o = R.put(gDoor, doorM, side(s, 0.3), 0, q - 0.5, -s*PI/2 + s*0.9); o.scale.set(0.6, 1, 1); }   // (every door's open)
+
+    // ----- and out at the other end of it: a staircase in the sky -----
+    const marb = T(1024, c2 => { c2.fillStyle = '#e4e4ee'; c2.fillRect(0, 0, 1024, 1024); for (let i = 0; i < 26; i++) { let x = RR()*1024, y = RR()*1024, a = RR()*6.28; c2.strokeStyle = `rgba(120,122,160,${0.08 + RR()*0.16})`; c2.lineWidth = 1 + RR()*5; c2.beginPath(); c2.moveTo(x, y); for (let k = 0; k < 24; k++) { a += (RR() - 0.5)*0.9; x += Math.cos(a)*26; y += Math.sin(a)*26; c2.lineTo(x, y); } c2.stroke(); } speck(c2, 1024, 1024, 20000, 0.05); }), cloth = fm('#a6a9d2', marb, 1/3, clean), tread = fm('#c2c4e6', marb, 1/3, clean), { sz, n, run, rise, sw, top } = SKY, zT = sz - n*run;
+    bx(R, c - 7, c + 7, -0.4, 0, sz, z0, tread);
+    for (let k = 0; k < n; k++) { const hw = sw + 2.4*Math.pow(1 - k/n, 2.2); bx(R, c - hw, c + hw, rise*(k + 1) - 0.5, rise*(k + 1), sz - run*(k + 1) - 0.1, sz - run*k, k % 2 ? tread : cloth); }
+    { const pr = [[0.09, 0], [0.1, 0.06], [0.05, 0.1], [0.045, 0.2], [0.1, 0.36], [0.085, 0.5], [0.04, 0.66], [0.05, 0.74], [0.1, 0.78], [0.1, 0.84]].map(([a, b]) => new THREE.Vector2(a, b)), bal = new THREE.LatheGeometry(pr, 8), N = n*2, mt = new THREE.Matrix4(), im = new THREE.InstancedMesh(bal, cloth, N*2); let j = 0; const at = k => c + 0, hwAt = k => sw - 0.25 + 2.4*Math.pow(Math.max(0, 1 - k/n), 2.2);
+      for (const s of [-1, 1]) { for (let k = 0; k < N; k++) { const u = (k + 0.5)/2; im.setMatrixAt(j++, mt.makeTranslation(at(u) + s*hwAt(u), rise*(Math.floor(u) + 1), sz - run*u)); } for (let k = 0; k < n; k += 2) { const a = new V3(c + s*hwAt(k), rise*(k + 1) + 0.9, sz - run*k), b = new V3(c + s*hwAt(k + 2), rise*(k + 3) + 0.9, sz - run*(k + 2)), m = new THREE.Mesh(UBOX, tread), d = b.clone().sub(a); m.scale.set(0.3, 0.16, d.length() + 0.06); m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new V3(0, 0, -1), d.normalize()); R.g.add(m); R.still.push(m); R.solid(m.position.x, rise*(k + 1), m.position.z, 0.3, 4.5, run*2 + 0.1); } for (const k of [0, n]) { const x = c + s*hwAt(k), y = k ? top : 0, z = sz - run*k + (k ? -0.1 : 0.3); R.box(x, y, z, 0.5, 1.2, 0.5, cloth); R.put(new THREE.SphereGeometry(0.28, 14, 10), tread, x, y + 1.42, z); } }
+      im.frustumCulled = false; R.g.add(im); for (const s of [-1, 1]) R.solid(c + s*6.9, 0, (z0 + sz)/2, 0.2, 6, z0 - sz); R.solid(c, 0, z0 + 0.1, 0.01, 0.01, 0.01); for (const s of [-1, 1]) sol(R, s < 0 ? c - 7 : x1, s < 0 ? x0 : c + 7, 0, 7, z0 - 0.1, z0 + 0.3); for (const s of [-1, 1]) bx(R, s < 0 ? c - 3.4 : x1, s < 0 ? x0 : c + 3.4, 0, 4.6, z0 - 0.02, z0 + 0.3, cloth, false); bx(R, x0, x1, h, 4.6, z0 - 0.02, z0 + 0.3, cloth, false); }
+    // ----- a field, a white fence, and a house a long way off -----
+    const grassT = ptex(1024, 1024, (c2, W2, H2) => { c2.fillStyle = '#4a6a2a'; c2.fillRect(0, 0, W2, H2); for (let i = 0; i < 46000; i++) { const v = RR(), x = RR()*W2, y = RR()*H2; c2.strokeStyle = `rgba(${44 + v*92 | 0},${70 + v*84 | 0},${22 + v*36 | 0},.5)`; c2.lineWidth = 1 + RR(); c2.beginPath(); c2.moveTo(x, y); c2.lineTo(x + RR()*8 - 4, y - 4 - RR()*12); c2.stroke(); } });
+    const gm = fm('#a4a896', grassT, 1/3, clean); gm.side = THREE.FrontSide; sol(R, c - 60, c + 60, top - 1, top, HOUSE.z0 - 40, zT); { const len = 340, f = new THREE.Mesh(new THREE.PlaneGeometry(380, len, 8, 8).rotateX(-PI/2), gm); f.position.set(c, top, zT - len/2); f.frustumCulled = false; R.g.add(f); }
+    { const blade = new THREE.BufferGeometry(), P = [], N2 = [], I = []; for (let b = 0; b < 5; b++) { const a = b*1.3 + 0.2, x = Math.cos(a)*0.09*(b % 2 + 0.4), z = Math.sin(a)*0.09*(b % 2 + 0.4), l = 0.16 + (b*37 % 10)*0.012, o = P.length/3; P.push(x - Math.sin(a)*0.014, 0, z + Math.cos(a)*0.014, x + Math.sin(a)*0.014, 0, z - Math.cos(a)*0.014, x + Math.cos(a)*0.07, l, z + Math.sin(a)*0.07); N2.push(0, 1, 0, 0, 1, 0, 0, 1, 0); I.push(o, o + 1, o + 2); } blade.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); blade.setAttribute('normal', new THREE.Float32BufferAttribute(N2, 3)); blade.setIndex(I);
+      const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), co = new THREE.Color(); for (let g = 0; g < 8; g++) { const im = new THREE.InstancedMesh(blade, new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide }), 1500), z = zT - 1 - g*19; for (let i = 0; i < 1500; i++) { const edge = RR() < 0.5, x = edge ? (RR() < 0.5 ? -1 : 1)*(2.6 + RR()*1.4) : (RR() - 0.5)*14, s = 0.5 + RR()*(edge ? 1.1 : 0.45); im.setMatrixAt(i, mt.compose(new V3(c + x, top, z - RR()*19), q.setFromAxisAngle(Y_UP, RR()*6.28), new V3(s, s, s))); im.setColorAt(i, (v => co.setRGB(0.06 + v*0.1, 0.13 + v*0.12, 0.025 + v*0.02))(RR())); } im.computeBoundingSphere(); R.g.add(im); } }
+    { const wh = fm('#f2f1ec', null, 1, clean), z2 = HOUSE.z1 + 4, len = zT - 1 - z2, n2 = Math.floor(len/2.6), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), im = new THREE.InstancedMesh(UBOX, wh, n2*8); let j = 0; for (const s of [-1, 1]) for (let i = 0; i < n2; i++) { const x = c + s*3.3, z = zT - 1 - i*2.6; e.set((RR() - 0.5)*0.05, 0, (RR() - 0.5)*0.07); im.setMatrixAt(j++, mt.compose(new V3(x, top + 0.62, z), q.setFromEuler(e), new V3(0.13, 1.28, 0.13))); for (const y of [0.34, 0.7, 1.06]) { e.set((RR() - 0.5)*0.014, 0, 0); im.setMatrixAt(j++, mt.compose(new V3(x - s*0.08, top + y, z - 1.3), q.setFromEuler(e), new V3(0.035, 0.16, 2.62))); } } im.frustumCulled = false; R.g.add(im); for (const s of [-1, 1]) R.solid(c + s*3.3, top, (zT - 1 + z2)/2, 0.14, 1.2, len); }
+    // the house. The door's open and there's a lamp on
+    { const { x0: a, x1: b, z0: d, z1: e, h: hh } = HOUSE, clap = fm('#dad6c8', T(512, c2 => { c2.fillStyle = '#e9e6dc'; c2.fillRect(0, 0, 512, 512); for (let i = 0; i < 16; i++) { c2.fillStyle = 'rgba(40,36,30,.5)'; c2.fillRect(0, i*32, 512, 3); c2.fillStyle = 'rgba(40,36,30,.12)'; c2.fillRect(0, i*32 + 3, 512, 5); } speck(c2, 512, 512, 7000, 0.1); }), 1/2, clean), red = fm('#b0352c', T(512, c2 => { for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) { const v = 190 + RR()*60 | 0; c2.fillStyle = `rgb(${v},${v},${v})`; c2.fillRect(i*42.7, j*42.7, 40, 40); } }), 1/2, clean), inn = fm('#c9a77a', hotel, 1/4, clean), wd = fm('#8c6a48', SURF.wood.d, 0.5, clean), t = top, cx = (a + b)/2;
+      wX(R, e - 0.2, e, a, b, t, t + hh, clap, [[cx - 0.75, cx + 0.75, 2.25]]); wX(R, d, d + 0.2, a, b, t, t + hh, clap); wZ(R, a, a + 0.2, d, e, t, t + hh, clap); wZ(R, b - 0.2, b, d, e, t, t + hh, clap); bx(R, a, b, t + hh - 0.15, t + hh, d, e, wd); bx(R, a, b, t, t + 0.06, d, e, wd, false);
+      for (const [p, q2, u, v] of [[a + 0.2, a + 0.22, d + 0.2, e - 0.2], [b - 0.22, b - 0.2, d + 0.2, e - 0.2], [a, b, d + 0.2, d + 0.22]]) bx(R, p, q2, t, t + hh - 0.15, u, v, inn, false); for (const s of [-1, 1]) bx(R, s < 0 ? a : cx + 0.75, s < 0 ? cx - 0.75 : b, t, t + hh - 0.15, e - 0.22, e - 0.2, inn, false);
+      const sh = new THREE.Shape(); sh.moveTo(d - 0.5, 0); sh.lineTo(e + 0.5, 0); sh.lineTo((d + e)/2, 2.9); sh.closePath(); const rg = new THREE.ExtrudeGeometry(sh, { depth: b - a + 1, bevelEnabled: false }).rotateY(-PI/2); R.put(rg, red, b + 0.5, t + hh, 0); sol(R, a, b, t + hh, t + hh + 1.4, d, e);
+      const gb = new THREE.Shape(); gb.moveTo(-1.7, 0); gb.lineTo(1.7, 0); gb.lineTo(0, 1.5); gb.closePath(); R.put(new THREE.ExtrudeGeometry(gb, { depth: 2.4, bevelEnabled: false }), red, cx, t + 2.75, e - 0.1); for (const s of [-1, 1]) R.box(cx + s*1.45, t, e + 2.1, 0.16, 2.8, 0.16, clap); bx(R, cx - 1.8, cx + 1.8, t, t + 0.12, e, e + 2.4, wd); R.box(b - 1.6, t + hh + 1, (d + e)/2 + 1, 0.8, 2.6, 0.8, fm('#8a4a3c', brickT, 1), false);
+      for (const x of [a + 1.6, b - 1.6]) { R.box(x, t + 0.9, e + 0.01, 1.5, 1.5, 0.08, M.trim, false); R.box(x, t + 0.98, e + 0.03, 1.34, 1.34, 0.07, M.litW, false); R.box(x, t + 0.98, e + 0.05, 0.06, 1.34, 0.08, M.trim, false); R.box(x, t + 1.62, e + 0.05, 1.34, 0.06, 0.08, M.trim, false); }
+      // inside: one room. It's warm
+      const cl = fm('#7a5a48', null, 1, clean); couch(R, a + 1.5, t + 0.06, (d + e)/2 - 0.6, 1, cl, 2.2); table(R, cx + 0.2, t + 0.06, (d + e)/2 - 0.6, wd, 0); bx(R, cx - 1.9, cx + 2, t + 0.06, t + 0.075, d + 1.2, e - 1.6, HM.carp, false); R.box(cx, t + hh - 0.5, (d + e)/2, 0.5, 0.35, 0.5, M.litW, false); storeLamps.push(new V3(cx, t + 2.1, (d + e)/2));
+      R.sign('NEW LEVEL COMING', 4.6, 0.95, cx, t + 2.15, d + 0.25, 0, { bg: '#16120e', fg: '#ffe9c0', border: '#a8793e' });
+      R.box(cx - 1.3, t + 0.06, d + 0.55, 1, 0.55, 0.55, wd); R.box(cx - 1.3, t + 0.61, d + 0.55, 0.8, 0.66, 0.5, M.dark); { const s = R.put(new THREE.PlaneGeometry(0.6, 0.46), new THREE.MeshBasicMaterial({ map: FUN.stat, color: '#9fb4b8' }), cx - 1.3, t + 0.96, d + 0.81, 0, true); s.userData.keep = true; }
+      fakeDoor(R, b - 0.225, t + 0.06, HOUSE.back, -PI/2, 0.95); R.sign('BACK TO THE SAFE ROOM', 1.5, 0.22, b - 0.24, t + 2.42, HOUSE.back, -PI/2, { bg: '#1d3a30', fg: '#e8f4ea' }); }
+    R.done(false, c3 => 'r' + Math.floor(-c3.z/36)); }
 
   // =========================== THE CORRIDORS (x 40..84, z -30..30): four-metre squares, and walls between them that come and go ===========================
   sol(E, 32.5, 84.4, -0.5, 0, -30.4, 30.4); bx(E, 32.5, 84.4, -0.1, 0.001, -30.4, 30.4, M.floor, false); bx(E, 32.5, 84.4, MAZE.h, MAZE.h + 0.3, -30.4, 30.4, M.ceil);
@@ -6940,7 +7039,7 @@ const MIRR = { z: 30, x0: -78, x1: -46, y1: 3.8 };   // the window in the pillar
   }
   const DEC = [A, W, E].map((K, i) => decayKit(K, 71 + i));
   { const [a, w, e] = DEC, many = (D, n, x0, x1, z0, z1, y, r, f) => { for (let i = 0, t = 0; i < n && t < n*12; t++) { const x = D.rnd(x0, x1), z = D.rnd(z0, z1); if (D.free(x, z, y, r)) { f(x, y, z, i); i++; } } };
-    many(a, 16, -29, 29, -20, 21, 0, 0.6, (x, y, z, i) => a.floor(['damp', 'mould', 'damp', 'papers'][i % 4], x, y, z, a.rnd(1.8, 3.6))); many(a, 5, -30, 30, 17.5, 21.5, 5, 0.5, (x, v, z) => a.floor('damp', x, v, z, 2.2)); many(a, 5, -30, 30, -21.5, -17.5, 5, 0.5, (x, v, z) => a.floor('mould', x, v, z, 1.8));
+    many(a, 16, -29, 29, -20, 21, 0, 0.6, (x, y, z, i) => a.floor(['damp', 'mould', 'damp', 'papers'][i % 4], x, y, z, a.rnd(1.8, 3.6)));
     for (const [x, z, l] of [[-18, -10, 3], [9, 12, 2.4], [22, -4, 2.8]]) a.wires(x, 14.6, z, l*1.6); a.wall('tally', -11.5, 1.5, -21.96, 0, 1.3, 0); a.wall('tally', -9.9, 1.5, -21.96, 0, 1.3, 0.02); a.wall('tally', -8.3, 1.5, -21.96, 0, 1.3, -0.01); a.wall('prints', 20, 8.4, 21.96, PI, 1.2, 0.1);
     many(w, 20, -84, -41, -28, 28, 0, 0.6, (x, y, z, i) => w.floor(['damp', 'mould', 'damp', 'papers'][i % 4], x, y, z, w.rnd(1.8, 3.8))); w.floor('prints', -62, 0, 28.2, 1.4, 0); w.wall('hands', -66, 1.5, 30.0, PI, 1.1, 0.1); w.wall('tally', -39.41, 1.5, -12, -PI/2, 1.5);
     many(e, 26, 41, 83, -29, 29, 0, 0.4, (x, y, z, i) => e.floor(['damp', 'mould', 'papers'][i % 3], x, y, z, e.rnd(1.2, 2.6))); e.wall('tally', 83.98, 1.5, 28, -PI/2, 2, 0); e.wall('tally', 83.98, 1.5, 27, -PI/2, 2, 0.02); }
@@ -7033,14 +7132,15 @@ const MIRR = { z: 30, x0: -78, x1: -46, y1: 3.8 };   // the window in the pillar
 
   // ----- where the monsters can walk -----
   const pts = [...FUN.doorPts], g = (x0, x1, z0, z1, y, s = 4.2) => { const nx = Math.max(1, Math.round((x1 - x0)/s)), nz = Math.max(1, Math.round((z1 - z0)/s)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) pts.push(new V3(x0 + (i + 0.5)*(x1 - x0)/nx, y, z0 + (j + 0.5)*(z1 - z0)/nz)); };
-  g(-28.5, 28.5, -18.5, 22, 0, 2.9);
+  g(-31.4, 31.4, -21.4, 21.6, 0, 2.5);
   for (const [cx, side, , kind] of OPEN_STORES) if (kind !== 'acc') for (const d of [-1.3, 1.5, 3.5, 6]) pts.push(new V3(cx, 0, side*(MZ + 0.5 + d)));   // (it can't go in the wardrobe)
-  g(-32, 32, 17, 22, 5, 2.6); g(-32, 32, -22, -17, 5, 2.6); g(-32, -27, -17, 17, 5); g(27, 32, -17, 17, 5); g(-32, 32, 17, 22, 10, 2.6); g(-32, 32, -22, -17, 10, 2.6); g(-1.5, 1.5, -17, 17, 10);
+  for (const a of [[-28, -13, 13, 17, 5, 2.6], [-21, -13, 6, 13, 5, 2.6], [-28, -18, -17, -6, 5, 2.6], [-18, -13, -11, -6, 5, 2.5], [-32, -19, 17, 22, 5, 2.6], [-28, -24, -22, -17, 5, 2.4], [-28.4, -26, -6, 6, 5, 2.4], [23.6, 28, -9, 9, 5, 2.3], [24, 28, -22, -9, 5, 2.3], [23, 27, 9, 22, 5, 2.3], [27, 32, 12.8, 15.2, 5, 2.4], [28, 32, -15.2, -12.8, 5, 2.4],
+    [13, 21, -9, 9, 10, 2.9], [21, 23.6, 3, 9, 10, 2.5], [17, 19, 9, 20, 10, 2.2], [19, 32.4, 18, 20, 10, 2.4], [-21, 13, 7.5, 9.3, 10, 2.4], [-28, -21, 6, 13, 10, 2.6]]) g(...a);
   g(-32, -10, 22.5, 31, 5, 2.8); g(-10, 10, 22.5, 31, 5, 2.8); g(10, 32, 22.5, 31, 5, 2.8); g(-32, -10, -31, -22.5, 5, 2.8); g(10, 32, -31, -22.5, 5, 2.8);
   for (let i = 0; i < 8; i++) for (let j = 0; j < 11; j++) pts.push(new V3(Math.max(-84.6, Math.min(-40.6, -85 + 6*i)), 0, Math.max(-28.8, Math.min(28.6, -30 + 6*j)))); for (let i = 0; i < 7; i++) for (let j = 0; j < 9; j++) pts.push(new V3(-82 + 6*i, 0, -24 + 6*j)); g(-39, -32.5, -4, 4, 0, 3.2);
-  for (let z = -31.5; z > LOOP.at + 1; z -= 3) pts.push(new V3((LOOP.x0 + LOOP.x1)/2, 0, z)); for (let i = 0; i < 4; i++) pts.push(new V3(-60.5, 0, -31.6 - i*2.4));
+  for (let i = 0; i < 4; i++) pts.push(new V3(-60.5, 0, -31.6 - i*2.4));
   for (const s of [-1, 1]) { g(32.5, 39.8, s > 0 ? 4.3 : -30, s > 0 ? 30 : -4.3, 0, 3.4); }
-  const S = [[[20, 0, -3.2], [20, 5, -18.6]], [[-20, 0, 3.2], [-20, 5, 18.6]], [[8.6, 5, 20.6], [21.4, 10, 20.6]], [[-8.6, 5, -20.6], [-21.4, 10, -20.6]]].map(l => l.map(p => new V3(...p)));
+  const S = [[[-12.2, 0, 4.4], [-27.2, 5, 4.4]], [[10.2, 0, -10.6], [25.6, 5, -10.6]], [[22.3, 5, -8.3], [22.3, 10, 4.6]]].map(l => l.map(p => new V3(...p)));
   for (const l of S) pts.push(...l);
   for (let j = 0; j < MAZE.nz; j++) for (let i = 0; i < MAZE.nx; i++) { const p = new V3(MAZE.x + (i + 0.5)*MAZE.p, 0, MAZE.z + (j + 0.5)*MAZE.p); p.cell = j*MAZE.nx + i; if (p.cell !== MAZE.hole) pts.push(p); }
   { const cells = new Map(), N = mapNodes(pts, S, null, 5.6), id = new Map(), q = [N.findIndex(n => n.p.y === 0 && Math.abs(n.p.x) < 10 && Math.abs(n.p.z) < 8)]; id.set(q[0], 0);   // (only the points it can really get to from the atrium)
@@ -7054,7 +7154,7 @@ const MIRR = { z: 30, x0: -78, x1: -46, y1: 3.8 };   // the window in the pillar
   const Z = (x0, x1, y0, y1, z0, z1, k, safe = false) => FUN.zones.push({ x0, x1, y0, y1, z0, z1, k, safe });
   Z(-10.6, 10.6, -5, 4.7, -71, -42.2, 1.9, true); Z(-9.8, 9.8, -1, 4.7, -42.2, -22.4, 3.0, true); Z(-4, 4, -1, 4.6, 22.4, 31, 1.3);
   for (const s of SECRETS) Z(s.x0 - 0.3, s.x1 + 0.3, s.y0 ?? -1, s.top, s.z0 - 0.3, s.z1 + 0.3, 0.7);
-  Z(-83, -79, -1, 3, -71, -30.2, 0.5); Z(-63, -58, -1, 4, -53, -30.2, 0.55); Z(-93, -38.5, -1, 11, -32, 32, 0.85); Z(32.4, 85, -1, 14, -32, 32, 0.75); Z(-33, 33, -1, 4.8, 22.5, 32, 0.8); Z(-33, 33, -1, 4.8, -32, -22.5, 0.8); Z(-33, 33, -1, 16, -32, 32, 1.15);
+  Z(-85, -77, -1, 4, -237, -30.2, 0.9); Z(-63, -58, -1, 4, -53, -30.2, 0.55); Z(-93, -38.5, -1, 11, -32, 32, 0.85); Z(32.4, 85, -1, 14, -32, 32, 0.75); Z(-33, 33, -1, 4.8, 22.5, 32, 0.8); Z(-33, 33, -1, 4.8, -32, -22.5, 0.8); Z(-33, 33, -1, 16, -32, 32, 1.7);
 }
 const CULL = { list: [], at: 0, off: [], v: new V3(), box: new THREE.Box3(), eye: new V3() };
 // each room's way out to the food court: [axis, where that wall is, the openings along it, how high they go]
@@ -7135,6 +7235,9 @@ function hSoundTick() {
     job('drag', 2.6, (t, k) => { if (Math.random() < 0.004) q = 0.2 + Math.random(); q *= 0.9997; const f = 205 + 40*S(t*2.1) + 26*q; ph += f/SR; a += (N() - a)*0.3; const s = (ph % 1)*2 - 1; c1 += (s - c1)*0.28; return (c1*0.34 + a*0.5)*(0.25 + q)*S(Math.PI*k); });
     job('breath', 3.2, (t, k) => { const inn = t < 1.25, u = inn ? t/1.25 : (t - 1.45)/1.7, g2 = u < 0 || u > 1 ? 0 : Math.pow(S(Math.PI*u), 1.5)*(inn ? 0.55 : 1), x = N(); a += (x - a)*(inn ? 0.34 : 0.2); b += (a - b)*(inn ? 0.05 : 0.03); d1 += (a - b - d1)*0.5; return d1*g2*(1 + 0.25*S(PI2*21*t)*(inn ? 0 : 1))*1.7; });
     job('chime', 4, t => { let v = 0; [[0, 392], [0.7, 330], [1.4, 247]].forEach(([u, f]) => { if (t > u) { const x = t - u, w = 1 + 0.012*S(PI2*0.9*t); v += 0.3*E(-1.7*x)*Math.min(1, x*90)*(S(PI2*f*w*x) + 0.3*S(PI2*f*2.01*x)); } }); a += (N() - a)*0.25; return v + a*0.05*(t < 3.6 ? 1 : 0); });
+    job('crack', 0.5, t => { a += (N() - a)*0.5; return E(-26*t)*(a*1.3 + 0.5*S(PI2*92*t)) + (t > 0.05 ? N()*0.5*E(-120*(t - 0.05)) : N()*0.9*E(-200*t)); });
+    let hp = 0, hp2 = 0, h1 = 0, h2 = 0, h3 = 0, h4 = 0; job('howl', 2.6, (t, k) => { const f = (150 + 330*S(Math.PI*Math.pow(k, 0.6)) + 34*S(PI2*6.3*t) + 22*S(PI2*23*t))*(1 + 0.02*N()); hp += f/SR; hp2 += f*1.335/SR; a += (N() - a)*0.5; const src = ((hp % 1)*2 - 1) + 0.7*((hp2 % 1)*2 - 1) + a*1.6; const F1 = 2*S(Math.PI*(620 + 420*k)/SR), F2 = 2*S(Math.PI*(1650 - 300*k)/SR); h1 += F1*h2; h2 += F1*(src - h1 - 0.16*h2); h3 += F2*h4; h4 += F2*(src - h3 - 0.14*h4); return Math.tanh((h2*0.5 + h4*0.42)*1.5)*Math.min(1, t*9)*Math.pow(1 - k, 0.7); });
+    { const V = [[700, 1150], [320, 2300], [480, 1800], [360, 800], [640, 1700]], Y2 = []; for (let i = 0, at = 0; i < 9; i++) { const d = 0.1 + Math.random()*0.17; Y2.push([at, d, V[Math.floor(Math.random()*5)], Math.random() < 0.4]); at += d + (Math.random() < 0.3 ? 0.12 : 0.02); } let j2 = 0, w1 = 0, w2 = 0, w3 = 0, w4 = 0, w5 = 0; job('whisper', 2.1, t => { while (j2 < Y2.length - 1 && t >= Y2[j2 + 1][0]) j2++; const [u, d, [f1, f2], sib] = Y2[j2], x = (t - u)/d, x0 = N(), on = x >= 0 && x <= 1 ? Math.pow(S(Math.PI*x), 0.7) : 0; const F1 = 2*S(Math.PI*f1/SR), F2 = 2*S(Math.PI*f2/SR); w1 += F1*w2; w2 += F1*(x0 - w1 - 0.2*w2); w3 += F2*w4; w4 += F2*(x0 - w3 - 0.16*w4); w5 += (x0 - w5)*0.4; return on*(w2*0.16 + w4*0.2) + (sib && x < 0.3 && x >= 0 ? (x0 - w5)*0.22 : 0); }); }
     job('drip', 0.5, t => 0.5*E(-24*t)*S(PI2*(520*t + 5*E(-40*t))));
     // somebody humming an old slow blues to themselves: [note, how long], 0 is a breath
     const tune = [[55, 0.5], [58, 0.35], [59, 0.95], [55, 0.5], [52, 0.5], [55, 1.5], [0, 0.6], [50, 0.45], [52, 0.45], [55, 0.45], [58, 0.8], [55, 0.45], [52, 0.35], [55, 1.9], [0, 1.1], [59, 0.5], [62, 0.9], [59, 0.45], [55, 0.45], [57, 0.9], [55, 0.45], [52, 0.45], [50, 0.5], [55, 2.1], [0, 1.2]], T = []; let at = 0; for (const [m, d] of tune) { T.push([at, d, m]); at += d; } let pit = 196, w = 0, j = 0;
@@ -7159,13 +7262,13 @@ let lampAt = 0;
 function lampTick(dt) {
   if ((lampAt -= dt) > 0) return; const d = 0.033 - lampAt; lampAt = 0.033;
   const now = performance.now(), T = FUN.tube.instanceColor, P = FUN.pool.instanceColor; let dirty = false;
-  const Z = eyeH.z, inLoop = eyeH.x > LOOP.x0 - 1 && eyeH.x < LOOP.x1 + 1 && Z < -28;
+  const Z = eyeH.z, run = RUN3.st === 'off' || RUN3.st === 'out' ? 1e9 : RUN3.pos.z + 1.5;
   FUN.lamps.forEach((l, i) => {
     let v = l.on*l.k*MOOD.k; if (l.mir >= 0) v = FUN.lamps[l.mir].v*(GLASS.dim || 1);
     else if (v > 0) {
       if (l.bad) { if ((l.t -= d) <= 0) { const calm = Math.random() < 0.34; l.t = calm ? 2 + Math.random()*8 : 0.03 + Math.random()*0.12; l.fl = calm ? 1 : Math.random() < 0.55 ? 0.12 : 0.9; } v *= l.fl ?? 1; }
       if (l.off && now < l.off) v = 0; else if (l.off) { l.off = 0; l.back = now + 500; } if (l.back > now) v *= Math.random() < 0.5 ? 0.1 : 0.8;   // (they stutter when they come back)
-      if (l.loop) v *= inLoop ? clamp((17 - Math.abs(l.z - Z))/9, 0, 1) : clamp((l.z + 50)/14, 0, 1);
+      if (l.hall) { if (Z > -24 && l.z < -70) v = 0; else if (l.z > run) v *= l.z > run + 4 ? 0 : Math.random() < 0.5 ? 0.15 : 0.9; }
     }
     if (Math.abs(v - l.v) < 0.004 && l.lit) return; l.v = v; l.lit = dirty = true;
     T.setXYZ(i, 0.015 + 1.5*v, 0.017 + 1.6*v, 0.015 + 1.3*v); P.setXYZ(i*2, 0.31*v, 0.325*v, 0.26*v); P.setXYZ(i*2 + 1, 0.24*v, 0.25*v, 0.2*v);
@@ -7219,20 +7322,162 @@ function mazeTick(dt) {
 }
 const hLookX = () => { camera.getWorldDirection(hD); return hD.x; };
 
-// ----- the corridor that doesn't end. Go far enough down it and you're put back one length, with nothing to show for it. Turning round works, mostly -----
-let loops = 0, loopOwe = 0;
-function loopMove(dz) {
-  const inHere = p => p.x > LOOP.x0 - 1 && p.x < LOOP.x1 + 1 && p.z < -29 && p.z > -72;
-  rig.position.z += dz; rig.updateMatrixWorld(true); lastRigPos.z += dz; lastGood.z += dz; for (const h of hands) { h.last.z += dz; if (h.prev) h.prev.z += dz; } eyeH.z += dz;
-  if (hLead()) for (const f of [LK, ...FOES]) if (inHere(f.pos)) { f.pos.z += dz; f.net?.copy(f.pos); f.old?.copy(f.pos); if (f.path) f.path = []; f.pathT = 0; }   // (whatever's behind you stays just as far behind you)
-  if (STK.on && inHere(STK.pos)) STK.pos.z += dz;
+// =====================================================================================================================
+// ---------- THE LONG CORRIDOR: go far enough in and something comes in after you, and somebody puts a record on. It's a long way to
+// the other end. Out of the far door there's a staircase in the sky, with the eyes; then the field; then the house. It follows you the whole
+// way, and it isn't the same thing by the time it comes out. Only the house stops it. ----------
+// It belongs to everybody who's in there: whoever of them has the lowest id runs it, and tells the rest where it is (onHaunt, e: 'run').
+// =====================================================================================================================
+const RUN3 = { st: 'off', ph: 1, t: 0, pos: new V3(0, -50, 0), net: new V3(), yaw: 0, sp: 0, spd: new Map(), send: 0, heard: 0, f: null, song: null, wait: 0, home: false, dream: 0, w: 1, step: 0 };
+const inHall = p => p.x > HALL.c - 8 && p.x < HALL.c + 8 && p.z < -31.5 && p.z > HALL.z0 - 0.5 && p.y < 4, inDream = p => p.z <= HALL.z0 - 0.5, inHouse = p => inArea(p, HOUSE) && p.y > SKY.top - 0.5;
+const onRun = p => (inHall(p) || inDream(p)) && !inHouse(p);
+function runBody() {
+  if (RUN3.f) return; const mk = (kind, name, tall, r) => { const f = makeFoe([kind]); f.K = { ...f.K, name, tall, r, h: tall*0.9 }; f.st = 'hunt'; return f; };
+  const a = mk('balloons', 'WHATEVER THAT WAS', 2.7, 0.5), b = mk('signoff', 'IT', 4.6, 0.95); a.b.head.scale.set(1.12, 1.35, 1.12);
+  b.g.scale.setScalar(1.75); b.b.head.scale.set(1.5, 2.1, 1.5); for (const s of ['L', 'R']) { b.b['arm' + s].scale.set(0.8, 1.5, 0.8); b.b['leg' + s].scale.set(0.9, 1.12, 0.9); } RUN3.f = [a, b];
 }
-function loopTick() {
-  const p = eyeH, inside = p.x > LOOP.x0 && p.x < LOOP.x1 && p.z < -31 && p.y < 3; if (!inside) { loops = 0; loopOwe = 0; return; }
-  if (!hLead() && [LK, ...FOES].some(f => f.pos.x > LOOP.x0 - 1 && f.pos.x < LOOP.x1 + 1 && f.pos.z < -29)) return;
-  if (p.z < LOOP.at) { loopMove(LOOP.seg); loops++; loopOwe = Math.min(5, loops >> 1); } else if (p.z > -40 && loopOwe > 0) { loopMove(-LOOP.seg); loopOwe--; loops = 0; }   // (and the way back is a little longer than it was)
+// "SWEETIE POP": our own song, made for this. Four voices that aren't anybody's
+let popBuf = null, popAsk = false;
+function popStart() {
+  const R = RUN3; if (!ac || !master || R.song || ac.state !== 'running') return;
+  if (!popBuf) return;
+  const s = ac.createBufferSource(), g = ac.createGain(), lp = ac.createBiquadFilter(), ws = ac.createWaveShaper(), wet = ac.createGain(), c = new Float32Array(257); for (let i = 0; i < 257; i++) { const x = i/128 - 1; c[i] = Math.tanh(x*2.6)/Math.tanh(2.6); }
+  ws.curve = c; s.buffer = popBuf; s.loop = true; s.loopEnd = 51.892; lp.type = 'lowpass'; lp.frequency.value = 2600; g.gain.value = 0; wet.gain.value = 0.35; s.connect(lp).connect(ws).connect(g).connect(master); if (HSND.verb) g.connect(wet).connect(HSND.verb); s.start(); R.song = { s, g, lp };
 }
+function popStop(d = 1.2) { const q = RUN3.song; if (!q) return; RUN3.song = null; try { q.g.gain.cancelScheduledValues(ac.currentTime); q.g.gain.setTargetAtTime(0, ac.currentTime, d/4); q.s.playbackRate.setTargetAtTime(0.4, ac.currentTime, d/2); q.s.stop(ac.currentTime + d + 0.3); } catch (e) {} }
+const RUN_ST = ['off', 'wait', 'chase', 'turn', 'out'];
+function runSet(st) { const R = RUN3; if (R.st === st) return; R.st = st; R.t = 0;
+  if (st === 'wait') { runBody(); hPlay('door', new V3(HALL.c, 1.5, -33), 1.2, { wet: 1.6, ref: 5, clear: true }); }
+  if (st === 'turn') { for (let i = 0; i < 5; i++) hLater(i*0.28, () => hPlay('crack', R.pos.clone().setY(1.6), 0.9, { clear: true, ref: 7, wet: 0.9, rate: 0.7 + Math.random()*0.4 })); hLater(1.3, () => hPlay('howl', R.pos.clone().setY(2), 1.5, { clear: true, ref: 12, wet: 1.2, lp: 6000 })); }
+  if (st === 'out') hPlay('howl', R.pos.clone().setY(SKY.top + 3), 0.8, { clear: true, ref: 9, wet: 1, rate: 0.6, lp: 1200 }); }
+function runNews(d, from) {
+  const R = RUN3; if (!Array.isArray(d.p) || d.p.length !== 3 || !d.p.every(Number.isFinite) || !RUN_ST[d.s]) return; if (runLead() && from > selfId) return;
+  R.heard = performance.now(); R.net.set(clamp(d.p[0], -100, -60), clamp(d.p[1], -1, 20), clamp(d.p[2], -460, -30)); if (R.pos.distanceTo(R.net) > 9 || R.st === 'off') R.pos.copy(R.net); R.ph = d.h === 2 ? 2 : 1; R.nsp = clamp(+d.v || 0, 0, 12); runSet(RUN_ST[d.s]);
+}
+const runners = () => hPeople().filter(q => onRun(q.p));
+function runLead() { const L = runners(); return L.length > 0 && L.every(q => q.id >= selfId) && L.some(q => q.id === selfId); }
+function runThink(dt) {   // only on the headset of whoever's running it
+  const R = RUN3, L = runners(); for (const q of L) { let s = R.spd.get(q.id); if (!s) R.spd.set(q.id, s = { p: q.p.clone(), v: 0, t: 0 }); if ((s.t += dt) > 0.2) { const v = Math.hypot(q.p.x - s.p.x, q.p.z - s.p.z)/s.t; if (v < 14) s.v += (v - s.v)*(v > s.v ? 0.3 : 0.09); s.p.copy(q.p); s.t = 0; } }
+  const hot = L.filter(q => q.p.z < -45 || R.st !== 'off'); let T = null, bd = 1e9; for (const q of hot) { const d = Math.abs(q.p.z - R.pos.z); if (d < bd) { bd = d; T = q; } }
+  if (R.st === 'off') { if (T && !unseen()) { R.ph = T.p.z < HALL.z0 ? 2 : 1; R.pos.set(HALL.c, 0, Math.max(...hot.map(q => q.p.z)) + 13); if (R.pos.z > -34) R.pos.z = -34; R.yaw = 0; R.spd.clear(); runSet('wait'); } return; }
+  if (R.st === 'out') { R.sp = 0; if (!T || T.p.z > HALL.z0) runSet('off'); else if (R.t > 0.8) { R.ph = 2; runSet('chase'); } return; }   // (out of the house again? It waited)
+  if (R.st === 'wait') { R.sp = 0; if (R.t > 1.5) runSet('chase'); }
+  else if (R.st === 'turn') { R.sp = 0; if (R.t > 2.3) { R.ph = 2; runSet('chase'); } }
+  else if (R.st === 'chase' && T) {
+    if (R.ph === 1 && R.pos.z < HALL.z0 + 12) { runSet('turn'); } else {
+      if (T.p.z < R.pos.z - 45) { R.pos.z = T.p.z + 27; R.ph = R.pos.z < HALL.z0 + 12 ? 2 : 1; R.pos.y = R.pos.z > HALL.z0 ? 0 : Math.max(0, groundAt(HALL.c, R.pos.z, 8)); }   // (done with somebody further back: it doesn't have to walk)
+      const v = R.spd.get(T.id)?.v || 0, two = R.ph === 2; let want = clamp(v*0.97, two ? 4.6 : 4.2, two ? 7.5 : 7.3); if (bd > 14) want = Math.max(want, v + 1.8); else if (bd > 6.5) want = Math.max(want, v + 0.5); want = Math.min(want, 9);
+      R.sp += (want - R.sp)*Math.min(1, dt*2.2); const hall = R.pos.z > SKY.sz, tx = hall ? HALL.c + clamp(T.p.x - HALL.c, -0.55, 0.55) : clamp(T.p.x, HOUSE.x0 - 30, HOUSE.x1 + 30), dx = tx - R.pos.x, dz = T.p.z - R.pos.z, l = Math.hypot(dx, dz) || 1, yaw = Math.atan2(-dx, -dz);
+      R.yaw += clamp(Math.atan2(Math.sin(yaw - R.yaw), Math.cos(yaw - R.yaw)), -dt*3.2, dt*3.2); const go = Math.min(R.sp*dt, l); R.pos.x += dx/l*go; R.pos.z = Math.max(R.pos.z + dz/l*go, HOUSE.z1 + 3.4);
+      if (hall) R.pos.x = clamp(R.pos.x, HALL.c - 0.6, HALL.c + 0.6); }
+  }
+  const g = groundAt(R.pos.x, R.pos.z, R.pos.y + 0.8); if (g > -2) R.pos.y += (g - R.pos.y)*Math.min(1, dt*12);
+  if ((R.send -= dt) < 0 && peers.size) { R.send = 0.1; sendHaunt?.({ m: curMap, e: 'run', p: [r3(R.pos.x), r3(R.pos.y), r3(R.pos.z)], s: RUN_ST.indexOf(R.st), h: R.ph, v: r3(R.sp) }); }
+}
+function runTick(dt) {
+  const R = RUN3, now = performance.now(), me = !!mode && !dead && onRun(eyeH), home = !!mode && inHouse(eyeH); R.t += dt;
+  FUN.run.g.visible = eyeH.x < -58 && eyeH.z < -18 || eyeH.z < HALL.z0; EYES.tick(dt);
+  if (me) popAskNow(); if (runLead()) runThink(dt); else if (R.st !== 'off') {
+    if (home && R.st === 'chase' && !runners().length) { runSet('out'); R.sp = 0; R.pos.set(HALL.c + 0.6, SKY.top, HOUSE.z1 + 7.5); }   // (it can't come in. It can look)
+    else if (R.st === 'out') { if (R.t > 14 || !home) runSet('off'); } else if (dead?.f && R.f?.includes(dead.f)) R.heard = now; else if (now - R.heard > 1600) runSet('off');
+    else { const k = 1 - Math.exp(-10*dt); R.pos.lerp(R.net, k); R.sp = R.nsp || 0; const q = runners().sort((a, b) => a.p.distanceTo(R.pos) - b.p.distanceTo(R.pos))[0]; if (q) R.yaw = Math.atan2(-(q.p.x - R.pos.x), -(q.p.z - R.pos.z)); } }
+  if (runLead()) R.heard = now; if (R.st === 'out') R.yaw = Math.atan2(-(eyeH.x - R.pos.x), -(eyeH.z - R.pos.z));
+  const on = R.st !== 'off', D = FUN.hallDoor, shut = on && me && eyeH.z < -35 && inHall(eyeH); D.b.off = !shut; D.y += ((shut ? 1 : 0) - D.y)*Math.min(1, dt*9); D.m.visible = D.y > 0.02; D.m.position.y = HALL.h*(1.5 - D.y);
+  // what it looks like
+  if (R.f) R.f.forEach((f, i) => {
+    const mine = dead?.f === f; if (!mine && (!on || R.ph !== i + 1)) { f.g.visible = false; return; } f.g.visible = !!mode; if (!f.m.geometry.index && FOE_LOD[f.kind]) f.m.geometry = FOE_LOD[f.kind][0]; if (FOE_LOD[f.kind] && f.m.geometry !== FOE_LOD[f.kind][0]) f.m.geometry = FOE_LOD[f.kind][0];
+    f.st = R.st === 'chase' ? 'hunt' : 'roam'; f.stT += dt; f.speed = R.st === 'chase' ? R.sp*(i ? 0.5 : 0.85) : 0; if (mine) { foePose(f, dt, now); f.g.position.set(f.pos.x, f.pos.y, f.pos.z); f.g.rotation.y = f.yaw; foeFace(f, now); return; }
+    f.pos.copy(R.pos); f.yaw = R.yaw; foePose(f, dt, now); const j = R.st === 'turn' ? Math.min(1, R.t)*0.09 : 0; f.g.position.set(R.pos.x + (Math.random() - 0.5)*j, R.pos.y + f.y*f.g.scale.y, R.pos.z + (Math.random() - 0.5)*j); f.g.rotation.set(0, R.yaw, 0);
+    if (!i) { const k = R.st === 'turn' ? clamp(R.t/2.2, 0, 1) : 0; f.b.head.scale.set(1.12 + k*0.6, 1.35 + k*1.1, 1.12 + k*0.6); for (const s of ['L', 'R']) f.b['arm' + s].scale.setScalar(1 + k*0.7); if (f.b.neck) f.b.neck.rotation.z = k*Math.sin(R.t*31)*0.5; f.g.scale.setScalar(1 + k*0.5); if (HALL.h < 2.7*(1 + k*0.5)) f.b.chest.rotation.x -= k*0.7; } });
+  if (!on) R.f?.forEach(f => { if (dead?.f !== f) f.b.head && f.kind === 'balloons' && f.g.scale.setScalar(1); });
+  // what it sounds like: the song comes out of the ceiling, and whatever it is doesn't breathe like something that size should
+  const d = on ? R.pos.distanceTo(eyeH) : 99, near1 = clamp(1 - d/26, 0, 1), loud = R.ph === 2 ? 1 : 0; if (on && me && R.st !== 'out') popStart(); else if (R.song && (!on || !me)) popStop(dead ? 0.3 : 1.6);
+  if (R.song) { const t = ac.currentTime, turn = R.st === 'turn'; R.song.g.gain.setTargetAtTime((R.st === 'wait' ? 0.08 : loud ? 0.46 : 0.2) + 0.1*near1, t, 0.4); R.song.s.playbackRate.setTargetAtTime(turn ? 0.45 : loud ? 0.8 + 0.03*Math.sin(now/900) : 1, t, turn ? 0.5 : 0.25); R.song.lp.frequency.setTargetAtTime(loud ? 5200 : 2300, t, 0.5); }
+  if (on && R.st === 'chase' && me) { if ((R.step -= dt*Math.max(2, R.sp)) < 0) { R.step = loud ? 2.5 : 1.5; hPlay('step', R.pos.clone().setY(R.pos.y + 0.2), loud ? 2.2 : 1.1, { clear: true, ref: loud ? 8 : 4, rate: loud ? 0.5 : 0.8, wet: 0.8 }); if (near1 > 0.5) for (const h of hands) pulse(h, (near1 - 0.4)*(loud ? 0.8 : 0.4), 45); } if ((R.cry = (R.cry ?? 2) - dt) < 0) { R.cry = loud ? hRnd(2.2, 3.6) : hRnd(4, 7); hPlay(loud ? 'howl' : 'breath', R.pos.clone().setY(R.pos.y + (loud ? 3 : 2)), loud ? 1.5 : 1.4, { clear: true, ref: loud ? 10 : 5, wet: 1, rate: loud ? hRnd(0.75, 1.05) : 1.2, lp: 5200 }); } }
+  // caught
+  if (me && on && (R.st === 'chase' || R.st === 'turn') && !unseen() && !noclip() && !adminFrozen && R.f) { const f = R.f[R.ph - 1], y = eyeH.y - R.pos.y; if (Math.hypot(eyeH.x - R.pos.x, eyeH.z - R.pos.z) < f.K.r && y > 0 && y < f.K.tall) { popStop(0.2); foeCatch(f); } }
+  // you made it
+  if (home && !R.home) { R.home = true; flash('YOU MADE IT. NEW LEVEL COMING', 'rgba(60,44,20,.92)'); hPlay('door', new V3(HALL.c, SKY.top + 1, HOUSE.z1), 1, { wet: 0.4, clear: true, ref: 4 }); popStop(2.5); } if (!home) R.home = false;
+  if (home && !dead) { const bx = HOUSE.x1 - 0.2, by = SKY.top; if (Math.hypot(eyeH.x - bx, eyeH.z - HOUSE.back) < 0.75 || hands.some(h => h.ctrl && Math.abs(h.tip.x - bx) < 0.1 && Math.abs(h.tip.z - HOUSE.back) < 0.55 && h.tip.y > by && h.tip.y < by + 2.3)) { respawn(); flash('BACK IN THE SAFE ROOM', 'rgba(30,70,52,.9)'); } }
+}
+let popAskT = 0; const popAskNow = () => { if (!popBuf && performance.now() > popAskT) { popAskT = performance.now() + 4000; if (ac && !popAsk) { popAsk = true; fetch('sweetie-pop.webm').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => { popBuf = b; }).catch(() => { popAsk = false; }); } } };
 
+// ----- the light out there. It comes on as you get near the end of the corridor -----
+const DRM = { on: false, hs: new THREE.Color(), hg: new THREE.Color(), fog: new THREE.Color(), A: ['#c9ccff', '#8f93c8', '#b9bce6'].map(c => new THREE.Color(c)), B: ['#fff8e6', '#7f9a58', '#cfe4f4'].map(c => new THREE.Color(c)), W: new THREE.Color('#f4f4ff'), in: 0 };
+function dreamTick(dt) {   // true: it's looking after the light, so nothing else needs to
+  const z = eyeH.z, out = z < HALL.z0 - 0.2, home = inHouse(eyeH); SKYBOX.m.visible = out; const hide = z < -70; FUN.kits.forEach(K => { K.g.visible = !hide; }); for (const o of [FUN.win.im, ...(FUN.swing || [])]) if (o) o.visible = !hide; FUN.tube.visible = FUN.pool.visible = !out; dust.visible = !out;
+  if (!out) { if (DRM.on) { DRM.on = false; DRM.in = 0; const EV = MAPS.mall.env; scene.background.set(EV.bg); scene.fog.color.set(EV.fog); renderer.toneMappingExposure = EV.exp; } const k = inHall(eyeH) ? clamp((-z - 212)/24, 0, 1) : 0; if (k > 0 || DRM.lit) { DRM.lit = k > 0; scene.fog.color.set(MAPS.mall.env.fog).lerp(DRM.W, k*k); } return false; }
+  DRM.on = true; DRM.in = Math.min(1, DRM.in + dt/1.6); const k = clamp((-z - SKY.sz*-1 - 22)/14, 0, 1), L = i => DRM.hs.copy(DRM.A[i]).lerp(DRM.B[i], k), e = DRM.in;
+  mapHemi.intensity = home ? 2.4 : 2.5 + 0.7*k; mapHemi.color.copy(home ? MOOD.WARM : L(0)); mapHemi.groundColor.copy(home ? MOOD.WARMG : L(1)); skyLight.intensity = home ? 0.2 : 0.8 + k*0.8; DRM.fog.copy(L(2)); scene.fog.color.copy(DRM.W).lerp(DRM.fog, e); scene.background.copy(scene.fog.color); scene.fog.density = (0.05*(1 - e) + (0.012*(1 - k) + 0.0045*k)*e); renderer.toneMappingExposure = 1.05;
+  SKYBOX.m.position.copy(eyeH); SKYBOX.u.k.value = k; SKYBOX.u.w.value = 1 - e; return true;
+}
+// two skies, painted once and kept: lilac clouds with a light behind them, and a flat blue afternoon
+const SKYBOX = (() => {
+  const u = { a: { value: null }, b: { value: null }, k: { value: 0 }, w: { value: 1 } }, m = new THREE.Mesh(new THREE.SphereGeometry(185, 40, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: u,
+    vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }', fragmentShader: 'uniform sampler2D a, b; uniform float k, w; varying vec2 vU; void main() { gl_FragColor = vec4(mix(mix(texture2D(a, vU).rgb, texture2D(b, vU).rgb, k), vec3(0.92, 0.92, 1.0), w), 1.0);\n#include <colorspace_fragment>\n}' }));
+  m.visible = false; m.frustumCulled = false; m.renderOrder = -5; scene.add(m);
+  const W = 1024, H = 512, rnd = rng(77), G = Array.from({ length: 64*64 }, () => rnd()), n = (x, y, p) => { const X = Math.floor(x), Y = Math.floor(y), f = x - X, g = y - Y, u2 = f*f*(3 - 2*f), v = g*g*(3 - 2*g), q = (i, j) => G[(((j % 64) + 64) % 64)*64 + ((i % p) + p) % p]; return (q(X, Y)*(1 - u2) + q(X + 1, Y)*u2)*(1 - v) + (q(X, Y + 1)*(1 - u2) + q(X + 1, Y + 1)*u2)*v; };
+  const fb = (x, y, p) => n(x, y, p)*0.5 + n(x*2, y*2 + 9, p*2)*0.26 + n(x*4, y*4 + 21, p*4)*0.14 + n(x*8 % 64, y*8 + 5, 64)*0.1;
+  const paint = f => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const q = f(x/W, 1 - 2*y/H), o = (y*W + x)*4; for (let i = 0; i < 3; i++) im.data[o + i] = q[i]; im.data[o + 3] = 255; } g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t; };
+  const mx = (a, b, t) => a.map((v, i) => v + (b[i] - v)*clamp(t, 0, 1));
+  // (straight ahead, up the stairs, is x = 0.25 or 0.75: the light comes from there)
+  u.a.value = paint((x, h) => { const v = fb(x*8, h*5 + 8, 8), w = fb(x*8 + 3, h*7 + 30, 8), l = Math.exp(-(((Math.abs(x - SKY.ux) % 1)/0.13)**2 + ((h - 0.22)/0.3)**2)); let c = mx([98, 108, 160], [176, 178, 222], (v - 0.32)*2.8); c = mx(c, [226, 222, 246], (w - 0.5)*4*(0.5 + l)); return mx(c, [255, 252, 255], l*0.95*(0.6 + v)); });
+  u.b.value = paint((x, h) => { const base = mx([206, 228, 242], [66, 132, 206], Math.pow(Math.max(0, h), 0.6)*1.25), v = fb(x*16, h*16 + 4, 16); return mx(base, [250, 250, 252], (v - 0.6)*5*Math.exp(-(((h - 0.16)/0.12)**2))); });
+  return { m, u };
+})();
+
+// ----- the eyes -----
+// Each one's a flat card with an eye worked out on it: the lid, the wet, the red in the corner. The iris slides to wherever you are, so it's
+// always looking at you however it's turned. Most of them have wings.
+const EYES = (() => {
+  const N = 44, quad = new THREE.PlaneGeometry(1, 0.56), info = new Float32Array(N*4), look = new Float32Array(N*3), T = { value: 0 }, aI = quad.attributes.aI = new THREE.InstancedBufferAttribute(info, 4);
+  const em = new THREE.ShaderMaterial({ uniforms: { T, fogColor: { value: scene.fog.color }, fd: { value: 0 } }, side: THREE.DoubleSide,
+    vertexShader: `attribute vec4 aI; varying vec2 p; varying vec4 vI; varying vec2 g; varying float vD; void main() { p = vec2(uv.x*2.0 - 1.0, (uv.y*2.0 - 1.0)*0.56); vI = aI; mat4 M = modelMatrix*instanceMatrix; vec3 c = M[3].xyz, d = normalize(cameraPosition - c); vec3 X = normalize(M[0].xyz), Y = normalize(M[1].xyz), Z = normalize(M[2].xyz); float f = max(0.25, abs(dot(d, Z))); g = clamp(vec2(dot(d, X), dot(d, Y))/f*0.34, vec2(-0.42, -0.13), vec2(0.42, 0.13)); vec4 w = M*vec4(position, 1.0); vD = distance(w.xyz, cameraPosition); gl_Position = projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `uniform float T, fd; uniform vec3 fogColor; varying vec2 p; varying vec4 vI; varying vec2 g; varying float vD;
+float h(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7)))*43758.5); } float n(vec2 q) { vec2 i = floor(q), f = fract(q); f = f*f*(3.0 - 2.0*f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  float s = vI.x, bl = fract(T*(0.11 + 0.05*s) + s*7.0), open = vI.y*0.86*(1.0 - smoothstep(0.0, 0.012, bl)*(1.0 - smoothstep(0.018, 0.034, bl)));
+  float x = p.x*1.02 + 0.03, b = max(0.0, 1.0 - x*x), up = (0.40*pow(b, 0.72) + 0.03*x)*open + 0.02 - 0.06*(1.0 - open), lo = -0.27*pow(b, 0.85)*mix(0.75, 1.0, open) - 0.05*x*x*x;
+  float rim = 0.055 + 0.035*n(p*7.0 + s*9.0), top = up + rim*1.15 + 0.03*b, bot = lo - rim; if (p.y > top || p.y < bot || abs(x) > 0.985) discard;
+  vec3 c;
+  if (p.y < up && p.y > lo) {
+    vec2 q = p - g - vec2(0.0, 0.035); float r = length(q), a = atan(q.y, q.x), v = n(vec2(p.x*9.0 + 3.0*n(p*11.0 + s), p.y*26.0 + s*31.0)), edge = min(up - p.y, p.y - lo);
+    c = mix(vec3(0.74, 0.60, 0.55), vec3(0.70, 0.27, 0.20), smoothstep(0.28, 0.95, abs(x))*0.9); c = mix(c, vec3(0.68, 0.12, 0.10), smoothstep(0.70, 0.86, v)*0.55*smoothstep(0.15, 0.75, abs(x))); c = mix(c, vec3(0.74, 0.28, 0.24), (1.0 - smoothstep(0.0, 0.055, p.y - lo))*0.8); c = mix(c, vec3(0.72, 0.24, 0.22), smoothstep(0.80, 0.93, x));
+    float fib = n(vec2(a*14.0, r*5.0 + s))*0.6 + n(vec2(a*34.0, r*9.0))*0.4; vec3 ir = mix(vec3(0.055, 0.022, 0.012), vec3(0.17, 0.065, 0.03), fib*smoothstep(0.27, 0.12, r)); ir = mix(ir, vec3(0.012, 0.006, 0.005), smoothstep(0.215, 0.265, r)); float pu = 0.125 + 0.025*sin(T*0.7 + s*40.0); ir = mix(vec3(0.004), ir, smoothstep(pu, pu + 0.02, r)); c = mix(ir, c, smoothstep(0.262, 0.285, r));
+    c *= 0.34 + 0.66*smoothstep(0.0, 0.16, up - p.y); c *= 0.75 + 0.25*smoothstep(0.0, 0.05, edge); vec2 w = p - g*0.7 - vec2(0.065, 0.12); c += vec3(0.95)*(1.0 - smoothstep(0.022, 0.042, length(w*vec2(1.0, 0.75)))) + vec3(0.16)*(1.0 - smoothstep(0.02, 0.075, length(p - g*0.7 - vec2(-0.09, -0.05)))); c += vec3(0.5)*(1.0 - smoothstep(0.0, 0.012, abs(p.y - lo - 0.02)))*step(0.6, n(vec2(p.x*22.0, 3.0 + s)))*0.5;
+  } else { float k = p.y > up ? (p.y - up)/(top - up) : (lo - p.y)/(lo - bot); c = mix(vec3(0.36, 0.12, 0.085), vec3(0.50, 0.22, 0.15), n(p*18.0 + s)); c = mix(c, vec3(0.74, 0.33, 0.28), (1.0 - smoothstep(0.0, 0.4, k))*step(p.y, lo)); c *= 1.0 - 0.45*k; if (p.y > up) { float L = step(0.42, n(vec2(p.x*64.0 + k*5.0*p.x, 2.0))); c = mix(c, vec3(0.02, 0.012, 0.01), max(1.0 - smoothstep(0.1, 0.34, k), L*(1.0 - smoothstep(0.45, 0.95, k)))); } c *= 0.88 + 0.24*n(p*70.0); }
+  c *= vI.z; float f = 1.0 - exp(-fd*fd*vD*vD); gl_FragColor = vec4(mix(c, fogColor, f*vI.w), 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
+  const eye = new THREE.InstancedMesh(quad, em, N); eye.frustumCulled = false; eye.visible = false; eye.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(eye);
+  // a wing: long flight feathers, then two rows of shorter ones over them, each feather drawn with its quill and its barbs
+  const wt = canvasTex(512, 768, (c, W, H) => { c.clearRect(0, 0, W, H); const R = rng(5150), fe = (x, y, a, l, w, v) => { c.save(); c.translate(x, y); c.rotate(a); const p = new Path2D(); p.moveTo(0, 0); p.bezierCurveTo(-w, l*0.25, -w*0.95, l*0.82, -w*0.1, l); p.bezierCurveTo(w*0.8, l*0.85, w*0.8, l*0.25, 0, 0); const g = c.createLinearGradient(-w, 0, w, l); g.addColorStop(0, `rgb(${v - 70},${v - 68},${v - 60})`); g.addColorStop(0.5, `rgb(${v},${v},${v})`); g.addColorStop(1, `rgb(${v - 40},${v - 38},${v - 30})`); c.shadowColor = 'rgba(0,0,0,.65)'; c.shadowBlur = 7; c.shadowOffsetX = 2; c.fillStyle = g; c.fill(p); c.shadowColor = 'transparent'; c.clip(p); for (let i = 0; i < l/2.4; i++) { c.strokeStyle = `rgba(${R() < 0.5 ? '60,62,70' : '255,255,255'},${0.08 + R()*0.2})`; c.lineWidth = 0.8; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(0, i*2.4); c.lineTo(s*w, i*2.4 + w*0.9); c.stroke(); } } c.strokeStyle = 'rgba(250,248,240,.8)'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(0, 0); c.lineTo(-w*0.08, l); c.stroke(); c.restore(); };
+    // (up from behind the eye, over, and hanging down to a point: the long ones first, then row over row of shorter ones)
+    const arc = t => { const a = [52, 300], b = [120, 20], d = [330, -10], e = [440, 190], u = 1 - t; return [0, 1].map(i => a[i]*u*u*u + 3*b[i]*u*u*t + 3*d[i]*u*t*t + e[i]*t*t*t); }, len = t => 120 + 420*Math.pow(Math.sin(Math.PI*Math.pow(t, 0.8)*0.78), 1.5), ang = t => 0.34 - 0.62*t;
+    for (const [n, k, w, v, dy] of [[15, 1, 25, 196, 0], [17, 0.68, 22, 208, 4], [21, 0.44, 18, 216, 4], [26, 0.26, 14, 224, 2]]) for (let i = 0; i < n; i++) { const t = (i + 0.5)/n, [x, y] = arc(t); fe(x, y + dy, ang(t) + (R() - 0.5)*0.1, len(t)*k*(0.9 + R()*0.16), w, v + R()*30); } for (let i = 0; i < 150; i++) { const t = R(), [x, y] = arc(t); fe(x + (R() - 0.5)*10, y - 6 + R()*R()*70, ang(t) + (R() - 0.5)*0.7, 26 + R()*24, 8, 226 + R()*28); } });
+  const wm = new THREE.MeshLambertMaterial({ map: wt, side: THREE.DoubleSide, alphaTest: 0.45, emissive: '#3c3c48', emissiveMap: wt }), wing = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1.5).translate(0.4, -0.06, 0), wm, N*2); wing.frustumCulled = false; wing.visible = false; wing.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(wing);
+  // where they are. A few on the staircase, some big ones hung in the sky over it, some over the field; and a dozen that come along with you
+  const L = [], Q = rng(918), zT = SKY.sz - SKY.n*SKY.run, add = (x, y, z, s, o = {}) => L.push({ p: new V3(HALL.c + x, y, z), s, q: new THREE.Quaternion(), ph: Q()*9, r: Q(), ...o });
+  for (const [x, y, z, s] of [[-13, 15, -282, 7.5], [13, 17, -286, 7], [-5.5, 10.6, -270, 2.6], [6, 9.6, -266, 2.4], [2.6, 5.9, -256, 1.5], [7.4, 6.6, -259, 1.8], [-7.6, 3.4, -249, 1.1], [-3.6, 3.8, -252, 0.95], [-9, 8, -262, 1.9]]) add(x, y, z, s, { wing: true });
+  for (let i = 0; i < 9; i++) add((i % 2 ? 1 : -1)*(13 + Q()*40), 14 + Q()*18, zT - 16 - i*17, 3.5 + Q()*7, { wing: true }); for (let i = 0; i < 12; i++) add(0, 0, 0, 0.5 + Q()*0.8, { wing: true, orbit: i });
+  const walls = []; for (let i = 0; i < 10; i++) { const s = i % 2 ? 1 : -1; walls.push(L.length); add(s*(HALL.w - 0.02), 1 + Q()*1.5, -199 - i*3.5, 0.34 + Q()*0.5, { ry: -s*Math.PI/2, hall: true }); }
+  const spare = []; for (let i = L.length; i < N; i++) { spare.push(i); add(0, -60, 0, 0.0001, { ry: 0, spare: true, off: true }); }
+  const M = new THREE.Matrix4(), P = new V3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), S = new V3(), E = new THREE.Euler(0, 0, 0, 'YXZ'), zero = new THREE.Matrix4().makeScale(0, 0, 0); let t = 0;
+  function tick(dt) {
+    t += dt; T.value = t % 1000; const out = eyeH.z < HALL.z0 - 0.2 && !inHouse(eyeH), hall = inHall(eyeH) && eyeH.z < -165, mine = L.some(e => e.spare && !e.off); eye.visible = !!mode && (out || hall || mine); wing.visible = !!mode && out; if (!eye.visible) return; em.uniforms.fd.value = scene.fog.density;
+    L.forEach((e, i) => {
+      const show = e.spare ? !e.off : e.hall ? hall : out; if (!show) { eye.setMatrixAt(i, zero); wing.setMatrixAt(i*2, zero); wing.setMatrixAt(i*2 + 1, zero); return; }
+      if (e.orbit !== undefined) { const a = e.orbit/12*Math.PI*2 + t*0.13*(e.orbit % 2 ? 1 : -1.4), r = 5.5 + 3.5*Math.sin(t*0.23 + e.ph); P.set(eyeH.x + Math.sin(a)*r, Math.max(groundAt(eyeH.x, eyeH.z, eyeH.y) + 1, eyeH.y + 1.5 + 1.3*Math.sin(t*0.4 + e.ph)), eyeH.z + Math.cos(a)*r); if (e.was) e.p.lerp(P, 1 - Math.exp(-dt*1.6)); else { e.p.copy(P); e.was = true; } }
+      P.copy(e.p); if (e.wing) P.y += Math.sin(t*1.1 + e.ph)*0.07*e.s;
+      if (e.ry === undefined) { const dx = eyeH.x - P.x, dz = eyeH.z - P.z; E.set(clamp(-(eyeH.y - P.y)/Math.max(3, Math.hypot(dx, dz)), -0.5, 0.5), Math.atan2(dx, dz) + Math.sin(t*0.3 + e.ph)*0.3, Math.sin(t*0.5 + e.ph)*0.13 + (e.r - 0.5)*0.3); q.setFromEuler(E); } else q.setFromAxisAngle(Y_UP, e.ry);
+      const s = e.s*(e.k ?? 1); eye.setMatrixAt(i, M.compose(P, q, S.set(s, s, s))); info[i*4] = e.r; info[i*4 + 1] = 0.78 + 0.22*Math.sin(t*0.9 + e.ph*3); info[i*4 + 2] = e.hall || e.spare ? 0.34 : 0.95; info[i*4 + 3] = e.hall || e.spare ? 0 : 0.75;
+      if (e.wing) for (const d of [0, 1]) { const f = Math.sin(t*(2.2 + e.r*1.5) + e.ph)*0.38; q2.setFromAxisAngle(Y_UP, d ? -f - 0.1 : f + 0.1); S.set((d ? -1 : 1)*0.1*s, 0.06*s, -0.05*s).applyQuaternion(q).add(P); wing.setMatrixAt(i*2 + d, M.compose(S, q2.premultiply(q), hS.set((d ? -1 : 1)*s*0.92, s*0.92, s))); } else { wing.setMatrixAt(i*2, zero); wing.setMatrixAt(i*2 + 1, zero); }
+    });
+    eye.instanceMatrix.needsUpdate = true; aI.needsUpdate = true; if (wing.visible) wing.instanceMatrix.needsUpdate = true;
+  }
+  return { L, spare, tick, eye, wing };
+})();
 // ----- the window in the pillar hall -----
 const GLASS = { av: null, mode: 'true', away: 9, t: 0, h: [], n: 0, dim: 1, froze: null, rel: 0 };
 const glsZ = z => 2*MIRR.z + 0.2 - z, MQY = new THREE.Quaternion(0, 1, 0, 0);
@@ -7298,7 +7543,7 @@ function chairTick(dt) {
 }
 
 // ----- when things happen -----
-const HNT = { next: 110, last: '', last2: '', mine: 80, mineLast: '', q: [], fig: null, peri: null, crowd: 0, hum: null, echo: 0, echoD: 0, flick: 0, quiet: 0, trail: [] };
+const HNT = { next: 110, last: '', last2: '', mine: 45, mineLast: '', q: [], fig: null, peri: null, crowd: 0, hum: null, echo: 0, echoD: 0, flick: 0, quiet: 0, trail: [] };
 const hLater = (s, f) => HNT.q.push({ at: performance.now() + s*1000, f });
 function haunt(d) { d.m = curMap; sendHaunt?.(d); onHaunt(d); }   // tell everyone, me included
 // a spot under a working lamp, a good way off from somebody but in plain sight of them
@@ -7322,6 +7567,7 @@ const hAround = (q, a, b) => { for (let i = 0; i < 14; i++) { const n = hPick(NO
 function onHaunt(d, from) {
   if (!d || d.m !== curMap) return; const V = a => new V3(+a[0] || 0, +a[1] || 0, +a[2] || 0), ok = a => Array.isArray(a) && a.length === 3;
   if (typeof d.z === 'string') { if (d.z.length === Math.ceil(MAZE.n/4)) for (let k = 0; k < MAZE.n; k++) if (!MAZE.lock[k]) MAZE.want[k] = parseInt(d.z[k >> 2], 16) >> (k & 3) & 1; return; }
+  if (d.e === 'run') return runNews(d, from);
   if (!mode) return; const n = clamp(+d.n || 0, 0, 30);
   if (d.e === 'figure' && ok(d.p)) HNT.fig = { p: V(d.p), y: +d.y || 0, t: 0, look: 0 };
   else if (d.e === 'dark' && ok(d.p)) { const c = V(d.p), L = lampsNear(c, 26).sort((a, b) => b.p.distanceTo(c) - a.p.distanceTo(c)); L.forEach((l, i) => hLater(i*(7/L.length) + 0.2, () => { lampOff(l, n + hRnd(0, 5)); hPlay('knock', l.p, 0.16, { rate: 0.55, wet: 0.8 }); })); }   // (the far ones first)
@@ -7348,14 +7594,14 @@ const MINE = {
 };
 const hRoll = (T, skip) => { const L = Object.entries(T).filter(([k]) => !skip.includes(k)), sum = L.reduce((s, [, v]) => s + v[0], 0); let r = Math.random()*sum; for (const [k, v] of L) if ((r -= v[0]) <= 0) return k; return L[0][0]; };
 function hauntTick(dt) {
-  const H = HNT, now = performance.now(), safe = isSafe(eyeH), hunted = LK.st === 'chase' || foeHunts();
+  const H = HNT, now = performance.now(), safe = isSafe(eyeH), hunted = LK.st === 'chase' || foeHunts() || RUN3.st !== 'off';
   for (let i = H.q.length - 1; i >= 0; i--) if (now >= H.q[i].at) { const f = H.q[i].f; H.q.splice(i, 1); f(); }
   // something for everyone. After each one: a minute or four of nothing at all, and now and then a good deal more
   if (hLead() && mode && (H.next -= dt) < 0) {
     const L = hPeople().filter(q => !noHunt(q.p)); let d = null, k = ''; if (L.length) for (let i = 0; i < 4 && !d; i++) { k = hRoll(HEV, [H.last, H.last2]); d = HEV[k][1](L) || null; }
     if (d) { H.last2 = H.last; H.last = k; haunt({ ...d, e: k }); H.next = Math.random() < 0.16 ? hRnd(280, 420) : hRnd(70, 240); if (Math.random() < 0.12) H.next = hRnd(6, 16); } else H.next = 8;
   }
-  if (!safe && !hunted && !dead && (H.mine -= dt) < 0) { const k = hRoll(MINE, [H.mineLast]); if (MINE[k][1]()) { H.mineLast = k; H.mine = Math.random() < 0.2 ? hRnd(200, 320) : hRnd(55, 190); } else H.mine = 5; }
+  if (!safe && !hunted && !dead && RUN3.st === 'off' && eyeH.z > HALL.z0 && (H.mine -= dt) < 0) { const k = hRoll(MINE, [H.mineLast]); if (MINE[k][1]()) { H.mineLast = k; H.mine = Math.random() < 0.15 ? hRnd(120, 200) : Math.random() < 0.15 ? hRnd(3, 9) : hRnd(26, 95); } else H.mine = 5; }
   // the figure: there until somebody really looks at it, or goes to see
   if (H.fig) { const f = H.fig, d = f.p.distanceTo(eyeH); f.t += dt; FIG.set(0, f.p, f.y, 1.04); if (hLook(f.p.x, f.p.z) > 0.975 && losClear(eyeH, hA.copy(f.p).setY(f.p.y + 1.7))) f.look += dt; if (f.look > 1.5 || d < 11 || f.t > 40) { if (!f.out) { f.out = f.t + 0.16; for (const l of lampsNear(f.p, 8)) lampOff(l, 0.5 + Math.random()*0.3); } if (f.t > f.out) { H.fig = null; FIG.set(0, null); } } }
   if (H.peri) { const f = H.peri; f.t += dt; FIG.set(1, f.p, Math.atan2(-(eyeH.x - f.p.x), -(eyeH.z - f.p.z)), 1); if (f.t > 7 || hLook(f.p.x, f.p.z) > 0.86 || f.p.distanceTo(eyeH) < 5) { H.peri = null; FIG.set(1, null); } }
@@ -7378,13 +7624,108 @@ function foesAwake(dt) {
 function foePark(f) { f.pos.set(0, -50, 0); f.net.copy(f.pos); f.old.copy(f.pos); f.vel.set(0, 0, 0); f.tgt = null; f.goal = null; f.path = []; f.sleep = true; foeSet(f, 'rest'); f.hold = 1; }
 function foeWake(f, p) { f.pos.copy(p); f.net.copy(p); f.old.copy(p); f.vel.set(0, 0, 0); f.yaw = f.netYaw = Math.random()*6.28; f.sleep = false; f.goal = null; f.path = []; f.tgt = null; f.cool = 1; f.y = 0; foeSet(f, f.kind === 'neighbor' ? 'still' : 'roam'); }
 
+// =====================================================================================================================
+// ---------- WHAT ISN'T THERE: faces in the walls, people who run at you, somebody you know. Only you ever see any of it: nothing here is
+// sent to anybody, and none of it can touch you. ----------
+// =====================================================================================================================
+// the faces: a photograph of each monster's face, taken once when they've loaded, then worked into the concrete like a stain that's come through
+const FACEW = { rt: null, im: null, L: [], next: 14, big: 0, n: 5 };
+function faceShoot() {
+  const F = FACEW, kinds = ['neighbor', 'jack', 'signoff', 'balloons', 'gallops']; if (F.rt || !kinds.every(k => FOE_LOD[k])) return; const S = 512;
+  F.rt = new THREE.WebGLRenderTarget(S*5, S, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.05, 5), key = new THREE.DirectionalLight('#ffffff', 3.4), low = new THREE.DirectionalLight('#ffffff', 0.9); key.position.set(-1.6, 2.2, 1.3); low.position.set(1.5, -1.5, 1); sc.add(key, low, new THREE.AmbientLight('#ffffff', 0.35));
+  const xr = renderer.xr.enabled, rt = renderer.getRenderTarget(), tm = renderer.toneMapping, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), ac2 = renderer.autoClear; renderer.xr.enabled = false; renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false;
+  try { F.rt.scissorTest = true; renderer.setRenderTarget(F.rt); renderer.setClearColor('#000000', 0); kinds.forEach((k, i) => { const f = makeFoe([k]); f.g.visible = true; sc.add(f.g); f.g.rotation.y = Math.PI; f.b.head.rotation.z = [0, 0.1, -0.14, 0.05, 0][i]; f.g.updateMatrixWorld(true); f.m.skeleton.update(); const p = f.b.head.getWorldPosition(new V3()), up = { balloons: 0.16, gallops: 0.1, jack: 0.13, neighbor: 0.12, signoff: 0.12 }[k]; cam.position.set(p.x, p.y + up, p.z + 1.0); cam.lookAt(p.x, p.y + up, p.z); cam.updateMatrixWorld(true); F.rt.viewport.set(i*S, 0, S, S); F.rt.scissor.set(i*S, 0, S, S); renderer.setRenderTarget(F.rt); renderer.clear(); renderer.render(sc, cam); sc.remove(f.g); }); }
+  finally { F.rt.scissorTest = false; renderer.setRenderTarget(rt); renderer.xr.enabled = xr; renderer.toneMapping = tm; renderer.setClearColor(cc, ca); renderer.autoClear = ac2; }
+  const n = F.n, g = new THREE.PlaneGeometry(1, 1), aF = g.attributes.aF = new THREE.InstancedBufferAttribute(new Float32Array(n*4), 4), m = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  m.onBeforeCompile = sh => { sh.uniforms.uF = { value: F.rt.texture }; sh.uniforms.uGr = GRIME; F.sh = sh; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aF; varying vec4 vF; varying vec2 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = aF; vQ = uv;');
+    // aF: which face, how strong, how far its mouth's come open, and a number of its own
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uF; uniform sampler2D uGr; varying vec4 vF; varying vec2 vQ;').replace('#include <color_fragment>', `#include <color_fragment>
+{ vec2 q = vQ; float n1 = texture2D(uGr, q*0.31 + vF.w).r, n2 = texture2D(uGr, q*1.3 + vF.w*3.0).g; float mth = smoothstep(0.46, 0.30, q.y)*smoothstep(0.5, 0.12, abs(q.x - 0.5)); q.y = q.y + mth*vF.z*0.16*(0.46 - q.y)/0.3; q.x = 0.5 + (q.x - 0.5)*(1.0 + mth*vF.z*0.22) + (n1 - 0.5)*0.02; q = clamp(q, 0.01, 0.99);
+  vec4 t = texture2D(uF, vec2((vF.x + q.x)/5.0, q.y)); float L = pow(clamp(dot(t.rgb, vec3(0.35, 0.5, 0.15))*3.0 - 0.03, 0.0, 1.0), 1.15); vec2 e = (vQ - vec2(0.5, 0.5))*vec2(2.35, 2.0); float ov = 1.0 - smoothstep(0.55, 0.98, length(e) + (n2 - 0.5)*0.4);
+  vec3 wallc = mix(vec3(0.40, 0.385, 0.35), vec3(0.50, 0.39, 0.31), 0.35 + 0.3*n2); diffuseColor.rgb = wallc*mix(0.012, 1.0, L)*(0.72 + 0.5*n2); diffuseColor.a = ov*t.a*vF.y*clamp(0.82 + 0.5*abs(L - 0.42) + 0.1*n2, 0.0, 1.0); }`); };
+  const im = F.im = new THREE.InstancedMesh(g, m, n); im.frustumCulled = false; im.renderOrder = 2; im.visible = false; im.userData.keep = true; scene.add(im); for (let i = 0; i < n; i++) F.L.push({ on: false, a: 0, t: 0, p: new V3(), q: new THREE.Quaternion(), w: 1, h: 1, i, stare: 0 });
+}
+// the first wall in a direction: where, and which way it faces
+const wlA = new V3();
+function wallHit(o, dx, dz, max) {
+  let bt = max, bb = null, ax = 0; const inv = [1/(dx || 1e-9), 1/(dz || 1e-9)];
+  for (const b of boxes) { if (b.off || b.mz !== undefined || o.y < b.min.y + 0.5 || o.y > b.max.y - 0.5) continue; const a = [(b.min.x - o.x)*inv[0], (b.max.x - o.x)*inv[0]], c = [(b.min.z - o.z)*inv[1], (b.max.z - o.z)*inv[1]], x0 = Math.min(...a), x1 = Math.max(...a), z0 = Math.min(...c), z1 = Math.max(...c), t0 = Math.max(x0, z0), t1 = Math.min(x1, z1); if (t0 > t1 || t0 < 0.05 || t0 > bt) continue; bt = t0; bb = b; ax = x0 > z0 ? 0 : 1; }
+  return bb && { b: bb, t: bt, ax, x: o.x + dx*bt, z: o.z + dz*bt };
+}
+function faceMake(near1 = false) {
+  const F = FACEW, s = F.L.find(f => !f.on); if (!s) return false;
+  for (let k = 0; k < 16; k++) {
+    const a = Math.random()*6.283, dx = Math.sin(a), dz = Math.cos(a), big = Math.random() < 0.25, H = big ? hRnd(2, 2.8) : hRnd(0.75, 1.25), W = H*hRnd(0.72, 0.95), y0 = groundAt(eyeH.x, eyeH.z, eyeH.y - 0.4), y = y0 + (big ? 1.75 : hRnd(1.2, 1.9)); wlA.set(eyeH.x, y, eyeH.z);
+    const h = wallHit(wlA, dx, dz, near1 ? 9 : 20); if (!h || h.t < (near1 ? 2.5 : 4)) continue; const { b, ax } = h, u = ax ? h.x : h.z, lo = ax ? b.min.x : b.min.z, hi = ax ? b.max.x : b.max.z; if (u - lo < W*0.55 || hi - u < W*0.55 || y - H*0.48 < b.min.y - 0.05 || y + H*0.48 > b.max.y) continue;
+    const facing = hLook(h.x, h.z); if (!near1 && facing > 0.45 && h.t < 11) continue; const sgn = ax ? -Math.sign(dz) : -Math.sign(dx); s.p.set(ax ? h.x : h.x + sgn*0.022, y, ax ? h.z + sgn*0.022 : h.z); if (F.L.some(f => f.on && f.p.distanceTo(s.p) < 3) || isSafe(s.p)) continue;
+    s.q.setFromAxisAngle(Y_UP, ax ? (sgn > 0 ? 0 : Math.PI) : sgn*Math.PI/2); s.w = W; s.h = H; s.on = true; s.a = 0; s.t = 0; s.stare = 0; s.kind = Math.floor(Math.random()*5); s.m = Math.random() < 0.5 ? 0 : hRnd(0.3, 1); s.r = Math.random(); s.out = false; s.hold = hRnd(18, 60); return true;
+  } return false;
+}
+function facesTick(dt) {
+  const F = FACEW; if (!F.im) { if (mode) faceShoot(); return; } const off = isSafe(eyeH) || eyeH.z < HALL.z0 || dead; if (!off && (F.next -= dt) < 0) { F.next = F.big > 0 ? 0.25 : hRnd(4, 15); if (F.big > 0 || F.L.filter(f => f.on).length < 3) faceMake(F.big > 0); } F.big -= dt;
+  let any = false; const at = F.im.geometry.attributes.aF;
+  for (const s of F.L) { if (s.on) { s.t += dt; const d = s.p.distanceTo(eyeH), see = hLook(s.p.x, s.p.z); if (see > 0.93 && d < 14) { s.stare += dt; s.m += dt*0.16*(s.stare > 0.8 ? 1 : 0); }   // (look at it for long enough and its mouth starts to open)
+      if (off || s.stare > 4.5 || d < 1.5 || d > 32 || s.t > s.hold && see < 0.2) { if (!s.out && d < 1.8 && !off) hPlay('whisper', s.p, 0.5, { clear: true, ref: 1.2, wet: 0.2 }); s.out = true; } s.a += ((s.out ? 0 : 0.93) - s.a)*Math.min(1, dt*(s.out ? 9 : 0.7)); if (s.out && s.a < 0.02) s.on = false; }
+    if (s.on) { any = true; at.setXYZW(s.i, s.kind, s.a, Math.min(1.7, s.m), s.r); F.im.setMatrixAt(s.i, hM.compose(s.p, s.q, hS.set(s.w*1.35, s.h*1.2, 1))); } else F.im.setMatrixAt(s.i, hM.makeScale(0, 0, 0)); }
+  F.im.visible = any; at.needsUpdate = any; if (any) F.im.instanceMatrix.needsUpdate = true;
+}
+// ----- somebody runs at you. You can't get out of the way. There's nobody there -----
+const RUSH = { on: false, f: {}, c: null, p: new V3(), t: 0, next: 75, yaw: 0, hit: 0, v: 0 };
+function rushStart(kind = hPick(['neighbor', 'jack', 'signoff', 'balloons'])) {
+  if (RUSH.on || !FOE_LOD[kind]) return false; const g0 = groundAt(eyeH.x, eyeH.z, eyeH.y - 0.4); camera.getWorldDirection(hD); const base = Math.atan2(hD.x, hD.z);
+  for (let k = 0; k < 26; k++) { const a = base + (Math.random() - 0.5)*(k < 13 ? 1 : 3.4), d = hRnd(k < 18 ? 13 : 7, 24), x = eyeH.x + Math.sin(a)*d, z = eyeH.z + Math.cos(a)*d; if (Math.abs(groundAt(x, z, eyeH.y - 0.4) - g0) > 0.4 || hitsCircle(x, z, g0) || !losClear(eyeH, hA.set(x, g0 + 1.2, z)) || noHunt(hA)) continue;
+    const f = RUSH.f[kind] ||= makeFoe([kind]); f.m.geometry = FOE_LOD[kind][0]; f.st = 'hunt'; f.tgt = 'x'; f.stT = 1; f.speed = 8; f.b.head.scale.set(1.05, hRnd(1, 1.35), 1.05); Object.assign(RUSH, { on: true, c: f, t: 0, hit: 0, v: 5, s: null }); RUSH.p.set(x, g0, z); RUSH.s = hPlay('howl', hA.set(x, g0 + 1.7, z), 0.9, { clear: true, ref: 5, rate: 1.7, wet: 0.5, lp: 7000 }); for (const l of lampsNear(RUSH.p, 12)) lampOff(l, 0.4 + Math.random()); return true; } return false;
+}
+function rushEnd() { const R = RUSH; R.on = false; R.c.g.visible = false; R.s?.stop(0.08); R.next = hRnd(60, 190); }
+function rushTick(dt) {
+  const R = RUSH, now = performance.now(), busy = LK.st === 'chase' || foeHunts() || RUN3.st !== 'off'; if (!R.on) { if (!dead && !isSafe(eyeH) && !busy && eyeH.z > HALL.z0 && GIANT.k === 1 && (R.next -= dt) < 0) { if (!rushStart()) R.next = 4; } return; }
+  if (dead || isSafe(eyeH)) return rushEnd(); const f = R.c; R.t += dt; R.v = Math.min(17, R.v + dt*16); const dx = eyeH.x - R.p.x, dz = eyeH.z - R.p.z, d = Math.hypot(dx, dz); R.yaw = Math.atan2(-dx, -dz);
+  if (!R.hit) { const go = Math.min(R.v*dt, Math.max(0, d - 0.42)); R.p.x += dx/(d || 1)*go; R.p.z += dz/(d || 1)*go; const g = groundAt(eyeH.x, eyeH.z, eyeH.y - 0.4); R.p.y += (clamp(g, eyeH.y - 2, eyeH.y) - R.p.y)*Math.min(1, dt*8); if (d < 0.5) { R.hit = now; hPlay('crack', eyeH, 1, { clear: true, ref: 3, rate: 0.6, wet: 0.6 }); for (const h of hands) pulse(h, 1, 260); hitFlash.material.color.set('#000000'); } if (R.t > 5) return rushEnd(); }
+  f.speed = 9; f.g.visible = true; foePose(f, dt, now); const up = { balloons: 0.16, jack: 0.13, neighbor: 0.12, signoff: 0.12 }[f.kind]; let y = R.p.y + f.y; f.g.rotation.y = R.yaw; f.g.position.set(R.p.x, y, R.p.z);
+  if (d < 2.2) { f.g.updateMatrixWorld(true); f.b.head.getWorldPosition(hB); f.g.position.y += (eyeH.y - up - hB.y)*clamp((2.2 - d)/1.4, 0, 1); }   // (its face comes up, or down, to yours)
+  if (R.hit) { f.g.position.x += (Math.random() - 0.5)*0.03; if (now - R.hit > 170) { hitFlash.material.opacity = 1; rushEnd(); hLater(0.7, () => hPlay('breath', eyeH.clone(), 0.35, { clear: true, wet: 0.1, ref: 1 })); if (Math.random() < 0.4) FACEW.big = 5; } }
+}
+// ----- a friend. They look like somebody who's playing with you. They aren't -----
+const PAL = { on: false, av: null, t: 0, p: new V3(), yaw: 0 };
+function palStart() {
+  if (PAL.on || GIANT.k !== 1) return false; const real = [...peers.values()].filter(p => p.avatar.visible), who = real.length ? hPick(real) : null, col = who?.color || hPick(['#4a7fd9', '#c84a3a', '#5aa04a', '#c8a03a', '#8a5ac8']); camera.getWorldDirection(hD); const base = Math.atan2(hD.x, hD.z), g0 = groundAt(eyeH.x, eyeH.z, eyeH.y - 0.4);
+  for (let k = 0; k < 20; k++) { const a = base + (Math.random() - 0.5)*2.6, d = hRnd(8, 17), x = eyeH.x + Math.sin(a)*d, z = eyeH.z + Math.cos(a)*d, g = groundAt(x, z, eyeH.y - 0.4); if (Math.abs(g - g0) > 0.4 || hitsCircle(x, z, g) || !losClear(eyeH, hA.set(x, g + 1, z)) || noHunt(hA)) continue;
+    if (PAL.key !== col) { if (PAL.av) { PAL.av.removeFromParent(); for (const q of PAL.arms) { q.upper.removeFromParent(); q.fore.removeFromParent(); } for (const m of PAL.hd) m.removeFromParent(); } PAL.key = col; PAL.av = makeAvatar(col, ''); PAL.av.userData.label.visible = false; PAL.av.userData.pack.visible = false; scene.add(PAL.av); PAL.body ||= extraBodies.push({ get g() { return PAL.av; }, color: () => PAL.key }); PAL.arms = [makeArm(col), makeArm(col)]; PAL.hd = [makeHand(col, -1), makeHand(col, 1)]; for (const m of PAL.hd) scene.add(m); }
+    Object.assign(PAL, { on: true, t: 0, look: 0, turn: 0, how: Math.random() < 0.5 ? 'wall' : 'stare' }); PAL.p.set(x, g + 0.82, z); PAL.yaw = Math.atan2(-(x - eyeH.x), -(z - eyeH.z)); return true; } return false;   // (facing away from you)
+}
+function palShow(v) { if (!PAL.av) return; PAL.av.visible = v; for (const a of PAL.arms) a.upper.visible = a.fore.visible = v; for (const m of PAL.hd) m.visible = v; }
+function palTick(dt) {
+  const P = PAL; if (!P.on) return; P.t += dt; const d = P.p.distanceTo(eyeH), see = hLook(P.p.x, P.p.z); if (see > 0.9) P.look += dt; if (d < 6 || P.look > 3) P.turn = Math.min(1, P.turn + dt*0.45);
+  if (dead || isSafe(eyeH) || P.t > 45 || d < 1.6 || P.turn >= 1 && see < 0.4 || d > 30) { P.on = false; palShow(false); if (d < 2 && !dead) { hPlay('whisper', P.p, 0.8, { clear: true, ref: 1.5, wet: 0.3 }); for (const l of lampsNear(P.p, 10)) lampOff(l, 1.2); } return; }
+  palShow(true); P.av.position.copy(P.p); P.av.position.y += Math.sin(P.t*1.7)*0.006; P.av.rotation.set(0, P.yaw, 0); const want = Math.atan2(-(eyeH.x - P.p.x), -(eyeH.z - P.p.z)), q = Math.atan2(Math.sin(want - P.yaw), Math.cos(want - P.yaw)); poseNeck(P.av, glsL.setFromAxisAngle(Y_UP, q*P.turn*P.turn));   // (the body stays where it is)
+  const c = Math.cos(P.yaw), s = Math.sin(P.yaw), w = [glsA, glsB]; for (const i of [0, 1]) { const m = P.hd[i], e = i ? 1 : -1; m.position.set(P.p.x + e*0.27*c - 0.05*s, P.p.y - 0.62, P.p.z - e*0.27*s - 0.05*c); m.quaternion.setFromAxisAngle(Y_UP, P.yaw); wristOf(m, w[i]); } poseArms(P.arms, P.av.position, P.yaw, w, 1);
+}
+// ----- eyes where there weren't any -----
+function eyesOpen() {
+  let n = 0; for (const i of EYES.spare) { const e = EYES.L[i]; if (!e.off) continue; for (let k = 0; k < 8; k++) { const a = Math.random()*6.283, y = groundAt(eyeH.x, eyeH.z, eyeH.y - 0.4) + hRnd(0.5, 2.5); wlA.set(eyeH.x, y, eyeH.z); const h = wallHit(wlA, Math.sin(a), Math.cos(a), 14); if (!h || h.t < 1.5) continue; const s = hRnd(0.18, 0.5), { b, ax } = h, u = ax ? h.x : h.z; if (u - (ax ? b.min.x : b.min.z) < s*0.6 || (ax ? b.max.x : b.max.z) - u < s*0.6) continue; const g = ax ? -Math.sign(Math.cos(a)) : -Math.sign(Math.sin(a)); e.p.set(ax ? h.x : h.x + g*0.025, y, ax ? h.z + g*0.025 : h.z); e.ry = ax ? (g > 0 ? 0 : Math.PI) : g*Math.PI/2; e.s = s; e.k = 0; e.off = false; e.t = -n*0.35; e.life = hRnd(9, 15); n++; break; } } return n > 2;
+}
+function eyesMind(dt) { for (const i of EYES.spare) { const e = EYES.L[i]; if (e.off) continue; e.t += dt; const want = e.t < 0 || e.t > e.life || isSafe(eyeH) || dead ? 0 : 1; e.k += (want - e.k)*Math.min(1, dt*3); if ((e.t > e.life || dead || isSafe(eyeH)) && e.k < 0.03) e.off = true; } }
+// ----- voices. Never quite words, and always just behind you -----
+function voices(n = 5) { for (let i = 0; i < n; i++) hLater(i*hRnd(0.5, 1.1), () => { const a = Math.random()*6.283; hPlay('whisper', hA.set(eyeH.x + Math.sin(a)*0.7, eyeH.y + hRnd(-0.2, 0.3), eyeH.z + Math.cos(a)*0.7).clone(), hRnd(0.25, 0.6), { clear: true, ref: 0.8, wet: 0.12, rate: hRnd(0.72, 1.2), lp: 7000 }); }); return true; }
+// the whole street's windows come on, with somebody stood at every one. Then they don't
+let winT = 0, winAt = 0;
+function windowsTick(dt) {
+  const W = FUN.win; if (!W.im || (winT -= dt) > 0) return; winT = 0.1; const c = hCol, all = winAt > 0; winAt -= 0.1; let dirty = false;
+  W.L.forEach((w, i) => { if (!all && Math.random() < 0.0005 && hLook(w.x, w.z) < 0.2) { w.on = w.on ? 0 : hRnd(0.25, 0.8); w.who = Math.random() < 0.35; } const v = all ? 0.75 : w.on, ppl = all || w.on && w.who ? 1 : 0; if (Math.abs(v - w.v) > 0.01 || W.who.getX(i) !== ppl) { w.v = v; W.who.setX(i, ppl); W.im.setColorAt(i, c.setRGB(0.016 + v*0.75, 0.018 + v*0.6, 0.02 + v*0.42)); dirty = true; } });
+  if (dirty) { W.im.instanceColor.needsUpdate = true; W.who.needsUpdate = true; } const s = performance.now()/1000; FUN.swing.forEach((g, i) => { g.rotation.x = i ? 0.02*Math.sin(s*1.9) : (0.16 + 0.1*Math.sin(s*0.11))*Math.sin(s*2.1); });
+}
+// people all round you, close, for about as long as it takes to blink
+function ringOf() { if (LK.st === 'chase' || eyeH.z < -30) return false; const L = lampsNear(eyeH, 18), g = groundAt(eyeH.x, eyeH.z, eyeH.y - 0.4); for (const l of L) lampOff(l, 1); hLater(0.5, () => { for (let i = 0; i < 12; i++) { const a = i/12*6.283 + 0.2, r = hRnd(2.4, 3.6); FIG.set(4 + i, hA.set(eyeH.x + Math.sin(a)*r, g, eyeH.z + Math.cos(a)*r), Math.atan2(Math.sin(a), Math.cos(a)), hRnd(0.9, 1.1)); } hPlay('whisper', eyeH.clone(), 0.9, { clear: true, ref: 2, rate: 0.6, wet: 0.5 }); hLater(0.42, () => { for (let i = 0; i < 12; i++) FIG.set(4 + i, null); }); }); return true; }
+Object.assign(MINE, { pal: [3, palStart], eyes: [2.6, eyesOpen], voices: [3, voices], windows: [1.6, () => { if (eyeH.z < -22 || eyeH.z > 22 || Math.abs(eyeH.x) > 32) return false; winAt = 2.2; hPlay('knock', eyeH.clone().setY(9), 0.8, { clear: true, rate: 0.4, wet: 1.4 }); return true; }], faces: [2.4, () => { FACEW.big = 4; return !!FACEW.im; }], ring: [1.8, ringOf] });
+function mindTick(dt) { if (!mode) return; facesTick(dt); rushTick(dt); palTick(dt); eyesMind(dt); windowsTick(dt); }
+
 let funLit = 0;
 function hallTick(dt) {
   headWorld(eyeH); const z = FUN.zones.find(q => eyeH.x > q.x0 && eyeH.x < q.x1 && eyeH.y > q.y0 && eyeH.y < q.y1 && eyeH.z > q.z0 && eyeH.z < q.z1), safe = isSafe(eyeH);
-  if (z) moodTick(dt, z.k, z.safe || safe); FUN.under.g.visible = eyeH.z < -33 && Math.abs(eyeH.x) < 11;
-  const deep = eyeH.x > LOOP.x0 && eyeH.x < LOOP.x1 && eyeH.z < -31 ? 0.085 : safe ? 0.02 : MAPS.mall.fog; scene.fog.density += (deep - scene.fog.density)*Math.min(1, dt*3);
+  const out = dreamTick(dt); if (z && !out) moodTick(dt, z.k, z.safe || safe); FUN.under.g.visible = eyeH.z < -33 && Math.abs(eyeH.x) < 11;
+  if (!out) { const deep = safe ? 0.02 : inHall(eyeH) ? 0.016 : MAPS.mall.fog; scene.fog.density += (deep - scene.fog.density)*Math.min(1, dt*3); }
   if ((funLit -= dt) < 0) { funLit = 0.06; FUN.stat.offset.set(Math.random(), Math.random()); FUN.snow?.color.setScalar(0.35 + Math.random()*0.2); }
-  hSoundTick(); lampTick(dt); mazeTick(dt); loopTick(); statueTick(dt); chairTick(dt); mirrorHallTick(dt); hauntTick(dt);
+  hSoundTick(); lampTick(dt); mazeTick(dt); runTick(dt); mindTick(dt); statueTick(dt); chairTick(dt); mirrorHallTick(dt); hauntTick(dt);
 }
 // =====================================================================================================================
 // ---------- MORE MONSTERS: besides the map's own. They make no sound at all until they catch you. Each hunts in its own way, and each can be beaten:
@@ -7843,7 +8184,7 @@ function onStk(d, id) {
 // ---------- the map list, and moving between maps ----------
 const MAPS = {
   mall: { name: 'THE LOWER LEVEL', blurb: 'NOBODY HAS WORKED HERE FOR YEARS.', safeName: 'SAFE ROOM', built: true, fog: 0.03, hemi: 0.6, sky: 0.1,
-          env: { bg: '#07090a', fog: '#12181a', hs: '#aab4ae', hg: '#3a3833', sun: '#b4c2c4', exp: 1.25 }, tick: hallTick, bounds: { x0: -91, x1: 84.6, z0: -70.5, z1: 36, y0: -5, y1: 15.6 } }
+          env: { bg: '#07090a', fog: '#12181a', hs: '#aab4ae', hg: '#3a3833', sun: '#b4c2c4', exp: 1.25 }, tick: hallTick, bounds: { x0: -142, x1: 84.6, z0: -470, z1: 36, y0: -5, y1: 40 } }
 };
 const MAP_IDS = ['mall'];
 { const L = clearTrips(boxes, 'mall'); boxes.length = 0; for (const b of L) boxes.push(b); }
@@ -8452,7 +8793,7 @@ renderer.setAnimationLoop(() => {
     const g = h.gp ? (h.gp.buttons[1]?.value || 0) : (h.simGrip ? 1 : 0), t = h.gp ? (h.gp.buttons[0]?.value || 0) : h.simTrig ? 1 : 0, u = h.mesh.userData, k = Math.min(1, dt*20);
     const bt = h.gp?.buttons?.[4], th = h.gp ? (bt?.pressed ? 1 : bt?.touched ? 0.3 : 0) : (h.simGrip ? 1 : 0), th0 = u.cth || 0;   // A / X: press to fold the thumb down (resting on it bends it a little)
     setHandCurl(h.mesh, u.cg + (g - u.cg)*k, u.ct + (t - u.ct)*k, th0 + (th - th0)*k);
-    h.tip.set(-0.004, -0.131, -0.041).multiply(h.mesh.scale).applyQuaternion(h.mesh.quaternion).add(h.mesh.position);
+    h.tip.set(-0.004, -0.140, -0.031).multiply(h.mesh.scale).applyQuaternion(h.mesh.quaternion).add(h.mesh.position);
   }
   myArms.forEach((a, i) => { a.upper.visible = !!mode; a.fore.visible = !!mode && !armGone(hands[i]); });
   if (mode) {
