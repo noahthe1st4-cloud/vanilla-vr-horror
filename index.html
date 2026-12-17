@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b89';   // bump on every upload: players on older copies get updated
+const BUILD = 'b90';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -766,7 +766,7 @@ function screech(vol) {
   s.connect(g).connect(master); s.start(t, 0.45); s.stop(t + 3.05);
 }
 // the jump scares. The monsters don't make a sound until they've got you: then it's one of these, right in your face
-const SCARES = { mall: ['scare1'], play: ['scare4'], tv: ['scare3'], player: ['scare1'], crawler: ['scare4'], balloons: ['scare2'], gallops: ['scare3'], jack: ['musicbox', 'scare1'], neighbor: ['scare2'], signoff: ['scare4'], stalker: ['scare2'] };
+const SCARES = { mall: ['scare1'], play: ['scare4'], tv: ['scare3'], player: ['scare1'], crawler: ['scare4'], balloons: ['scare2'], gallops: ['scare3'], jack: ['scare1'], neighbor: ['scare2'], signoff: ['scare4'], stalker: ['scare2'] };
 function roarScare(vol, who = curMap) {
   if (!ac || vol < 0.03) return;
   const list = SCARES[who] || SCARES.mall, t = ac.currentTime;
@@ -947,11 +947,11 @@ const CLAW_MAT = new THREE.MeshLambertMaterial({ color: '#1a0c0c', emissive: '#5
 // Built in the controller's grip pose: palm facing in (toward the other hand), fingers pointing ahead, thumb up.
 // side: -1 left hand, 1 right. Grip curls the second finger and the thumb; trigger curls the index finger.
 const WRIST_AT = new V3(0, 0.056, 0.003);   // where the forearm joins, on the opposite side of the palm from the fingers
-const HAND_F = [0.0112, 0.0112], NF = HAND_F.length, NP = 3 + 2*NF;   // (how thick each finger is)
+const HAND_F = [0.0122, 0.0124], NF = HAND_F.length, NP = 3 + 2*NF;   // (how thick each finger is)
 // in the right hand's frame (the left is its mirror): fingers point -Y, the palm faces -X, thumb and index finger on the -Z side
-const HAND_J = [[new V3(0.001, -0.032, -0.0125), new V3(-0.002, -0.078, -0.0235), new V3(-0.007, -0.117, -0.0305)], [new V3(0.001, -0.032, 0.0145), new V3(-0.002, -0.076, 0.0265), new V3(-0.007, -0.113, 0.034)]];
-const HAND_TH = [new V3(-0.002, 0.008, -0.02), new V3(-0.010, -0.008, -0.049), new V3(-0.016, -0.028, -0.066)];
-const HWR_A = new V3(0.001, 0.012, 0.002), HWR_B = new V3(0.001, 0.07, 0.003);
+const HAND_J = [[new V3(0.001, -0.030, -0.0165), new V3(-0.001, -0.072, -0.0235), new V3(-0.004, -0.106, -0.0285)], [new V3(0.001, -0.030, 0.0165), new V3(-0.001, -0.078, 0.0215), new V3(-0.004, -0.121, 0.0245)]];
+const HAND_TH = [new V3(0.000, 0.006, -0.018), new V3(-0.004, 0.0, -0.05), new V3(-0.008, -0.0085, -0.0765)];   // (sticking right out to the side, turned up a little at the end)
+const HWR_A = new V3(0.001, 0.012, 0.001), HWR_B = new V3(0.001, 0.066, 0.003);
 function segD(px, py, pz, A, B, r, r2 = r) {
   const bx = B.x - A.x, by = B.y - A.y, bz = B.z - A.z, ax = px - A.x, ay = py - A.y, az = pz - A.z;
   const t = Math.max(0, Math.min(1, (ax*bx + ay*by + az*bz)/(bx*bx + by*by + bz*bz)));
@@ -966,9 +966,9 @@ function roundD(px, py, pz) {   // the hand's own palm: a smooth pebble
 }
 // how far a point is from each part. Part i is moved by bone i: 0 the palm, 1+2f and 2+2f finger f's two segments, the last two the thumb
 function handParts(px, py, pz, out) {
-  out[0] = smin(roundD(px, py, pz), segD(px, py, pz, HWR_A, HWR_B, 0.0145, 0.018), 0.03);
-  for (let f = 0; f < NF; f++) { const J = HAND_J[f], r = HAND_F[f]; out[1 + 2*f] = segD(px, py, pz, J[0], J[1], r*1.06, r); out[2 + 2*f] = segD(px, py, pz, J[1], J[2], r, r*0.9); }
-  out[NP - 2] = segD(px, py, pz, HAND_TH[0], HAND_TH[1], 0.0125, 0.011); out[NP - 1] = segD(px, py, pz, HAND_TH[1], HAND_TH[2], 0.011, 0.0098);
+  out[0] = smin(roundD(px, py, pz), segD(px, py, pz, HWR_A, HWR_B, 0.0165, 0.0145), 0.03);
+  for (let f = 0; f < NF; f++) { const J = HAND_J[f], r = HAND_F[f]; out[1 + 2*f] = segD(px, py, pz, J[0], J[1], r*1.12, r); out[2 + 2*f] = segD(px, py, pz, J[1], J[2], r, r*0.8); }
+  out[NP - 2] = segD(px, py, pz, HAND_TH[0], HAND_TH[1], 0.0135, 0.0125); out[NP - 1] = segD(px, py, pz, HAND_TH[1], HAND_TH[2], 0.0125, 0.0108);
   return out;
 }
 function smin(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0)/k; return Math.min(a, b) - h*h*k*0.25; }
@@ -976,7 +976,7 @@ const hpTmp = new Float32Array(NP);
 function handSDF(x, y, z) {
   const d = handParts(x, y, z, hpTmp);
   let fing = Infinity; for (let i = 1; i <= 2*NF; i++) fing = Math.min(fing, d[i]);
-  return smin(smin(d[0], Math.min(d[NP - 2], d[NP - 1]), 0.024), fing, 0.022);   // the thumb and fingers grow smoothly out of the palm
+  return smin(smin(d[0], Math.min(d[NP - 2], d[NP - 1]), 0.024), fing, 0.017);   // the thumb and fingers grow smoothly out of the palm
 }
 // the surface where f = 0, as triangles (marching tetrahedra over a grid)
 function polygonize(f, x0, y0, z0, x1, y1, z1, cell) {
@@ -1012,10 +1012,10 @@ function polygonize(f, x0, y0, z0, x1, y1, z1, cell) {
   return out;
 }
 // fine: your own two hands; coarse: everyone else's (cheaper to draw)
-const HAND_GEO = {}; let QF = 0.0034, QC = 0.005;
+const HAND_GEO = {}; let QF = 0.0046, QC = 0.0062;
 function handGeo(side, fine) {
   const key = side + (fine ? 'f' : 'c'); if (HAND_GEO[key]) return HAND_GEO[key];
-  const raw = (HAND_GEO.raw ||= polygonize(handSDF, -0.036, -0.134, -0.086, 0.03, 0.09, 0.054, 0.0027));
+  const raw = (HAND_GEO.raw ||= polygonize(handSDF, -0.036, -0.138, -0.094, 0.03, 0.09, 0.054, 0.0027));
   // far fewer triangles: points closer together than q become one point (and triangles squashed to nothing go)
   const q = fine ? QF : QC, map = new Map(), sum = [], idx = [], seen = new Set();
   const vid = (x, y, z) => {
@@ -1034,25 +1034,25 @@ function handGeo(side, fine) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const n = g.attributes.position.count, P = g.attributes.position, N = g.attributes.normal, d = new Float32Array(NP);
   const si = new Uint16Array(n*4), sw = new Float32Array(n*4), col = new Float32Array(n*3);
-  const fur = new THREE.Color(FUR_COL), skin = new THREE.Color('#4a3c40'), c = new THREE.Color();
+  const c = new THREE.Color(FUR_COL);
   for (let v = 0; v < n; v++) {
     // each point follows the bones of the parts it's nearest, blended where they meet
     handParts(P.getX(v)*side, P.getY(v), P.getZ(v), d);
     let mn = Infinity; for (let i = 0; i < NP; i++) mn = Math.min(mn, d[i]);
     const w = Array.from(d, (x, i) => [Math.exp(-(x - mn)/0.003), i]).sort((a, b) => b[0] - a[0]).slice(0, 4), sum = w.reduce((t, a) => t + a[0], 0);
     w.forEach(([ww, i], k) => { si[v*4 + k] = i; sw[v*4 + k] = ww/sum; });
-    c.copy(fur).lerp(skin, Math.max(0, Math.min(1, (-N.getX(v)*side - 0.1)*2.5)));
     col[v*3] = c.r; col[v*3 + 1] = c.g; col[v*3 + 2] = c.b;
   }
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return HAND_GEO[key] = furGeo(g, 0, () => 0.001, furUV);
+  return HAND_GEO[key] = furGeo(g, fine ? 4 : 3, (i, x, y) => 0.0046*(1 - 0.5*clamp((-y - 0.05)/0.06, 0, 1))*clamp((0.078 - y)/0.02, 0.15, 1), (x, y, z, nx, ny, nz) => { const q = furUV(x, y, z, nx, ny, nz); return [q[0]*0.9, q[1]*0.36]; });   // (short fur, combed along the fingers)
 }
 function makeHand(color, side = 1, fine = false) {
   const at = v => new V3(v.x*side, v.y, v.z), root = new THREE.Bone(), bones = [root];
   for (let f = 0; f < NF; f++) { const J = HAND_J[f], a = new THREE.Bone(), b = new THREE.Bone(); a.position.copy(at(J[0])); b.position.copy(at(J[1])).sub(at(J[0])); root.add(a); a.add(b); bones.push(a, b); }
   const t1 = new THREE.Bone(), t2 = new THREE.Bone(); t1.position.copy(at(HAND_TH[0])); t2.position.copy(at(HAND_TH[1])).sub(at(HAND_TH[0])); root.add(t1); t1.add(t2); bones.push(t1, t2);
-  const m = new THREE.SkinnedMesh(handGeo(side, fine), furPatch(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, emissive: color, emissiveIntensity: 0.3 }), 2.2, 0.2));
+  const m = new THREE.SkinnedMesh(handGeo(side, fine), furPatch(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, emissive: color, emissiveIntensity: 0.3 }), 2.4));
+  if (!fine) furFar(m, 5);
   m.add(root); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(bones)); m.frustumCulled = false;
   const claws = new THREE.Group(); claws.visible = false; m.add(claws);
   for (const [x, y, z] of [[0, -1, -0.3], [0.3, -1, 0.3], [-0.3, -1, 0.3], [0, -0.6, -1], [0.8, -0.2, 0.2], [-0.8, -0.2, 0.2]]) {
@@ -1071,7 +1071,8 @@ function setHandCurl(m, g, t, th) {
   B[NP - 2].rotation.y = s*th*0.5; B[NP - 1].rotation.y = s*th*0.7;   // the thumb folds with A / X
 }
 // where a hand's wrist is in the world, for the forearm to end at
-function wristOf(m, out) { m.updateMatrixWorld(); return m.localToWorld(out.copy(WRIST_AT)); }
+const CUFF_AT = new V3(0, 0.08, 0.004);   // (with the gauntlet on, the arm goes into the open end of its cuff)
+function wristOf(m, out) { m.updateMatrixWorld(); return m.localToWorld(out.copy(m.layers.mask ? WRIST_AT : CUFF_AT)); }
 // with no controller (desktop, or a player whose wrists we haven't heard about): fingers forward, thumb up
 const HAND_FWD = new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), Math.PI/2);
 // Two-segment gorilla arm from shoulder to fist, bent at the elbow
@@ -1079,7 +1080,7 @@ const HAND_FWD = new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), Math.P
 const segGeo = (prof, thin = () => 1) => { const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 16); g.computeVertexNormals(); const N = g.attributes.normal; for (let i = 0; i < N.count; i++) { const l = Math.hypot(N.getX(i), N.getZ(i)) || 1; if (l > 0.02) N.setXYZ(i, N.getX(i)/l, 0, N.getZ(i)/l); }
   return furGeo(g, 5, (i, x, y, z) => Math.hypot(x, z) > 0.012 ? 0.015*thin(y) : 0, (x, y, z) => [Math.atan2(z, x)/(Math.PI*2)*0.33, y*0.4]); };
 const UP_GEO = segGeo([[0.001, -0.14], [0.04, -0.1], [0.058, 0], [0.062, 0.2], [0.056, 0.5], [0.048, 0.8], [0.048, 1.0], [0.034, 1.09], [0.001, 1.12]]);
-const FORE_GEO = segGeo([[0.001, -0.12], [0.034, -0.09], [0.047, 0], [0.051, 0.2], [0.046, 0.42], [0.032, 0.68], [0.021, 0.85], [0.015, 0.93], [0.012, 1.0], [0.001, 1.03]], y => 1 - 0.72*Math.max(0, Math.min(1, (y - 0.35)/0.6)));const UPPER = 0.36, FORE = 0.36;
+const FORE_GEO = segGeo([[0.001, -0.12], [0.034, -0.09], [0.047, 0], [0.051, 0.2], [0.047, 0.42], [0.037, 0.68], [0.029, 0.86], [0.025, 0.95], [0.022, 1.0], [0.014, 1.028], [0.001, 1.04]], y => 1 - 0.72*Math.max(0, Math.min(1, (y - 0.35)/0.6)));const UPPER = 0.36, FORE = 0.36;
 function makeArm(color) {
   const mat = furMat(color);
   const upper = new THREE.Mesh(UP_GEO, mat), fore = new THREE.Mesh(FORE_GEO, mat);
@@ -1213,26 +1214,33 @@ function furBody(o) {
   if (FUR_BODY.has(o.geometry)) return FUR_BODY.get(o.geometry);
   const g = o.geometry, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, B = o.skeleton.bones, arm = new Set(); B.forEach((b, i) => { for (let q = b; q; q = q.parent) if (/^Bone004[LR]/.test(q.name)) arm.add(i); });
   const isArm = i => { let w = 0; for (let k = 0; k < 4; k++) if (arm.has(SI.getComponent(i, k))) w += SW.getComponent(i, k); return w > 0.6; };
-  const f = furGeo(g, 4, (i, x, y, z) => z > 0.4 && (x*x)/0.4 + (y + 0.05)*(y + 0.05)/0.26 < 1 ? 0.045 : 0.075, (x, y, z, nx, ny, nz) => furUV(x, y, z, nx, ny, nz).map(v => v*PK), (a, b, c) => !(isArm(a) && isArm(b) && isArm(c)));
+  const f = furGeo(g, 4, (i, x, y, z) => { if (z < 0.2 || y < -0.6) return 0.075; const X = x*PK, Y = (y - 0.05)*PK + 0.004, e = Math.hypot(X, Y)/faceOut(X, Y); return e < 0.8 ? 0 : e < 1.06 ? 0.035 : 0.06; }, (x, y, z, nx, ny, nz) => furUV(x, y, z, nx, ny, nz).map(v => v*PK), (a, b, c) => !(isArm(a) && isArm(b) && isArm(c)));
   FUR_BODY.set(g, f); FUR_BODY.set(f, f); return f;
 }
-// ears: a grey leathery cup on each side of the head, half sunk in the fur
+// ears: a small raw pink cup on each side of the head, half sunk in the fur
 const EAR_MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
 const EAR_GEO = (() => {
   const side = s => { const e = new THREE.SphereGeometry(0.036, 16, 12), P = e.attributes.position, C = new Float32Array(P.count*3), v = new V3();
-    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).divideScalar(0.036); const r = Math.hypot(v.y, v.x), cup = v.z < 0 ? Math.max(0, 1 - r*1.35) : 0, k = 1 - 0.7*Math.min(1, cup*2.2); v.z = v.z*0.42 + cup*0.75; v.y *= 1.18 + (v.y > 0 ? 0.1 : 0); v.x *= 0.92 - 0.12*Math.max(0, -v.y); P.setXYZ(i, v.x*0.036, v.y*0.036, v.z*0.036); C.set([0.15*k, 0.147*k, 0.16*k], i*3); }
+    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).divideScalar(0.036); const r = Math.hypot(v.y, v.x), cup = v.z < 0 ? Math.max(0, 1 - r*1.35) : 0, k = 1 - 0.7*Math.min(1, cup*2.2); v.z = v.z*0.42 + cup*0.75; v.y *= 1.18 + (v.y > 0 ? 0.1 : 0); v.x *= 0.92 - 0.12*Math.max(0, -v.y); P.setXYZ(i, v.x*0.036, v.y*0.036, v.z*0.036); C.set([0.5*k, 0.16*k*k, 0.13*k*k], i*3); }
     e.setAttribute('color', new THREE.BufferAttribute(C, 3)); e.computeVertexNormals(); return e.rotateY(s*-0.5).rotateZ(s*-0.12).translate(s*0.152, 0.012, 0.012); };
   return mergeGeometries([side(-1), side(1)]);
 })();
-// The face: one smooth grey plate set into the fur, with two huge shiny black eyes, little nostrils and a wide wavy smile.
-// The shape is worked out here, with a round muzzle and slightly bulging eyes, and everything on it is painted
+// The face: bare peach skin set into the fur in the shape of a long heart, two peaks over the brows and a narrow muzzle running
+// down to the chin, with two enormous round staring eyes. The shape is worked out here; everything on it is painted.
 const FACE_W = 0.125, FACE_H = 0.135;
+const FACE_EYE = [0.0445, 0.031, 0.0375];   // (how far out, how high, how big)
+const FACE_OUT = [[-90, 0.111], [-74, 0.104], [-58, 0.086], [-38, 0.078], [-16, 0.086], [4, 0.094], [24, 0.105], [42, 0.117], [56, 0.117], [70, 0.101], [82, 0.083], [90, 0.074]];
+function faceOut(x, y) {   // how far the edge of the face is from its middle, in the direction of (x, y)
+  const a = Math.atan2(y, Math.abs(x))*180/Math.PI; let i = 1; while (i < FACE_OUT.length - 1 && FACE_OUT[i][0] < a) i++;
+  const [a0, r0] = FACE_OUT[i - 1], [a1, r1] = FACE_OUT[i], t = clamp((a - a0)/(a1 - a0), 0, 1); return r0 + (r1 - r0)*t*t*(3 - 2*t);
+}
 const FACE_GEO = (() => {
-  const NR = 18, NA = 48, P = [0, 0, 0], ix = [], at = (x, y, r) => {
-    const g = (cx, cy, sx, sy) => Math.exp(-(((x - cx)/sx)**2) - ((y - cy)/sy)**2), q = Math.max(0.05, 1 - (x/0.152)**2 - ((y + 0.004)/0.158)**2), e = Math.max(0, (r - 0.84)/0.16);
-    return -0.149*Math.sqrt(q) - 0.024*g(0, -0.056, 0.066, 0.046) - 0.007*(g(0.041, 0.034, 0.03, 0.044) + g(-0.041, 0.034, 0.03, 0.044)) + 0.022*e*e; };
+  const NR = 22, NA = 64, P = [0, 0, 0], ix = [], [EX, EY, ER] = FACE_EYE, at = (x, y, r) => {
+    const g = (cx, cy, sx, sy) => Math.exp(-(((x - cx)/sx)**2) - ((y - cy)/sy)**2), q = Math.max(0.05, 1 - (x/0.152)**2 - ((y + 0.004)/0.158)**2), e = Math.max(0, (r - 0.86)/0.14); let eye = 0, sock = 0;
+    for (const s of [-1, 1]) { const d = Math.hypot(x - s*EX, y - EY)/ER; eye += 0.013*Math.sqrt(Math.max(0, 1 - d*d)); sock += Math.exp(-(((d - 1.14)/0.16)**2)); }
+    return -0.149*Math.sqrt(q) - 0.034*g(0, -0.074, 0.036, 0.05) - 0.012*g(0, -0.01, 0.014, 0.05) - 0.008*g(0, 0.083, 0.075, 0.02) - eye + 0.005*sock + 0.02*e*e; };
   P[2] = at(0, 0, 0);
-  for (let i = 1; i <= NR; i++) for (let k = 0; k < NA; k++) { const r = i/NR, a = k/NA*Math.PI*2, c = Math.cos(a), s = Math.sin(a), n = Math.pow(Math.abs(c)**2.5 + Math.abs(s)**2.5, -0.4), x = r*n*c*(0.109 + 0.005*s), y = r*n*s*0.119 - 0.004; P.push(x, y, at(x, y, r)); }
+  for (let i = 1; i <= NR; i++) for (let k = 0; k < NA; k++) { const r = i/NR, a = k/NA*Math.PI*2, c = Math.cos(a), s = Math.sin(a), n = faceOut(c, s), x = r*n*c, y = r*n*s - 0.004; P.push(x, y, at(x, y, r)); }
   for (let k = 0; k < NA; k++) ix.push(0, 1 + k, 1 + (k + 1) % NA); for (let i = 0; i < NR - 1; i++) for (let k = 0; k < NA; k++) { const a = 1 + i*NA + k, b = 1 + i*NA + (k + 1) % NA; ix.push(a, a + NA, b, b, a + NA, b + NA); }
   const g = new THREE.BufferGeometry(), U = []; for (let i = 0; i < P.length; i += 3) U.push(0.5 - P[i]/FACE_W/2, 0.5 + P[i + 1]/FACE_H/2);
   for (let i = 0; i < ix.length; i += 3) [ix[i + 1], ix[i + 2]] = [ix[i + 2], ix[i + 1]];   // (it faces -Z)
@@ -1241,21 +1249,29 @@ const FACE_GEO = (() => {
 const faceMat = cowl => {
   const S = 1024, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), X = v => S/2 + v/FACE_W*S/2, Y = v => S/2 - v/FACE_H*S/2, K = S/2/FACE_W;
   const oval = (cx, cy, rx, ry, col, rot = 0) => { x.fillStyle = col; x.beginPath(); x.ellipse(X(cx), Y(cy), rx*K, ry*S/2/FACE_H, rot, 0, 7); x.fill(); };
-  let g = x.createRadialGradient(X(0), Y(0.03), 40, X(0), Y(0), S*0.5); g.addColorStop(0, '#8b8a91'); g.addColorStop(0.62, '#75747b'); g.addColorStop(0.86, '#56555b'); g.addColorStop(1, '#2c2b2f'); x.fillStyle = g; x.fillRect(0, 0, S, S);
-  g = x.createRadialGradient(X(0), Y(-0.05), 20, X(0), Y(-0.056), 0.086*K); g.addColorStop(0, '#5e5d64'); g.addColorStop(0.72, '#57565d'); g.addColorStop(1, 'rgba(87,86,93,0)'); x.fillStyle = g; x.save(); x.translate(0, Y(-0.056)); x.scale(1, 0.66); x.translate(0, -Y(-0.056)); x.fillRect(0, -S, S, S*3); x.restore();   // the muzzle
+  const soft = (cx, cy, rx, ry, col, a, rot = 0) => { x.save(); x.translate(X(cx), Y(cy)); x.rotate(rot); x.scale(rx*K, ry*S/2/FACE_H); const q = x.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(${col},${a})`); q.addColorStop(0.45, `rgba(${col},${a*0.6})`); q.addColorStop(1, `rgba(${col},0)`); x.fillStyle = q; x.fillRect(-1, -1, 2, 2); x.restore(); };
+  const R = i => { const q = Math.sin(i*127.1 + 3.7)*43758.5453; return q - Math.floor(q); };
+  let g; x.fillStyle = '#d99c7c'; x.fillRect(0, 0, S, S);
+  for (let i = 0; i < 90; i++) soft((R(i) - 0.5)*0.24, (R(i + 99) - 0.5)*0.26, 0.012 + R(i + 7)*0.03, 0.012 + R(i + 31)*0.03, ['190,92,74', '240,196,166', '150,104,84', '224,140,112'][i % 4], 0.1 + R(i + 55)*0.13);   // (blotchy, like skin that's been cold)
+  soft(0, -0.078, 0.034, 0.05, '244,190,160', 0.5); for (const s of [-1, 1]) { soft(s*0.034, -0.055, 0.018, 0.06, '120,56,40', 0.6, s*-0.15); soft(s*0.02, -0.012, 0.012, 0.05, '128,62,46', 0.5, s*0.18); }   // the long muzzle, lit down the middle
+  for (let i = 0; i < 2600; i++) { x.fillStyle = i % 3 ? `rgba(92,40,26,${0.05 + R(i)*0.13})` : `rgba(255,226,204,${0.04 + R(i)*0.1})`; x.beginPath(); x.arc(R(i + 0.3)*S, R(i + 0.6)*S, 0.8 + R(i + 0.9)*1.7, 0, 7); x.fill(); }   // pores
+  x.strokeStyle = 'rgba(96,40,28,.32)'; x.lineWidth = 3; x.lineCap = 'round'; for (let i = 0; i < 5; i++) { const y = 0.076 + i*0.0065; x.beginPath(); x.moveTo(X(-0.066 + i*0.006), Y(y)); x.bezierCurveTo(X(-0.03), Y(y + 0.007), X(-0.012), Y(y - 0.009), X(0), Y(y - 0.006)); x.bezierCurveTo(X(0.012), Y(y - 0.009), X(0.03), Y(y + 0.007), X(0.066 - i*0.006), Y(y)); x.stroke(); }   // the brow, creased
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(X(s*0.012), Y(0.012 - i*0.009)); x.quadraticCurveTo(X(s*0.021), Y(-0.008 - i*0.012), X(s*(0.03 + i*0.006)), Y(-0.02 - i*0.016)); x.stroke(); }
   if (cowl) {   // the speed suit's mask: red down to the cheeks, edged in gold, with the mouth and chin left bare
     x.beginPath(); x.moveTo(-9, -9); x.lineTo(S + 9, -9); x.lineTo(S + 9, Y(-0.075)); x.quadraticCurveTo(X(0.085), Y(-0.02), X(0.032), Y(-0.02)); x.lineTo(X(0), Y(-0.04)); x.lineTo(X(-0.032), Y(-0.02)); x.quadraticCurveTo(X(-0.085), Y(-0.02), -9, Y(-0.075)); x.closePath();
     g = x.createLinearGradient(0, 0, 0, Y(-0.06)); g.addColorStop(0, '#a30d10'); g.addColorStop(0.5, '#d3171a'); g.addColorStop(1, '#8a0a0d'); x.fillStyle = g; x.fill(); x.lineWidth = 15; x.strokeStyle = '#e8ab1e'; x.stroke();
   }
-  for (const s of [-1, 1]) {
-    const ex = s*0.0425, ey = 0.035, rx = 0.034, ry = 0.0495; g = x.createRadialGradient(X(ex), Y(ey), rx*K*0.8, X(ex), Y(ey), rx*K*1.7); g.addColorStop(0, cowl ? 'rgba(50,0,0,.75)' : 'rgba(20,20,24,.7)'); g.addColorStop(1, 'rgba(20,20,24,0)'); x.fillStyle = g; x.fillRect(0, 0, S, S);
-    oval(ex, ey, rx + 0.002, ry + 0.002, '#0a0a0c'); oval(ex, ey, rx, ry, '#f1efe9');
-    x.save(); x.beginPath(); x.ellipse(X(ex), Y(ey), rx*K, ry*S/2/FACE_H, 0, 0, 7); x.clip(); oval(ex - s*0.0085, ey - 0.001, rx, ry + 0.002, '#050506');
-    g = x.createLinearGradient(0, Y(ey + ry), 0, Y(ey)); g.addColorStop(0, '#77767f'); g.addColorStop(1, '#3a393f'); oval(ex - s*0.006, ey + 0.021, 0.0165, 0.02, g); oval(ex - s*0.0125, ey - 0.019, 0.0062, 0.0072, '#6b6a72'); oval(ex - s*0.001, ey + 0.031, 0.006, 0.0052, '#e9e8ee'); x.restore();
-    oval(s*0.0125, -0.031, 0.0052, 0.0072, '#09090b', s*0.35);
+  const [EX, EY, ER] = FACE_EYE;
+  for (const s of [-1, 1]) {   // each eye: a bruised ring, then lids with no lashes, a wet white, a dull green ring and a pupil far too big
+    const ex = s*EX, ey = EY; soft(ex, ey, ER*1.62, ER*1.66, cowl ? '50,0,0' : '54,48,40', 0.95); oval(ex, ey, ER*1.16, ER*1.16, cowl ? '#2a0606' : '#4b4a3c'); oval(ex, ey, ER*1.04, ER*1.04, '#17130f');
+    const px = X(ex), py = Y(ey), er = ER*K; x.save(); x.beginPath(); x.ellipse(px, py, er*0.98, ER*0.98*S/2/FACE_H, 0, 0, 7); x.clip();
+    g = x.createRadialGradient(px, py, er*0.3, px, py, er); g.addColorStop(0, '#f2eee0'); g.addColorStop(0.66, '#e4dcc6'); g.addColorStop(0.9, '#b39a7e'); g.addColorStop(1, '#6a4436'); x.fillStyle = g; x.fillRect(0, 0, S, S);
+    for (let i = 0; i < 26; i++) { const a = i/26*6.283 + R(i)*0.2, l = 0.5 + R(i + 5)*0.28; let r0 = 0.98, A = a; x.strokeStyle = `rgba(150,30,24,${0.25 + R(i + 9)*0.4})`; x.lineWidth = 1 + R(i + 2)*2.2; x.beginPath(); x.moveTo(px + Math.cos(A)*er*r0, py + Math.sin(A)*er*r0*0.93); while (r0 > l + 0.22) { r0 -= 0.07; A += (R(i*7 + r0*50) - 0.5)*0.16; x.lineTo(px + Math.cos(A)*er*r0, py + Math.sin(A)*er*r0*0.93); } x.stroke(); }
+    const ix = ex - s*0.0015, iy = ey - 0.001; oval(ix, iy, ER*0.71, ER*0.71, '#2c3328'); oval(ix, iy, ER*0.67, ER*0.67, '#8d9a80'); for (let i = 0; i < 70; i++) { const a = i/70*6.283, c0 = 0.44, c1 = 0.6 + R(i)*0.07; x.strokeStyle = i % 2 ? 'rgba(46,56,40,.6)' : 'rgba(202,212,180,.5)'; x.lineWidth = 2.4; x.beginPath(); x.moveTo(X(ix) + Math.cos(a)*er*c0, Y(iy) + Math.sin(a)*er*c0*0.93); x.lineTo(X(ix) + Math.cos(a)*er*c1, Y(iy) + Math.sin(a)*er*c1*0.93); x.stroke(); }
+    oval(ix, iy, ER*0.49, ER*0.49, '#050505'); soft(ex, ey + ER*0.95, ER*1.1, ER*0.5, '20,8,4', 0.75); oval(ix - ER*0.2, iy + ER*0.25, ER*0.1, ER*0.115, '#fdfdf6'); oval(ix + ER*0.2, iy - ER*0.24, ER*0.05, ER*0.05, 'rgba(255,255,255,.6)'); x.restore();
+    oval(s*0.0105, -0.079, 0.0048, 0.0092, '#1a0806', s*0.22); soft(s*0.0105, -0.072, 0.011, 0.012, '96,32,22', 0.6);
   }
-  x.strokeStyle = '#09090b'; x.lineCap = x.lineJoin = 'round'; x.lineWidth = 19; x.beginPath(); x.moveTo(X(-0.068), Y(-0.05)); x.bezierCurveTo(X(-0.058), Y(-0.083), X(-0.018), Y(-0.087), X(0), Y(-0.066)); x.bezierCurveTo(X(0.018), Y(-0.087), X(0.058), Y(-0.083), X(0.068), Y(-0.05)); x.stroke();
-  x.strokeStyle = 'rgba(160,158,168,.35)'; x.lineWidth = 7; x.beginPath(); x.moveTo(X(-0.05), Y(-0.083)); x.bezierCurveTo(X(-0.03), Y(-0.094), X(-0.012), Y(-0.088), X(0), Y(-0.076)); x.bezierCurveTo(X(0.012), Y(-0.088), X(0.03), Y(-0.094), X(0.05), Y(-0.083)); x.stroke();
+  x.strokeStyle = 'rgba(58,14,10,.9)'; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); x.moveTo(X(-0.031), Y(-0.094)); x.quadraticCurveTo(X(0), Y(-0.108), X(0.031), Y(-0.094)); x.stroke();   // a mouth that's barely there
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.1 });
 };
 const FACE_MAT = faceMat(false); let FACE_COWL = null;
@@ -1267,7 +1283,7 @@ function buildBody(g, color) {
   if (playerTpl) {
     const m = SkeletonUtils.clone(playerTpl), mats = [];
     m.traverse(o => {
-      if (o.isMesh) { const std = o.material; o.material = new THREE.MeshLambertMaterial({ name: std.name, map: std.map, vertexColors: !!o.geometry.attributes.color }); if (std.name !== 'body') { o.material.map = null; o.material.vertexColors = std.name !== 'face'; } if (std.name === 'body') { o.geometry = furBody(o); furPatch(o.material, 2.2); furFar(o, 6); } mats.push(o.material); }
+      if (o.isMesh) { const std = o.material; o.material = new THREE.MeshLambertMaterial({ name: std.name, map: std.map, vertexColors: !!o.geometry.attributes.color }); if (std.name !== 'body') { o.material.map = null; o.material.vertexColors = std.name !== 'face'; } if (std.name === 'body' || std.name === 'face') { o.geometry = furBody(o); furPatch(o.material, 2.2); furFar(o, 6); } mats.push(o.material); }
       if (o.isBone && /^Bone004[LR]/.test(o.name)) o.scale.setScalar(0.001);   // fold the model's arms into its shoulders
     });
     // the model faces +Z with its head centre 0.05 up and 0.1 forward of its origin: turn it to face -Z, head at the avatar origin
@@ -1285,7 +1301,7 @@ function buildBody(g, color) {
     { const ears = new THREE.Mesh(EAR_GEO, EAR_MAT); body.add(ears); const plate = new THREE.Mesh(FACE_GEO, FACE_MAT); body.add(plate); if (hbn) { g.updateMatrixWorld(true); hbn.attach(ears); hbn.attach(plate); } u.ears = ears; u.plate = plate; }
     // the grey fur takes your colour; the face and chest keep theirs
     u.tint = c => { u.lastTint = c; mats.forEach(mt => {
-      const fur = mt.name === 'body'; if (mt.name === 'face') { mt.color.set(c).multiplyScalar(0.22); mt.emissive.set(c); mt.emissiveIntensity = 0.04; return; }   // (what's left of the model's own face is just fur behind the new one)
+      const fur = mt.name !== 'chest';   // (what's left of the model's own face is just more fur, round the new one)
       mt.color.set(u.isMon ? '#5a2a8a' : fur ? '#4a484c' : '#6f6e75');   // (the chest: the same grey as the face)
       mt.emissive.set(u.isMon ? '#3a0000' : fur ? c : '#131316'); mt.emissiveIntensity = u.isMon ? 0.35 : fur ? 0.3 : 0.5;
     }); };
@@ -2430,10 +2446,13 @@ function cosTick() {
   const t = performance.now()/1000;
   for (const g of cosAnims) { if (!g.parent) { cosAnims.delete(g); continue; } g.userData.anim(t); }
 }
+// how far down each one has to come to sit on the head properly
+const SIT = { 1: 0.018, 2: 0.032, 3: 0.026, 4: 0.042, 5: 0.014, 6: 0.03, 7: 0.046, 9: 0.036, 12: 0.04, 13: 0.012, 14: 0.014, 15: 0.038, 16: 0.046, 17: 0.056, 18: 0.04, 22: 0.014 };
+const wornCos = i => { const g = makeCosmetic(i); g.position.y -= SIT[i] || 0; return g; };
 function wearCosmetic(av, i, slot = 'h') {
   const u = av.userData, key = slot === 'f' ? 'cosF' : 'cos';
   u[key]?.removeFromParent();
-  u[key] = i && slotOf(i) === slot ? makeCosmetic(i) : null;
+  u[key] = i && slotOf(i) === slot ? wornCos(i) : null;
   if (u[key]) (u.headG || av).add(u[key]);
 }
 // extra cosmetics worn on top (only the owner and moderators can stack them, and they can overlap)
@@ -2441,7 +2460,7 @@ function wearExtras(av, list) {
   const u = av.userData;
   for (const g of u.cosX || []) g.removeFromParent();
   u.cosX = [];
-  for (const i of list || []) { if (!COSMETICS[i] || i === CIGAR || i === VAPE || slotOf(i) === 'b') continue; const g = makeCosmetic(i); (u.headG || av).add(g); u.cosX.push(g); if (u.isMon) g.visible = false; }
+  for (const i of list || []) { if (!COSMETICS[i] || i === CIGAR || i === VAPE || slotOf(i) === 'b') continue; const g = wornCos(i); (u.headG || av).add(g); u.cosX.push(g); if (u.isMon) g.visible = false; }
 }
 const myExtras = () => isStaff() ? myExtra : [];
 function wearAll(av) { wearCosmetic(av, myHat, 'h'); wearCosmetic(av, myFace, 'f'); wearExtras(av, myExtras()); }
@@ -3138,38 +3157,50 @@ function mirAvatar() {   // rebuilt whenever what you look like changes
 // (your head lamp goes off for the reflection with everything else stuck to your head). Always in the scene, dimmed
 // to nothing the rest of the time: switching a light on and off would make every material rebuild.
 const mirLight = new THREE.PointLight('#fff2e6', 0, 6, 1); mirLight.position.set(MIR.x, MIR.y + 1.0, MIR.z + 0.9); scene.add(mirLight);
-const mirP = new V3(), mirDraw = mirGlass.onBeforeRender, MIR_BG = new THREE.Color('#000000');
-const MIR_DOTS = (() => {   // only seen in the mirror
-  const pts = [], sp = 0.14;
-  for (let x = MIR.x - 7; x <= MIR.x + 7; x += sp) for (let z = MIR.z; z <= MIR.z + 12; z += sp) pts.push(x, 0.012, z);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const m = new THREE.Points(g, new THREE.PointsMaterial({ color: '#8fe0d8', size: 0.022, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false }));
-  m.visible = false; m.frustumCulled = false; scene.add(m); return m;
+const mirP = new V3(), mirDraw = mirGlass.onBeforeRender;
+// The room behind you in the glass is a picture of it on the inside of a box the size of the room, lined up so it sits where
+// the real one does: the whole shop for the price of one box. It's photographed one side at a time, so it never stutters.
+const MIR_ROOM = (() => {
+  const w = STORE.x1 - STORE.x0, d = STORE.z1 - STORE.z0, rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(0.05, 60, rt), at = new V3((STORE.x0 + STORE.x1)/2, 1.5, (STORE.z0 + STORE.z1)/2);
+  cam.position.copy(at); cam.updateMatrixWorld(true);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, STORE.top, d), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { t: { value: rt.texture }, p: { value: at } },
+    vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix*vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }',
+    fragmentShader: 'uniform samplerCube t; uniform vec3 p; varying vec3 vW; void main() { gl_FragColor = vec4(textureCube(t, vW - p).rgb, 1.0); }' }));
+  m.position.set(at.x, STORE.top/2, at.z); m.visible = false; m.frustumCulled = false; scene.add(m);
+  return { m, rt, cam, face: 0, next: 0 };
 })();
+const mirMine = () => [...hands.map(h => h.mesh), ...myArms.flatMap(a => [a.upper, a.fore]), ...GA.worn.filter(Boolean)];   // (the parts of you that other people see)
+const mirTheirs = () => [...peers.values()].flatMap(p => [p.avatar, ...p.hands, ...p.arms.flatMap(a => [a.upper, a.fore]), ...(p.gaunt ? [p.gaunt] : [])]);
+function mirPhoto(now) {   // one side of the room a frame, then again every half minute in case something's changed
+  const R = MIR_ROOM; if (R.face > 5) { if (now < R.next) return; R.face = 0; }
+  if (R.cam.coordinateSystem !== renderer.coordinateSystem) { R.cam.coordinateSystem = renderer.coordinateSystem; R.cam.updateCoordinateSystem(); R.cam.updateMatrixWorld(true); }
+  const off = [...mirMine(), ...mirTheirs(), mirGlass, SMOKE.g, ...camera.children.filter(o => !o.isLight)].filter(o => o?.visible), ti = torch.intensity, xr = renderer.xr.enabled, rt = renderer.getRenderTarget();
+  for (const o of off) o.visible = false; torch.intensity = 0; renderer.xr.enabled = false;
+  try { renderer.setRenderTarget(R.rt, R.face); renderer.render(scene, R.cam.children[R.face]); } finally { renderer.setRenderTarget(rt); renderer.xr.enabled = xr; torch.intensity = ti; for (const o of off) o.visible = true; }
+  if (++R.face > 5) R.next = now + 30000;
+}
 mirGlass.onBeforeRender = function (...a) {
-  // It's drawn at most once a frame (not once per eye), and only every other frame: in a headset that's a quarter of the
-  // work. Too far away to make out, it isn't drawn at all and keeps its last picture.
+  // (outside the safe room it isn't drawn at all, and keeps its last picture)
   if (!MIRROR.near) return;
   MIRROR.drawn = MIRROR.frame;
   const av = MIRROR.av, cv = camera.visible;
   if (av) { camera.getWorldPosition(mirP); av.position.copy(mirP); av.updateMatrixWorld(true); }   // (where your head is this very frame, not last frame)
   if (av) av.visible = true; camera.visible = false;   // (and nothing stuck to your face shows in it)
-  // in the mirror it's just the players, in front of plain green (and that's much less to draw)
-  MIR_DOTS.visible = curMap === 'mall';
-  const keep = new Set([rig, av, SMOKE.g, MIR_DOTS, ...hands.map(h => h.mesh), ...myArms.flatMap(a => [a.upper, a.fore])]);
-  for (const p of peers.values()) { keep.add(p.avatar); p.hands.forEach(m => keep.add(m)); p.arms.forEach(a => { keep.add(a.upper); keep.add(a.fore); }); }
+  // in the mirror it's just the players, with the picture of the room behind them (that's much less to draw)
+  MIR_ROOM.m.visible = true;
+  const mine = mirMine(), keep = new Set([rig, av, SMOKE.g, MIR_ROOM.m, ...mine, ...mirTheirs()]);
   const fx = scene.children.filter(o => o.visible && !o.isLight && !keep.has(o) && o !== this), fv = fx.map(() => true); for (const o of fx) o.visible = false;
-  const bg = scene.background, fog = scene.fog; scene.background = MIR_BG; scene.fog = null; mirLight.intensity = 4.5;
-  try { mirDraw.apply(this, a); } finally { if (av) av.visible = false; camera.visible = cv; fx.forEach((o, i) => { o.visible = fv[i]; }); scene.background = bg; scene.fog = fog; MIR_DOTS.visible = false; mirLight.intensity = 0; }
+  const bg = scene.background, fog = scene.fog; scene.background = null; scene.fog = null; mirLight.intensity = 4.5;
+  try { mirDraw.apply(this, a); } finally { if (av) av.visible = false; camera.visible = cv; fx.forEach((o, i) => { o.visible = fv[i]; }); scene.background = bg; scene.fog = fog; MIR_ROOM.m.visible = false; mirLight.intensity = 0; }
 };
 const mirE = new THREE.Euler(), mirQ = new THREE.Quaternion();
 function mirrorTick(dt) {
   headWorld(tA);
   MIRROR.frame++;
-  MIRROR.near = !!mode && tA.distanceTo(mirGlass.position) < 6.5 && tA.z > MIR.z;
+  MIRROR.near = !!mode && curMap === 'mall' && tA.z > MIR.z && tA.z < STORE.z1 + 4 && Math.abs(tA.x) < STORE.x1 + 2;
   if (!MIRROR.near) return;
   mirAvatar();
-  const av = MIRROR.av; av.position.copy(tA);
+  const av = MIRROR.av; av.position.copy(tA); av.scale.setScalar(GIANT.k);   // (a giant is a giant in the mirror too)
   { const bad = myLevel >= 35 && !(myLookOff & 4); let undone = false;          // ABERRATION shows on your body too
     for (const m of av.userData.mats || []) if (corrupt(m, bad)) undone = true;
     if (undone) av.userData.tint(myColor); }
@@ -3203,7 +3234,7 @@ function musTick() {
     if (inside && !MUS.was[i] && now > MUS.cool) { MUS.cool = now + 600; pulse(hands[i], 0.7, 60); pcClick(); toggleMusic(); }
     MUS.was[i] = inside;
   }
-  musBtn.position.z = now - MUS.cool > -450 ? -29.93 : -29.95;
+  musBtn.position.z = now - MUS.cool > -450 ? -29.93 + SB : -29.95 + SB;
 }// dust hanging in the stale air, catching the light: a cloud of motes that always surrounds you, drifting slowly
 const MOTE_N = 450, MOTE_R = 9;
 const motePos = new Float32Array(MOTE_N*3), moteSeed = new Float32Array(MOTE_N*3);
@@ -4835,7 +4866,7 @@ function relabel(p) {
 }
 // what the owner has switched on (every game keeps a copy) and what it means for you
 // every monster's name, for the mod menu and for when one gets you. (mall, play and tv are those maps' main monsters)
-const MON_NAME = { mall: 'PARTY MONSTER', balloons: 'BALLOON MAN', stalker: 'THE STALKER', play: 'YELLOW SMILEY', gallops: 'CAROUSEL HORSE', jack: 'JACK IN THE BOX', tv: 'PAPER CRUMBLE', neighbor: 'MANNEQUIN MAN', signoff: 'TV HEAD' };
+const MON_NAME = { mall: 'PARTY MONSTER', balloons: 'THE GREETER', stalker: 'THE STALKER', play: 'YELLOW SMILEY', gallops: 'THE CRAWLER', jack: 'THE SMILING MAN', tv: 'PAPER CRUMBLE', neighbor: 'THE NEIGHBOR', signoff: 'THE LISTENER' };
 function monSet(k, on) {
   if (!MON_NAME[k]) return;
   if (on) ADM.monOff.delete(k); else ADM.monOff.add(k);
@@ -5258,7 +5289,7 @@ function stoneMat(col) {
 const gemCut = (r, n) => { const g = new THREE.LatheGeometry([[0.0001, 0.62], [0.5, 0.62], [0.86, 0.36], [1, 0.06], [0.93, -0.12], [0.5, -0.4]].reverse().map(([a, b]) => new THREE.Vector2(a*r, b*r)), n).rotateX(Math.PI/2).toNonIndexed(); g.deleteAttribute('uv'); g.computeVertexNormals(); return g; };
 const GEM_AT = [   // where each one sits, on a right hand: bone, place, which way it faces, size, facets
   [0, new V3(0.0312, -0.030, -0.0315), new V3(1, -0.1, -0.35), 0.0094, 8], [0, new V3(0.0334, -0.0325, -0.0088), new V3(1, -0.12, -0.08), 0.0094, 8], [0, new V3(0.0334, -0.0315, 0.0142), new V3(1, -0.12, 0.08), 0.0094, 8], [0, new V3(0.0312, -0.028, 0.0368), new V3(1, -0.1, 0.35), 0.0094, 8],
-  [0, new V3(0.0335, 0.007, 0.004), new V3(1, 0, 0), 0.0165, 10], [NP - 2, HAND_TH[0].clone().lerp(HAND_TH[1], 0.45).addScaledVector(new V3(0.5, 0.1, -0.85).normalize(), 0.0162), new V3(0.5, 0.1, -0.85), 0.0092, 8]];
+  [0, new V3(0.0335, 0.007, 0.004), new V3(1, 0, 0), 0.0165, 10], [NP - 2, HAND_TH[0].clone().lerp(HAND_TH[1], 0.45).addScaledVector(new V3(1, 0.12, -0.1).normalize(), 0.0165), new V3(1, 0.12, -0.1), 0.0092, 8]];
 
 // ----- effects: each one is told how far through it is, 0 to 1. Gone when it's over -----
 const FX = [], fxA = new V3(), fxB = new V3(), fxC = new V3();
@@ -9013,11 +9044,11 @@ function toysTick(dt) {
 
 // =====================================================================================================================
 // ---------- MORE MONSTERS: besides the map's own. They make no sound at all until they catch you. Each hunts in its own way, and each can be beaten:
-//   the FUNPLEX      BALLOON MAN     never loses you, even through walls, but he only walks
-//   WIGGLE WORLD     CAROUSEL HORSE  charges dead straight: step aside, or let it hit a wall
-//                    JACK IN THE BOX comes in leaps, and each one is aimed before it starts
-//   SUNNY STREET     MANNEQUIN MAN   only moves while nobody's looking at him
-//                    TV HEAD         has a television for a head and can't see a thing. He hears you move. Stand still
+//   the FUNPLEX      THE GREETER     never loses you, even through walls, but she only walks
+//   WIGGLE WORLD     THE CRAWLER     charges dead straight: step aside, or let it hit a wall
+//                    THE SMILING MAN comes in leaps, and each one is aimed before it starts
+//   SUNNY STREET     THE NEIGHBOR    only moves while nobody's looking
+//                    THE LISTENER    has no eyes and can't see a thing. He hears you move. Stand still
 // One player per map runs them (the same one who runs the map's monster) and tells the others ten times a second; whether one
 // has caught YOU is decided on your own headset, so what you dodge on your screen, you dodged. Each is one skinned mesh: one draw call.
 // =====================================================================================================================
@@ -9033,23 +9064,28 @@ const FOE_TEX = (() => {
     const crackle = (k, col, w = 1) => { for (let i = 0; i < k; i++) line(wander(20 + G()*216, 20 + G()*216, G()*7, 5 + G()*7, 5, 1.6), col, w*(0.5 + G()*0.7)); };
     cell('plain', () => {});
     // the faces are only the paint and the dirt: what's underneath is modelled. White means bare
-    cell('clown', () => { for (const s of [-1, 1]) { soft(128 + s*50, 104, 46, 'rgba(10,4,6,0.95)', 1.25); weep(128 + s*50, 120, 9, 'rgba(12,6,10,0.8)', 46); } crackle(90, 'rgba(50,10,10,0.5)'); for (let i = 0; i < 26; i++) soft(40 + G()*176, 40 + G()*176, 4 + G()*12, 'rgba(60,20,16,0.5)'); weep(128, 196, 16, 'rgba(60,0,4,0.9)', 130); });
-    cell('jack', () => { for (const s of [-1, 1]) { c.fillStyle = s > 0 ? 'rgba(24,44,110,0.9)' : 'rgba(120,14,26,0.9)'; c.beginPath(); c.moveTo(128 + s*50, 22); c.lineTo(128 + s*74, 98); c.lineTo(128 + s*52, 176); c.lineTo(128 + s*30, 98); c.fill(); soft(128 + s*50, 100, 34, 'rgba(6,4,6,0.95)'); } soft(128, 140, 22, 'rgba(150,20,20,0.75)'); for (const s of [-1, 1]) soft(128 + s*72, 146, 24, 'rgba(170,40,40,0.6)'); crackle(120, 'rgba(50,36,30,0.55)'); for (let i = 0; i < 14; i++) soft(30 + G()*196, 30 + G()*196, 4 + G()*14, 'rgba(70,46,30,0.5)'); weep(128, 196, 8, 'rgba(70,0,4,0.8)', 100); });
-    cell('dad', () => {   // a shop dummy's painted face, forty years in a window
-      for (const s of [-1, 1]) { soft(128 + s*46, 106, 30, 'rgba(120,70,50,0.45)', 0.8); line([[128 + s*20, 82], [128 + s*42, 73], [128 + s*72, 81]], 'rgba(44,28,18,0.95)', 7); for (let i = 0; i < 12; i++) line([[128 + s*(20 + i*4.4), 84 - Math.sin(i/11*3.1)*8], [128 + s*(24 + i*4.6), 75 - Math.sin(i/11*3.1)*7]], 'rgba(30,18,12,0.8)', 1.4); soft(128 + s*70, 150, 30, 'rgba(190,80,60,0.35)'); }
-      soft(128, 182, 40, 'rgba(160,50,44,0.7)', 0.32); line([[96, 180], [114, 183], [128, 181], [142, 183], [160, 180]], 'rgba(60,14,14,0.95)', 2.4);
-      crackle(26, 'rgba(50,36,28,0.5)'); { const p = wander(176, 30, 1.9, 18, 10, 0.7); line(p, 'rgba(20,12,10,0.95)', 3.2); for (let i = 3; i < 16; i += 2) line(wander(p[i][0], p[i][1], G()*7, 5, 7, 1), 'rgba(24,14,12,0.85)', 1.6); }
-      for (const [x, y, r] of [[186, 62, 13], [172, 120, 7], [74, 196, 9]]) { c.fillStyle = 'rgba(64,46,34,0.95)'; c.beginPath(); for (let k = 0; k < 11; k++) c.lineTo(x + Math.cos(k*0.6)*r*(0.6 + G()*0.6), y + Math.sin(k*0.6)*r*(0.6 + G()*0.6)); c.fill(); } weep(82, 112, 4, 'rgba(40,24,16,0.5)', 10); });
-    cell('eye', () => { const g = c.createRadialGradient(128, 128, 30, 128, 128, 130); g.addColorStop(0, '#e6dfcc'); g.addColorStop(0.7, '#cdb79a'); g.addColorStop(1, '#8a4438'); c.fillStyle = g; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 44; i++) { const a = G()*6.28; line(wander(128 + Math.cos(a)*126, 128 + Math.sin(a)*126, a + Math.PI, 5 + G()*4, 10, 0.9), 'rgba(150,20,16,0.6)', 0.8 + G()*1.6); } E(128, 128, 50, 50, '#2a1a0c'); for (let i = 0; i < 90; i++) { const a = i/90*6.28; line([[128 + Math.cos(a)*22, 128 + Math.sin(a)*22], [128 + Math.cos(a)*46, 128 + Math.sin(a)*46]], `rgba(${170 + G()*60 | 0},${120 + G()*50 | 0},40,0.6)`, 1.6); } E(128, 128, 20, 20, '#030202'); E(112, 110, 8, 7, '#ffffff'); });
-    cell('tv', () => { const g = c.createRadialGradient(128, 128, 20, 128, 128, 180); g.addColorStop(0, '#d4f0ea'); g.addColorStop(1, '#22383e'); c.fillStyle = g; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 5200; i++) { const v = G()*255 | 0; c.fillStyle = `rgba(${v},${v},${v},0.5)`; c.fillRect(G()*256, G()*256, 3, 2); }   // a real face, badly tuned in
-      soft(128, 132, 96, 'rgba(150,172,168,0.75)', 1.15); for (const s of [-1, 1]) { soft(128 + s*38, 100, 34, 'rgba(0,4,8,1)', 0.95); soft(128 + s*38, 102, 24, 'rgba(0,2,4,1)', 0.95); E(128 + s*36, 102, 3.4, 3.4, '#ffffff'); soft(128 + s*58, 158, 34, 'rgba(10,24,28,0.75)', 1.5); } soft(128, 138, 13, 'rgba(6,16,20,0.8)', 1.2); soft(128, 190, 58, 'rgba(0,3,6,1)', 0.62); soft(128, 192, 46, 'rgba(0,3,6,1)', 0.62);
-      for (let i = 0; i < 11; i++) { const u = (i - 5)/5.5; E(128 + u*40, 170 + u*u*9, 3.6, 7 - u*u*2, 'rgba(206,226,214,0.9)'); E(128 + u*36, 213 - u*u*11, 3.2, 6 - u*u*2, 'rgba(190,212,200,0.85)'); } for (const [y, h, d] of [[58, 12, 16], [146, 8, -22], [204, 15, 12]]) c.drawImage(c.canvas, (n - 1) % 4*256, ((n - 1) >> 2)*256 + y, 256, h, d, y, 256, h); for (let y = 0; y < 256; y += 4) { c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(0, y, 256, 1.6); } });
-    cell('pins', () => { c.fillStyle = '#25222a'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 14; i++) { c.fillStyle = 'rgba(176,164,170,0.75)'; c.fillRect(i*18.3 + 8, 0, 1.6, 256); } for (let i = 0; i < 18; i++) soft(G()*256, G()*256, 12 + G()*40, 'rgba(90,74,60,0.4)'); for (let i = 0; i < 8; i++) soft(G()*256, G()*256, 6 + G()*24, 'rgba(50,4,6,0.7)'); });
-    cell('check', () => { for (let i = -1; i < 8; i++) for (let j = -1; j < 9; j++) { c.fillStyle = ['#6a1a22', '#1e3058', '#8c6e2a'][((i + j*2) % 3 + 3) % 3]; c.beginPath(); const x = i*40 + (j & 1)*20 + 20, y = j*32 + 16; c.moveTo(x, y - 33); c.lineTo(x + 21, y); c.lineTo(x, y + 33); c.lineTo(x - 21, y); c.fill(); c.strokeStyle = 'rgba(20,12,10,0.7)'; c.setLineDash([4, 3]); c.lineWidth = 1.2; c.stroke(); c.setLineDash([]); } for (let i = 0; i < 26; i++) soft(G()*256, G()*256, 8 + G()*36, 'rgba(34,24,18,0.5)'); });
+    const brow = (x, y, w, h, bow, tilt, n = 40) => { for (let i = 0; i < n; i++) { const t = G()*2 - 1, u = x + t*w, v = y - (1 - t*t)*bow + t*tilt + (G() - 0.5)*h; line([[u - 4, v + 1], [u + 5, v - 1 + tilt*0.1]], 'rgba(16,10,9,0.85)', 1 + G()*1.6); } };
+    const sallow = (k, col) => { for (let i = 0; i < k; i++) soft(G()*256, G()*256, 8 + G()*30, col); }, crease = (p, w = 1.6, col = 'rgba(58,34,28,0.5)') => { line(p, col, w); line(p.map(([x, y]) => [x + 1.5, y + 2]), 'rgba(255,255,255,0.1)', w); };
+    cell('greet', () => { sallow(26, 'rgba(120,104,96,0.2)');   // done up for company: ringed eyes, high surprised brows, and cheeks pushed up by that smile
+      for (const s of [-1, 1]) { const X = v => 128 + s*v; soft(X(55), 103, 42, 'rgba(52,34,32,0.75)', 0.92); soft(X(56), 128, 30, 'rgba(90,62,58,0.6)', 0.4); line([[X(27), 108], [X(34), 86], [X(54), 74], [X(74), 82], [X(87), 100]], 'rgba(14,8,8,0.95)', 5); brow(X(56), 58, 27, 2.5, 8, s*-2, 46); for (let i = 0; i < 3; i++) crease([[X(28 + i*5), 128 + i*3], [X(52), 139 + i*5], [X(80 + i*3), 124 + i*4]], 1.2); crease([[X(22), 128], [X(44), 148], [X(70), 152], [X(98), 136]], 2.2, 'rgba(60,32,28,0.65)'); soft(X(88), 146, 14, 'rgba(50,24,22,0.7)'); soft(X(20), 118, 15, 'rgba(84,58,52,0.4)', 2.2); }
+      crackle(9, 'rgba(90,66,58,0.2)', 0.7); soft(128, 182, 60, 'rgba(60,20,20,0.4)', 0.25); });
+    cell('smile', () => { sallow(20, 'rgba(130,108,96,0.2)');   // everything too small and too close together, except the mouth
+      for (const s of [-1, 1]) { const X = v => 128 + s*v; soft(X(35), 118, 26, 'rgba(70,44,40,0.65)'); line([[X(18), 121], [X(24), 108], [X(36), 102], [X(47), 106], [X(54), 117]], 'rgba(26,14,12,0.85)', 2.6); brow(X(37), 88, 17, 4, 4, s*1.5, 46); for (let i = 0; i < 3; i++) crease([[X(57), 116 + i*4], [X(70 + i*4), 110 + i*8]], 1.1); crease([[X(20), 138], [X(58), 130], [X(102), 118], [X(108), 140]], 2.4, 'rgba(70,36,30,0.6)'); soft(X(84), 122, 22, 'rgba(176,90,80,0.3)'); soft(X(96), 136, 12, 'rgba(60,26,22,0.7)'); }
+      for (let i = 0; i < 4; i++) crease([[74, 66 - i*11], [104, 62 - i*11], [152, 63 - i*11], [184, 67 - i*11]], 1.1, 'rgba(90,60,50,0.4)'); crackle(6, 'rgba(90,60,52,0.2)', 0.7); });
+    cell('nbr', () => { sallow(34, 'rgba(112,94,74,0.28)');   // a face drawn back on from memory
+      for (const s of [-1, 1]) { const X = v => 128 + s*v, y = s > 0 ? 101 : 106, k = s > 0 ? 1.25 : 1; soft(X(49), y, 40*k, 'rgba(26,16,14,0.8)', 0.95); c.strokeStyle = 'rgba(14,8,8,0.95)'; c.lineWidth = 5.5; c.beginPath(); c.ellipse(X(49), y, 27*k, 25*k, 0, 0, 7); c.stroke(); line(s > 0 ? [[X(27), 62], [X(50), 53], [X(74), 60], [X(80), 68]] : [[X(22), 66], [X(46), 60], [X(70), 64]], 'rgba(12,7,7,1)', 7); for (let i = 0; i < 5; i++) crease([[X(26 + i*3), 134 + i*6], [X(48), 146 + i*9], [X(74 + i*2), 138 + i*11]], 1.5, 'rgba(56,34,26,0.55)'); crease([[X(20), 138], [X(40), 164], [X(58), 190], [X(60), 222]], 3, 'rgba(48,28,22,0.65)'); soft(X(17), 120, 14, 'rgba(50,30,24,0.6)', 2.8); weep(X(50), 124, 5, 'rgba(18,10,10,0.6)', 34); }
+      soft(128, 200, 66, 'rgba(48,10,12,0.75)', 0.42); for (let i = 0; i < 30; i++) { const x = 128 + (G() - 0.5)*130; line([[x, 190 + G()*20], [x + (G() - 0.5)*26, 196 + G()*26]], 'rgba(56,12,14,0.4)', 1 + G()*3); } crackle(26, 'rgba(64,44,32,0.3)', 0.8); });
+    cell('listen', () => { sallow(22, 'rgba(110,90,84,0.25)');   // smooth skin where the eyes ought to be, and something moving under it
+      for (const s of [-1, 1]) { const X = v => 128 + s*v; soft(X(50), 104, 44, 'rgba(96,62,60,0.6)', 0.85); soft(X(50), 100, 18, 'rgba(225,205,195,0.5)'); for (let i = 0; i < 22; i++) { const a = i/22*6.28; line(wander(X(50) + Math.cos(a)*13, 104 + Math.sin(a)*11, a, 4 + G()*4, 6, 0.9), 'rgba(104,60,84,0.26)', 0.6 + G()*1.1); } crease([[X(26), 107], [X(50), 112], [X(76), 106]], 1.8, 'rgba(80,40,38,0.6)'); brow(X(50), 72, 24, 5, 4, s*-2, 22); crease([[X(20), 140], [X(34), 168], [X(38), 200]], 2.4, 'rgba(58,34,30,0.6)'); }
+      soft(128, 206, 40, 'rgba(60,24,24,0.6)', 0.9); crackle(8, 'rgba(90,60,54,0.2)', 0.7); });
+    cell('crawl', () => { sallow(30, 'rgba(96,80,70,0.35)'); for (const s of [-1, 1]) { const X = v => 128 + s*v; soft(X(53), 104, 46, 'rgba(30,18,22,0.85)', 1.0); weep(X(53), 116, 12, 'rgba(18,8,10,0.8)', 40); soft(X(60), 158, 30, 'rgba(70,46,42,0.55)', 1.4); crease([[X(20), 134], [X(36), 160], [X(44), 192]], 2.4, 'rgba(50,28,26,0.6)'); } soft(128, 196, 48, 'rgba(40,12,14,0.75)', 0.8); weep(128, 210, 10, 'rgba(40,6,8,0.8)', 60); for (let i = 0; i < 16; i++) soft(G()*256, G()*256, 3 + G()*14, 'rgba(40,26,20,0.5)'); crackle(22, 'rgba(60,36,40,0.3)', 0.8); });
+    const orb = (iris, ir, pr, edge) => { const g = c.createRadialGradient(128, 128, 30, 128, 128, 130); g.addColorStop(0, '#e9e4d8'); g.addColorStop(0.62, '#d8cdbc'); g.addColorStop(0.86, '#a98a7c'); g.addColorStop(1, '#4a2a28'); c.fillStyle = g; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 46; i++) { const a = G()*6.28; line(wander(128 + Math.cos(a)*126, 128 + Math.sin(a)*126, a + Math.PI, 4 + G()*4, 9, 0.9), 'rgba(140,26,22,0.5)', 0.7 + G()*1.5); } soft(128, 128, ir*1.25, edge); E(128, 128, ir, ir, edge.replace('0.8', '1')); for (let i = 0; i < 110; i++) { const a = i/110*6.28; line([[128 + Math.cos(a)*pr, 128 + Math.sin(a)*pr], [128 + Math.cos(a)*ir*(0.82 + G()*0.1), 128 + Math.sin(a)*ir*(0.82 + G()*0.1)]], `rgba(${iris.map(v => v*(0.7 + G()*0.6) | 0)},0.6)`, 1.6); } E(128, 128, pr, pr, '#020202'); E(128 - ir*0.32, 128 - ir*0.36, 7, 6, '#ffffff'); };
+    cell('eye', () => orb([74, 52, 36], 56, 33, 'rgba(18,10,8,0.8)'));
+    cell('eye2', () => orb([150, 164, 166], 40, 9, 'rgba(38,46,50,0.8)'));   // (washed out, with a pinprick in the middle)
+    cell('dress', () => { c.fillStyle = '#e6e2e6'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 40; i++) soft(G()*256, G()*256, 10 + G()*40, 'rgba(90,80,80,0.35)'); });
+    cell('shirt', () => { c.fillStyle = '#f2f3f6'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 12; i++) soft(G()*256, G()*256, 14 + G()*40, 'rgba(120,112,100,0.28)'); for (let i = 0; i < 7; i++) soft(G()*256, 60 + G()*150, 5 + G()*16, 'rgba(84,40,26,0.45)'); });
+    cell('flor', () => { c.fillStyle = '#b6a98e'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 120; i++) { const x = G()*256, y = G()*256, k = 4 + G()*4, h = ['#7a3a3e', '#5a6a52', '#8a6a3a'][i % 3]; for (let q = 0; q < 5; q++) E(x + Math.cos(q*1.257)*k, y + Math.sin(q*1.257)*k, k*0.62, k*0.5, h, q*1.257); E(x, y, k*0.4, k*0.4, '#3a2c20'); } for (let i = 0; i < 22; i++) soft(G()*256, G()*256, 10 + G()*36, 'rgba(60,44,30,0.5)'); });
     cell('tweed', () => { c.fillStyle = '#6a5438'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 9; i++) { c.fillStyle = 'rgba(40,24,14,0.5)'; c.fillRect(i*30, 0, 6, 256); c.fillRect(0, i*30, 256, 6); c.fillStyle = 'rgba(150,90,40,0.45)'; c.fillRect(i*30 + 15, 0, 2, 256); c.fillRect(0, i*30 + 15, 256, 2); } for (let i = 0; i < 24; i++) soft(G()*256, G()*256, 10 + G()*40, 'rgba(26,18,12,0.55)'); });
-    cell('star', () => { c.fillStyle = '#6e1f1c'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 80; i++) { c.fillStyle = `rgba(${G() < 0.5 ? '30,6,6' : '160,60,44'},0.12)`; c.fillRect(0, G()*256, 256, 1 + G()*3); } c.strokeStyle = '#a07c2c'; c.lineWidth = 12; c.strokeRect(14, 14, 228, 228); c.strokeStyle = 'rgba(40,20,8,0.8)'; c.lineWidth = 2; c.strokeRect(21, 21, 214, 214); c.strokeRect(7, 7, 242, 242); const star = (r, col) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI/2 + i*Math.PI/5, q = i % 2 ? r*0.42 : r; c.lineTo(128 + Math.cos(a)*q, 132 + Math.sin(a)*q); } c.fill(); }; star(88, 'rgba(34,12,8,0.9)'); star(80, '#b38d34'); star(54, '#c9a64a'); for (let i = 0; i < 40; i++) { c.fillStyle = i % 2 ? '#4a3020' : '#2a1812'; c.beginPath(); const x = G() < 0.6 ? (G() < 0.5 ? G()*40 : 216 + G()*40) : G()*256, y = G()*256, r = 2 + G()*G()*16; for (let k = 0; k < 9; k++) c.lineTo(x + Math.cos(k*0.7)*r*(0.5 + G()*0.7), y + Math.sin(k*0.7)*r*(0.5 + G()*0.7)); c.fill(); } soft(128, 250, 110, 'rgba(10,4,4,0.8)', 0.4); });
-    cell('wood', () => { c.fillStyle = '#6b4426'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 220; i++) { const y = G()*256, p = []; for (let x = 0; x <= 256; x += 16) p.push([x, y + Math.sin(x*0.02 + y*0.05)*7]); line(p, `rgba(${G() < 0.6 ? '34,16,8' : '160,104,60'},${0.12 + G()*0.25})`, 0.6 + G()*1.8); } soft(90, 120, 30, 'rgba(26,12,6,0.6)', 0.4); for (let i = 0; i < 14; i++) line(wander(G()*256, G()*256, G()*7, 4, 12, 0.5), 'rgba(200,160,110,0.35)', 0.9); });
-    cell('rubber', () => { for (let i = 0; i < 26; i++) soft(G()*256, G()*256, 10 + G()*40, 'rgba(40,20,20,0.35)'); crackle(30, 'rgba(20,6,6,0.4)'); });
   });
   t.anisotropy = 4; t.cells = cells; return t;
 })();
@@ -9097,7 +9133,7 @@ fGl = fGlow > 0.5 ? 0.25 : mix(0.085, 0.002*vM.x + (0.012 + 0.02*dt.g)*vM.y + 0.
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat fs = vColor.b > 2.0 ? 0.72 + 0.28*fract(sin(dot(floor(vRP.xy*90.0), vec2(12.99, 78.23)) + floor(uFT*14.0)*3.7)*43758.5) : 1.0;\ntotalEmissiveRadiance += diffuseColor.rgb*fGlow*fs*0.55;\n{ float rim = 1.0 - abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += vec3(0.05, 0.06, 0.075)*rim*rim*rim; }');   // (a faint cold edge, so you can just make out its shape in the dark)
 };
 // The sculptures themselves are in models/foes.bin: made once by tools/make-monsters.js, two levels of detail each, ready to draw
-const FOE_BONES = {"balloons":[["hip",-1,0,1.24,0],["chest",0,0,0.33,0],["neck",1,0,0.33,0],["head",2,0,0.22,0],["armL",1,-0.2128,0.2508,0],["foreL",4,0,-0.62,0],["legL",0,-0.095,-0.04,0],["shinL",6,0,-0.6,0],["armR",1,0.2128,0.2508,0],["foreR",8,0,-0.62,0],["legR",0,0.095,-0.04,0],["shinR",10,0,-0.6,0],["bunch",9,0,-0.68,0]],"gallops":[["body",-1,0,1.12,0],["neck",0,0,0.16,-0.52],["head",1,0,0.6,-0.26],["jaw",2,0,-0.08,-0.08],["tail",0,0,0.1,0.62],["legFL",0,-0.19,-0.14,-0.42],["shinFL",5,0,-0.48,-0.04],["legFR",0,0.19,-0.14,-0.42],["shinFR",7,0,-0.48,-0.04],["legBL",0,-0.19,-0.14,0.42],["shinBL",9,0,-0.48,0.08],["legBR",0,0.19,-0.14,0.42],["shinBR",11,0,-0.48,0.08]],"jack":[["box",-1,0,0,0],["lid",0,0,0.76,0.37],["spring",0,0,0.62,0],["chest",0,0,1.42,0],["neck",3,0,0.42,0],["head",4,0,0.22,0],["armL",3,-0.25,0.32,0],["foreL",6,0,-0.52,0],["armR",3,0.25,0.32,0],["foreR",8,0,-0.52,0]],"neighbor":[["hip",-1,0,0.92,0],["chest",0,0,0.3,0],["neck",1,0,0.3,0],["head",2,0,0.1,0],["armL",1,-0.2016,0.228,0],["foreL",4,0,-0.31,0],["legL",0,-0.09,-0.04,0],["shinL",6,0,-0.44,0],["armR",1,0.2016,0.228,0],["foreR",8,0,-0.31,0],["legR",0,0.09,-0.04,0],["shinR",10,0,-0.44,0]],"signoff":[["hip",-1,0,1.08,0],["chest",0,0,0.34,0],["neck",1,0,0.34,0],["head",2,0,0.16,0],["armL",1,-0.224,0.2584,0],["foreL",4,0,-0.46,0],["legL",0,-0.1,-0.04,0],["shinL",6,0,-0.52,0],["armR",1,0.224,0.2584,0],["foreR",8,0,-0.46,0],["legR",0,0.1,-0.04,0],["shinR",10,0,-0.52,0]]};   // (name, parent, where it is from its parent)
+const FOE_BONES = {"balloons":[["hip",-1,0,1.2,0],["chest",0,0,0.32,0],["neck",1,0,0.32,0],["head",2,0,0.26,0],["armL",1,-0.1848,0.2432,0],["foreL",4,0,-0.64,0],["legL",0,-0.0825,-0.04,0],["shinL",6,0,-0.6,0],["armR",1,0.1848,0.2432,0],["foreR",8,0,-0.64,0],["legR",0,0.0825,-0.04,0],["shinR",10,0,-0.6,0]],"gallops":[["body",-1,0,1.12,0],["neck",0,0,0.02,-0.56],["head",1,0,0.1,-0.16],["legFL",0,-0.17,0,-0.42],["shinFL",3,-0.17,-0.44,0.05],["legFR",0,0.17,0,-0.42],["shinFR",5,0.17,-0.44,0.05],["legBL",0,-0.17,0,0.42],["shinBL",7,-0.13,-0.48,-0.2],["legBR",0,0.17,0,0.42],["shinBR",9,0.13,-0.48,-0.2]],"jack":[["hip",-1,0,1.02,0],["chest",0,0,0.31,0],["neck",1,0,0.31,0],["head",2,0,0.13,0],["armL",1,-0.1926,0.2356,0],["foreL",4,0,-0.46,0],["legL",0,-0.086,-0.04,0],["shinL",6,0,-0.5,0],["armR",1,0.1926,0.2356,0],["foreR",8,0,-0.46,0],["legR",0,0.086,-0.04,0],["shinR",10,0,-0.5,0]],"neighbor":[["hip",-1,0,0.92,0],["chest",0,0,0.3,0],["neck",1,0,0.3,0],["head",2,0,0.1,0],["armL",1,-0.2072,0.228,0],["foreL",4,0,-0.32,0],["legL",0,-0.0925,-0.04,0],["shinL",6,0,-0.44,0],["armR",1,0.2072,0.228,0],["foreR",8,0,-0.32,0],["legR",0,0.0925,-0.04,0],["shinR",10,0,-0.44,0]],"signoff":[["hip",-1,0,1.08,0],["chest",0,0,0.34,0],["neck",1,0,0.34,0],["head",2,0,0.16,0],["armL",1,-0.2128,0.2584,0],["foreL",4,0,-0.48,0],["legL",0,-0.095,-0.04,0],["shinL",6,0,-0.52,0],["armR",1,0.2128,0.2584,0],["foreR",8,0,-0.48,0],["legR",0,0.095,-0.04,0],["shinR",10,0,-0.52,0]]};   // (name, parent, where it is from its parent)
 const FOE_LOD = {}; let foeBin = null;
 function loadFoes() {
   foeBin ||= fetch('models/foes.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(buf => {
@@ -9112,11 +9148,11 @@ function loadFoes() {
 }
 // what each is like: h = where its face is, r = how close it has to get, top = its running speed
 const FOE_KIND = {   // r: how close its middle has to get. a, b: how far its body reaches behind and in front of that. turn: how nimble
-  balloons: { name: 'BALLOON MAN', ai: 'run', h: 2.5, f: 0.25, r: 0.42, a: 0, b: 0, tall: 2.7, roam: 1.8, top: 6.8, sight: 30, fov: -0.4, hear: 3.2, turn: 1, acc: 4.6 },
-  gallops: { name: 'CAROUSEL HORSE', ai: 'run', h: 1.75, f: 1.2, r: 0.4, a: 0.6, b: 0.8, tall: 2.1, roam: 2.8, top: 7.2, sight: 32, fov: -0.2, hear: 2.6, turn: 0.82, acc: 5.6 },
-  jack: { name: 'JACK IN THE BOX', ai: 'run', h: 2.1, f: 0.2, r: 0.45, a: 0, b: 0, tall: 2.3, roam: 2.8, top: 6.9, sight: 26, fov: -0.4, hear: 2.8, turn: 1.1, acc: 6 },
-  neighbor: { name: 'MANNEQUIN MAN', ai: 'freeze', h: 1.6, f: 0.15, r: 0.38, a: 0, b: 0, tall: 1.8, roam: 2.4, top: 6.9, sight: 26, fov: -2, hear: 2.4, turn: 1.05, acc: 6 },
-  signoff: { name: 'TV HEAD', ai: 'run', h: 2.2, f: 0.25, r: 0.42, a: 0, b: 0, tall: 2.4, roam: 2, top: 6.9, sight: 26, fov: -0.2, hear: 3.2, turn: 1, acc: 5 }
+  balloons: { name: 'THE GREETER', ai: 'run', h: 2.5, f: 0.25, r: 0.42, a: 0, b: 0, tall: 2.7, roam: 1.8, top: 6.8, sight: 30, fov: -0.4, hear: 3.2, turn: 1, acc: 4.6 },
+  gallops: { name: 'THE CRAWLER', ai: 'run', h: 1.3, f: 0.75, r: 0.42, a: 0.5, b: 0.7, tall: 1.75, roam: 2.8, top: 7.2, sight: 32, fov: -0.2, hear: 2.6, turn: 0.82, acc: 5.6 },
+  jack: { name: 'THE SMILING MAN', ai: 'run', h: 1.7, f: 0.25, r: 0.45, a: 0, b: 0, tall: 2.1, roam: 2.8, top: 6.9, sight: 26, fov: -0.4, hear: 2.8, turn: 1.1, acc: 6 },
+  neighbor: { name: 'THE NEIGHBOR', ai: 'freeze', h: 1.6, f: 0.15, r: 0.38, a: 0, b: 0, tall: 1.8, roam: 2.4, top: 6.9, sight: 26, fov: -2, hear: 2.4, turn: 1.05, acc: 6 },
+  signoff: { name: 'THE LISTENER', ai: 'run', h: 2.2, f: 0.25, r: 0.42, a: 0, b: 0, tall: 2.4, roam: 2, top: 6.9, sight: 26, fov: -0.2, hear: 3.2, turn: 1, acc: 5 }
 };
 const FOE_MAP = { mall: [['balloons']], play: [['gallops', 0, 12, 13], ['jack', 0, -16, 12]], tv: [['neighbor', 0], ['signoff']]   // (the numbers: the patch of the map it keeps coming back to) 
 }, FOE_SETS = {};
@@ -9242,22 +9278,23 @@ function foePose(f, dt, now) {
   const b = f.b, t = now/1000, s = Math.sin, sp = f.speed, w = f.st === 'wind' ? clamp(f.stT/0.35, 0, 1) : 0, dash = f.kind === 'gallops' && sp > 4, rest = false, R = (n, x, y = 0, z = 0, k = 14) => { const o = b[n]; if (!o) return; const q = 1 - Math.exp(-k*dt); o.rotation.x += (x - o.rotation.x)*q; o.rotation.y += (y - o.rotation.y)*q; o.rotation.z += (z - o.rotation.z)*q; };
   const hunting = f.st === 'hunt' || f.st === 'wind' || dash;
   if (f.kind === 'gallops') {
-    f.ph += sp*dt*(dash ? 1.5 : 2.1); const p = f.ph, a = clamp(sp/2.5, 0, 1), g = dash ? 0.95 : 0.5;
-    [['FL', 0], ['FR', dash ? 0.5 : Math.PI], ['BL', dash ? 2.6 : Math.PI*1.5], ['BR', dash ? 3.1 : Math.PI/2]].forEach(([n, q]) => { const u = p + q, f2 = n[0] === 'F'; R('leg' + n, w && f2 ? -1.3 + 0.35*s(t*17 + q) : s(u)*g*a, 0, 0, 24); R('shin' + n, w && f2 ? 1.5 : Math.max(0, Math.cos(u))*(dash ? -1.1 : -0.7)*a*(f2 ? -1 : 1), 0, 0, 24); });
-    R('body', w ? 0.6*s(clamp(f.stT/0.9, 0, 1)*Math.PI) : s(p)*0.09*a + (rest ? -0.12 : 0), 0, rest ? s(t*9)*0.08 : 0, 12); R('neck', dash ? -0.75 : w ? 0.1 : s(p)*0.08*a + s(t*0.8)*0.06, hunting ? 0 : s(t*0.5)*0.4, 0); R('head', dash ? 0.35 : -0.1 + s(t*1.1)*0.08, 0, s(t*(hunting ? 19 : 2))*(hunting ? 0.07 : 0.16), 20); R('jaw', hunting ? -0.5 + 0.2*s(t*15) : -0.12 - 0.1*s(t*1.7), 0, 0); R('tail', dash ? 0.9 : 0.2, s(t*2)*0.3, 0);
-    f.y = dash ? Math.abs(s(p))*0.12 : w ? 0.12*w : 0;
+    f.ph += sp*dt*(dash ? 1.5 : 2.1); const p = f.ph, a = clamp(sp/2.5, 0, 1), g = dash ? 0.78 : 0.5;
+    [['FL', 0], ['FR', dash ? 0.5 : Math.PI], ['BL', dash ? 2.6 : Math.PI*1.5], ['BR', dash ? 3.1 : Math.PI/2]].forEach(([n, q]) => { const u = p + q, f2 = n[0] === 'F', up = Math.max(0, Math.cos(u)); R('leg' + n, w && f2 ? 1.5 + 0.3*s(t*17 + q) : s(u)*g*a, 0, (n[1] === 'L' ? -1 : 1)*up*0.28*a, 24); R('shin' + n, w && f2 ? 0.3 : up*(dash ? 0.6 : 0.35)*a*(f2 ? 1 : -1), 0, 0, 24); });   // (opposite corners together, and each hand set down flat)
+    const jerk = s(t*2.3) > 0.93 ? 1 : 0; R('body', w ? 0.5*s(clamp(f.stT/0.9, 0, 1)*Math.PI) : s(p)*0.06*a, s(p)*0.09*a, s(p)*0.12*a, 14); R('neck', dash ? -0.12 : 0.1 + s(t*0.8)*0.06, hunting ? 0 : s(t*0.5)*0.5, 0); R('head', dash ? 0.1 : 0.06 + s(t*1.1)*0.06, 0, hunting ? 0.22*s(t*1.7) + s(t*23)*0.05 : 0.75*jerk + 0.14*s(t*0.6), 18);   // (now and then its head drops right over on one side)
+    f.y = dash ? Math.abs(s(p))*0.04 : w ? 0.12*w : 0;
   } else if (f.kind === 'jack') {
-    f.ph += sp > 0.4 ? dt*(1.15 + sp*0.1) : 0; const cyc = f.ph % 1, dash = sp > 0.4 && cyc < 0.84, k = dash ? cyc/0.84 : 0, sq = dash ? 1 + 0.75*s(k*Math.PI) : f.st === 'hunt' ? 0.62 + 0.06*s(t*22) : 0.82 + 0.08*s(t*2.4); f.sq = (f.sq ?? 1) + (sq - (f.sq ?? 1))*(1 - Math.exp(-16*dt));
-    b.spring.scale.y = f.sq; b.chest.position.set(0, 0.6 + 0.82*f.sq, dash ? -0.22*s(k*Math.PI) : 0); f.y = dash ? s(k*Math.PI)*(hunting ? 0.8 : 0.45) : 0;
-    R('box', dash ? -0.25 + 0.5*k : 0, 0, 0); R('chest', dash ? -0.45 : 0.08*s(t*2.4), s(t*1.1)*0.2, s(t*1.9)*0.1); R('head', dash ? 0.3 : 0, s(t*1.4)*0.3, hunting ? s(t*21)*0.07 + 0.2*s(t*2) : 0.45*s(t*0.8), 20); for (const [n, q] of [['L', -1], ['R', 1]]) { R('arm' + n, dash ? 2.2 + 0.2*s(t*25 + q) : hunting ? 1.1 + 0.2*s(t*9 + q) : 0.2*s(t*2 + q), 0, q*(dash ? 0.45 : 0.4)); R('fore' + n, dash ? 0.5 : hunting ? 0.9 : 0.6); } R('lid', 0.3*s(t*3)*(dash ? 1 : 0.2));
+    f.ph += sp > 0.4 ? dt*(1.15 + sp*0.1) : 0; const cyc = f.ph % 1, dash = sp > 0.4 && cyc < 0.84, k = dash ? cyc/0.84 : 0, air = dash ? s(k*Math.PI) : 0, low = dash ? 1 - Math.min(1, air*1.5) : f.st === 'roam' || hunting ? 1 : 0.1; f.sq = (f.sq ?? 1) + (low - (f.sq ?? 1))*(1 - Math.exp(-15*dt));
+    const c = f.sq; f.y = -0.46*c + air*(hunting ? 0.8 : 0.45);   // (folded right down on his heels between jumps, all knees, with his face turned up to you)
+    for (const [n, q] of [['L', -1], ['R', 1]]) { R('leg' + n, 1.36*c + (dash ? -0.7*(1 - c)*(q > 0 ? 1 : 0.5) : 0), 0, q*0.36*c, 26); R('shin' + n, -2.02*c - (dash ? 0.5*(1 - c) : 0), 0, 0, 26); R('arm' + n, dash ? 2.4*air + 0.3 : 0.62*c + 0.04*s(t*2 + q), 0, q*(dash ? 0.2 : 0.1), 18); R('fore' + n, dash ? 0.3 : 0.35*c + 0.08, 0, 0, 18); }
+    R('hip', -0.1*c, 0, 0); R('chest', -0.62*c - 0.25*air, 0, 0); R('neck', 0.3*c, 0, 0); R('head', 0.36*c + 0.2*air, hunting ? 0 : s(t*0.7)*0.4, hunting ? 0.26*s(t*1.2) : 0.1*s(t*0.5), 12);
   } else {
     f.ph += sp*dt*(f.kind === 'balloons' ? 1.9 : 2.5); const p = f.ph, a = clamp(sp/1.6, 0, 1), run = clamp((sp - 2.5)/3, 0, 1);
-    if (f.kind === 'neighbor') {   // a shop dummy: whatever pose it was in when you looked
+    if (f.kind === 'neighbor') {   // stopped dead, in whatever it was halfway through when you looked
       if (f.st !== 'hunt' || sp < 0.2) { const z = f.pose, n = (i, lo, hi) => lo + (hi - lo)*(0.5 + 0.5*s(z*(i*1.7 + 1.3))), hot = f.stT < 900 && f.tgt; for (const [q, e, i] of [['L', -1, 1], ['R', 1, 5]]) { R('arm' + q, n(i, hot ? 0.7 : -0.2, hot ? 2.1 : 0.9), 0, e*n(i + 1, 0.05, 0.5), 60); R('fore' + q, n(i + 2, 0.2, 1.3), 0, 0, 60); R('leg' + q, n(i + 3, -0.35, 0.45), 0, 0, 60); R('shin' + q, -n(i + 1, 0, 0.5), 0, 0, 60); } R('head', 0, hot ? 0 : n(9, -0.6, 0.6), n(8, -0.45, 0.45), 60); R('chest', -0.1, n(7, -0.25, 0.25), 0, 60); R('hip', 0, 0, 0, 60); return; }
     }
     for (const [n, q] of [['L', 0], ['R', Math.PI]]) { const u = p + q; R('leg' + n, s(u)*(0.42 + 0.35*run)*a, 0, 0, 20); R('shin' + n, -Math.max(0, Math.cos(u))*(0.6 + 0.7*run)*a, 0, 0, 20); }
     const reach = dash ? 1.7 : w ? 2.3*w : f.kind === 'balloons' ? 0 : run; R('hip', -0.06 - 0.16*run, 0, s(p)*0.04*a); R('chest', dash ? -0.35 : -0.05 - 0.14*run, -s(p)*0.12*a, 0);
-    if (f.kind === 'balloons') { R('armL', reach || -s(p)*0.25*a + 0.05, 0, -0.08 - 0.15*w); R('foreL', reach ? 0.15 : 0.2); R('armR', 0.35, 0, 0.16); R('foreR', 1.0); b.bunch.rotation.set(-b.armR.rotation.x - b.foreR.rotation.x - b.hip.rotation.x - b.chest.rotation.x + s(t*1.1)*0.07 + 0.05*sp, 0, -b.armR.rotation.z + s(t*0.9)*0.09); R('head', hunting ? -0.12 : 0.04*s(t), hunting ? 0 : s(t*0.45)*0.55, hunting ? 0.28*s(t*1.3) : 0.12*s(t*0.8)); }
+    if (f.kind === 'balloons') { const up = w ? 2 : hunting ? 1.15 : 0; for (const [n, q] of [['L', -1], ['R', 1]]) { R('arm' + n, up ? up + 0.06*s(t*1.3 + q) : 0.03, 0, q*(up ? -0.04 : 0.05), up ? 3 : 8); R('fore' + n, up ? 0.35 : 0.06, 0, 0, up ? 3 : 8); } R('head', hunting ? -0.14 : 0.02, hunting ? 0 : s(t*0.45)*0.55, hunting ? 0.34 : 0.1*s(t*0.8), 5); }   // (arms straight down at her sides, until she's seen you)
     else if (f.kind === 'signoff') { const lis = f.st === 'rest' || f.st === 'roam' && sp < 0.3; for (const [n, q] of [['L', -1], ['R', 1]]) { R('arm' + n, 0.5 + 0.9*run - s(p + (q > 0 ? Math.PI : 0))*0.4*a, 0, q*(0.15 + 0.1*s(t*3 + q))); R('fore' + n, 0.7 + 0.4*run); } R('head', lis ? 0.12*s(t*0.8) : -0.1, lis ? s(t*0.9)*1.1 : s(t*7)*0.08*run, lis ? 0.3*s(t*1.3) : s(t*17)*0.07, 9); }
     else { for (const [n, q] of [['L', -1], ['R', 1]]) { R('arm' + n, 1.5 - s(p + (q > 0 ? Math.PI : 0))*0.15, 0, q*0.1, 40); R('fore' + n, 0.25, 0, 0, 40); } R('head', 0, 0, 0.2, 40); }
     f.y = -0.04*Math.abs(s(p))*a;
@@ -9282,11 +9319,10 @@ function foeDeathTick(k) {
   if (k > 2.4) { const n = f.K.name; dead = null; torch.intensity = torchOn ? 25 : 0; respawn(); flash(n + ' GOT YOU', 'rgba(110,10,14,.92)'); }
 }
 function foeFace(f, now) {   // shove it right up to your face, shaking
-  if (f.b.bunch) f.b.bunch.scale.setScalar(0.001);   // (nothing between you and his face)
   const k = (now - dead.t0)/1000, S = dead.s, a = dead.yaw, dx = Math.sin(a), dz = Math.cos(a), q = 1 - Math.pow(1 - clamp(k/0.14, 0, 1), 3), j = k < SCARE_HIT ? 0.035 : 0; f.yaw = a;
   for (const n of ['hip', 'body', 'chest', 'neck', 'head']) if (f.b[n]) f.b[n].rotation.y = 0;   // looking right at you
   torch.intensity = torchOn ? 5 : 0;   // (your own torch would bleach it white this close)
-  f.g.updateMatrixWorld(true); const B = (f.b.head).getWorldPosition(fA), up = f.kind === 'balloons' ? 0.4 : f.kind === 'signoff' ? 0.28 : f.kind === 'neighbor' ? 0.13 : f.kind === 'jack' ? 0.1 : 0, off = f.kind === 'gallops' ? 1.05 : f.kind === 'signoff' ? 0.75 : f.kind === 'balloons' ? 0.72 : 0.5;
+  f.g.updateMatrixWorld(true); const B = (f.b.head).getWorldPosition(fA), up = { balloons: 0.16, gallops: 0.1, jack: 0.13, neighbor: 0.12, signoff: 0.12 }[f.kind], off = 0.52;
   fB.set(S.x + dx*off, S.y - up - 0.02, S.z + dz*off).sub(B).multiplyScalar(q); f.g.position.add(fB); f.g.position.x += (Math.random() - 0.5)*j; f.g.position.y += (Math.random() - 0.5)*j; f.g.position.z += (Math.random() - 0.5)*j;
 }
 // ----- news from the others: where they all are, or that one of them has just caught somebody -----
@@ -9317,7 +9353,6 @@ function foesTick(dt) {
     const far = f.pos.distanceTo(eyeH) > 60; if (!far || dead?.f === f) foePose(f, dt, now); f.was = f.st;
     f.g.position.set(f.pos.x, f.pos.y + f.y, f.pos.z); f.g.rotation.y = f.yaw; if (far && dead?.f !== f) f.g.visible = false; const L = FOE_LOD[f.kind]; if (L) { const d = f.pos.distanceToSquared(eyeH), lo = f.m.geometry === L[1]; if (lo ? d < 72 : d > 90) f.m.geometry = L[lo ? 0 : 1]; }   // (fewer triangles from 9 m away)
     if (dead?.f === f) { foeFace(f, now); continue; }
-    if (f.b.bunch) f.b.bunch.scale.setScalar(1);
     if (!me || f.st === 'rest' && f.cool > 3 || f.st === 'still') continue;
     const dx = eyeH.x - f.pos.x, dz = eyeH.z - f.pos.z, y = eyeH.y - f.pos.y - Math.max(0, f.y), fx = -Math.sin(f.yaw), fz = -Math.cos(f.yaw), al = clamp(dx*fx + dz*fz, -f.K.a, f.K.b);
     if (Math.hypot(dx - fx*al, dz - fz*al) < f.K.r && y > 0.05 && y < f.K.tall + 0.15 && !noHunt(eyeH) && losClear(fC.set(f.pos.x, f.pos.y + Math.min(1.2, f.h), f.pos.z), eyeH)) { foeCatch(f); break; }
@@ -10182,7 +10217,7 @@ renderer.setAnimationLoop(() => {
     const g = h.gp ? (h.gp.buttons[1]?.value || 0) : (h.simGrip ? 1 : 0), t = h.gp ? (h.gp.buttons[0]?.value || 0) : h.simTrig ? 1 : 0, u = h.mesh.userData, k = Math.min(1, dt*20);
     const bt = h.gp?.buttons?.[4], th = h.gp ? (bt?.pressed ? 1 : bt?.touched ? 0.3 : 0) : (h.simGrip ? 1 : 0), th0 = u.cth || 0;   // A / X: press to fold the thumb down (resting on it bends it a little)
     setHandCurl(h.mesh, u.cg + (g - u.cg)*k, u.ct + (t - u.ct)*k, th0 + (th - th0)*k);
-    h.tip.set(-0.005, -0.122, -0.0305).multiply(h.mesh.scale).applyQuaternion(h.mesh.quaternion).add(h.mesh.position);
+    h.tip.set(-0.004, -0.117, -0.0295).multiply(h.mesh.scale).applyQuaternion(h.mesh.quaternion).add(h.mesh.position);
   }
   myArms.forEach((a, i) => { a.upper.visible = !!mode; a.fore.visible = !!mode && !armGone(hands[i]); });
   if (mode) {
@@ -10214,7 +10249,7 @@ renderer.setAnimationLoop(() => {
   eyesTick(dt, clock.elapsedTime);
   audioTick(dt);
   fxTick(dt); UNDER.tick();
-  cullOn(); giantLights(true); try { renderer.render(scene, camera); } finally { giantLights(false); cullOff(); }
+  cullOn(); if (MIRROR.near && GIANT.k === 1) mirPhoto(performance.now()); giantLights(true); try { renderer.render(scene, camera); } finally { giantLights(false); cullOff(); }
 });
 refreshBoard();
 }
