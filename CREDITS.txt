@@ -1,0 +1,48 @@
+CAPE CALLOWAY - CREDITS
+
+Every sound in this game is public domain or CC0. None of it is AI-generated.
+
+SOUND EFFECTS (sfx/*.ogg, except the ones listed further down)
+  Kenney (www.kenney.nl), released under CC0 1.0:
+    Impact Sounds, Interface Sounds, Sci-Fi Sounds
+    https://kenney.nl/assets/impact-sounds
+    https://kenney.nl/assets/interface-sounds
+    https://kenney.nl/assets/sci-fi-sounds
+
+WIKIMEDIA COMMONS RECORDINGS (shortened for the game; otherwise unchanged)
+  sfx/city.ogg     "Sunday in the city street noise1" by cori - public domain
+                   https://commons.wikimedia.org/wiki/File:Sunday_in_the_city_street_noise1.ogg
+  sfx/gulls.ogg    "Gulls above the street at dawn" by earthcalling - public domain
+                   https://commons.wikimedia.org/wiki/File:Gulls_above_the_street_at_dawn.ogg
+  sfx/train.ogg    "Tokyo Metropolitan Government Bureau of Transportation 5300 vvvf" by Chihayasassas - CC0
+                   https://commons.wikimedia.org/wiki/File:Tokyo_Metropolitan_Government_Bureau_of_Transportation_5300_vvvf.ogg
+  sfx/heli.ogg     "Helicopter over a lake" by ezwa - public domain
+                   https://commons.wikimedia.org/wiki/File:Helicopter_over_a_lake.ogg
+  sfx/siren.ogg    "American police siren i" by lezer - public domain
+                   https://commons.wikimedia.org/wiki/File:American_police_siren_i.ogg
+  sfx/siren2.ogg   "Whelen" by Heggyhomolit - CC0
+                   https://commons.wikimedia.org/wiki/File:Whelen.ogg
+  sfx/alarm.ogg    "NFPA Fire Alarm" by Awesome Aasim - public domain
+                   https://commons.wikimedia.org/wiki/File:NFPA_Fire_Alarm.ogg
+  sfx/boom.ogg     "Explosion-LS100155" by Fg2 - public domain
+                   https://commons.wikimedia.org/wiki/File:Explosion-LS100155.ogg
+  sfx/horn.wav     "Car Horn" by 15HPanska_Ruttner_Jan - CC0
+                   https://commons.wikimedia.org/wiki/File:Car_Horn.wav
+  sfx/gasp.ogg     "Ohhh ahhh" by starlite - public domain
+                   https://commons.wikimedia.org/wiki/File:Ohhh_ahhh.ogg
+  sfx/cheer.ogg    "Slow starting applause" by stephan - public domain
+                   https://commons.wikimedia.org/wiki/File:Slow_starting_applause.ogg
+
+MUSIC (the radio at home)
+  sfx/music1.ogg   Holst, "The Planets: Jupiter", performed by the United States Air Force Band - public domain
+                   https://commons.wikimedia.org/wiki/File:Holst_The_Planets_Jupiter.ogg
+  sfx/music2.mp3   "Falcons in Flight" by Tadd Russo, performed by the United States Air Force Band, Concert Band - public domain
+                   https://commons.wikimedia.org/wiki/File:Falcons_in_Flight_-_Concert_Band_-_United_States_Air_Force_Band.mp3
+
+CODE
+  three.js - MIT License - https://threejs.org
+  Trystero - MIT License - https://github.com/dmotz/trystero
+  Arm movement: a JavaScript port of GorillaLocomotion by Another-Axiom - MIT License
+                 https://github.com/Another-Axiom/GorillaLocomotion
+
+All heroes, names, suits and symbols in Cape Calloway are original to this game.

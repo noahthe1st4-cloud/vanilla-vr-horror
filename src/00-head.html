@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cape Calloway</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d1a2e;font:16px/1.5 Nunito,system-ui,sans-serif;color:#fff}
+canvas{display:block}
+#splash{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:16px;cursor:pointer;text-align:center;transition:opacity .5s;
+  background:radial-gradient(ellipse at 50% 120%,#ffb347 0%,#e2574c 28%,#3b2a6b 58%,#0d1a2e 100%)}
+#splash.gone{opacity:0;pointer-events:none}
+#splash .sky{position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 400' preserveAspectRatio='none'%3E%3Cpath fill='%230d1a2e' d='M0 400V300h40v-60h30v60h20V180h50v120h30v-90h40v90h20V120h24v-30h12v30h24v210h30v-70h50v70h20V200h60v100h30V60h10V20h4v40h10v240h40v-80h30v80h20V160h50v140h40v-60h30v60h30V110h50v190h20v-50h40v50h30V190h60v110h30v-40h40v40h40V230h50v70h40v100z'/%3E%3C/svg%3E") bottom/100% 55% no-repeat}
+.card{position:relative;z-index:1;width:min(460px,92vw);padding:26px 22px 18px;border-radius:22px;background:rgba(10,16,32,.72);border:3px solid #ffd447;box-shadow:0 14px 40px rgba(0,0,0,.5),inset 0 0 0 2px rgba(255,255,255,.08)}
+.logo{margin:0;font:64px/0.95 Bangers,Impact,sans-serif;letter-spacing:3px;color:#ffd447;text-shadow:4px 4px 0 #c0392b,8px 8px 0 rgba(0,0,0,.45)}
+.tag{margin:8px 0 18px;font-weight:800;color:#bfe4ff;letter-spacing:.08em;text-transform:uppercase;font-size:13px}
+#bar{width:100%;height:16px;border-radius:9px;background:rgba(255,255,255,.12);overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd447,#ff7a3d);transition:width .3s}
+#status{margin-top:12px;font-weight:800;min-height:1.5em}
+#status.ready{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+.foot{margin-top:14px;font-size:12px;color:#9fb4cf}
+.credit{position:fixed;bottom:6px;left:0;right:0;margin:0 12px;font-size:10px;color:#c9d6ea;z-index:6;opacity:.8;text-align:center}
+.credit a{color:#ffe08a}
+</style>
+</head>
+<body>
+<div id="splash" role="button" tabindex="0" aria-label="Enter the game">
+  <div class="sky"></div>
+  <div class="card">
+    <h1 class="logo">CAPE CALLOWAY</h1>
+    <div class="tag">A city that needs you &bull; VR superhero sandbox</div>
+    <div id="bar"><i></i></div>
+    <div id="status">Loading…</div>
+    <div class="foot"><span id="ver">Building the city</span> &bull; best played in VR</div>
+  </div>
+</div>
+<p class="credit">Movement: a port of <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a> (MIT). Sounds: <a href="https://kenney.nl">Kenney</a> (CC0) and public-domain / CC0 recordings from <a href="https://commons.wikimedia.org">Wikimedia Commons</a>; music: US Air Force Band (public domain). Full list: <a href="CREDITS.txt">CREDITS.txt</a>.</p>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+{
