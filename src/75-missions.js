@@ -50,7 +50,7 @@ function emHit(E, k, dmg, push, kind, stunS, mine) {
   // stunned or netted crooks go down to any hit
   if (o.stun > 0 && o.role === 'crook' && dmg > 0) dmg = 999;
   o.hp -= dmg; if (stunS) { o.stun = Math.max(o.stun, stunS); o.netted = kind === 'net'; }
-  o.v.addScaledVector(push, 1/o.big); if (push.y > 2) o.air = true;
+  if (o.v) { o.v.addScaledVector(push, 1/(o.big || 1)); if (push.y > 2) o.air = true; }   // (the runaway bus has no velocity of its own)
   burst(o.p, '#ffe6a0', 6, 3, 0.05, 0.3, 4);
   if (o.hp <= 0) { o.alive = false; o.state = 'down'; TARGETS.delete(o); sfx('ko', o.p); if (mine) missionStep('ko'); if (mine) gainXP(o.role === 'boss' ? 120 : 12, null); emCheck(E); }
 }

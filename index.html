@@ -49,7 +49,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 {
 
 // ===== 05-base.js =====
-const BUILD = 'b100';
+const BUILD = 'b101';
 let netProfile = null, phoneDirty = true, watchDirty = true;   // (set later: tell the room about you; redraw the phone; redraw the watch)
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, $ = s => document.getElementById(s);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a)*t, smooth = t => t*t*(3 - 2*t);
@@ -77,7 +77,18 @@ const setBar = k => { const b = document.querySelector('#bar i'); if (b) b.style
 // ---------- the renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
-renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+// the colour grade: ACES film response, with a gentle split tone (cool shadows, warm highlights), a touch more colour and a soft S-curve.
+// It's done inside every material's own last step, so it costs no extra pass (on a Quest, a full-screen pass is what you can't afford)
+{ const C = THREE.ShaderChunk, re = /vec3 CustomToneMapping\( vec3 color \) \{ return color; \}/;
+  if (re.test(C.tonemapping_pars_fragment)) C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(re, `vec3 CustomToneMapping( vec3 color ) {
+    float l = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
+    color *= mix( vec3( 0.95, 0.985, 1.06 ), vec3( 1.045, 1.0, 0.94 ), smoothstep( 0.03, 0.9, l ) );
+    color = max( mix( vec3( l ), color, 1.1 ), 0.0 );
+    color = ACESFilmicToneMapping( color );
+    color = mix( color, color*color*( 3.0 - 2.0*color ), 0.14 );
+    return color*0.985 + vec3( 0.004, 0.0045, 0.006 );
+  }`); else console.warn('grade: tone mapping hook not found'); }
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 0.92;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation?.(1); renderer.xr.setFramebufferScaleFactor?.(1.0);
 document.body.appendChild(renderer.domElement);
@@ -96,10 +107,11 @@ function clockHour() {
   const p = (Date.now()/1000 % 1800)/1800; return p < 0.66 ? 6 + p/0.66*12 : (18 + (p - 0.66)/0.34*12) % 24;
 }
 const sunLight = new THREE.DirectionalLight(0xffffff, 2.0); sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048); sunLight.shadow.bias = -0.0006; sunLight.shadow.normalBias = 0.04;
-{ const c = sunLight.shadow.camera; c.left = -90; c.right = 90; c.top = 90; c.bottom = -90; c.near = 1; c.far = 600; }
+// soft shadows: the same samples as before, spread wider (radius), so edges are a soft penumbra instead of a hard stair-step
+sunLight.shadow.mapSize.set(2048, 2048); sunLight.shadow.bias = -0.0004; sunLight.shadow.normalBias = 0.05; sunLight.shadow.radius = 2.6;
+{ const c = sunLight.shadow.camera; c.left = -80; c.right = 80; c.top = 80; c.bottom = -80; c.near = 1; c.far = 600; }
 scene.add(sunLight, sunLight.target);
-const hemi = new THREE.HemisphereLight(0xbcd8ff, 0x8a7a68, 1.0); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(0xbcd8ff, 0x8a7a68, 0.6); scene.add(hemi);
 scene.fog = new THREE.FogExp2(0xbcd0e0, 0.0011);
 const skyMat = new THREE.ShaderMaterial({
   uniforms: { uSun: { value: SKY.sun }, uNight: { value: 0 }, uT: { value: 0 }, uFog: { value: new THREE.Color() } },
@@ -108,16 +120,27 @@ const skyMat = new THREE.ShaderMaterial({
   float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
   float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x), mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x), f.y); }
   void main(){
-    vec3 d = normalize(vD); float y = d.y, s = dot(d, uSun), sy = uSun.y;
+    vec3 d = normalize(vD); float y = d.y, s = dot(d, uSun), sy = uSun.y, yp = max(y, 0.0);
     float day = smoothstep(-0.18, 0.12, sy), dusk = (1.0 - smoothstep(0.0, 0.35, abs(sy + 0.02)))*smoothstep(-0.3, 0.0, sy);
-    vec3 zen = mix(vec3(0.012,0.02,0.05), vec3(0.18,0.42,0.86), day), hor = mix(vec3(0.05,0.07,0.13), vec3(0.66,0.8,0.95), day);
-    hor = mix(hor, vec3(1.0,0.52,0.28), dusk*pow(max(0.0, 0.5 + 0.5*dot(normalize(d.xz + 1e-4), normalize(uSun.xz + 1e-4))), 2.0));
-    vec3 c = mix(hor, zen, pow(clamp(y, 0.0, 1.0), 0.55));
-    c = mix(c, uFog, smoothstep(0.12, -0.04, y));
-    c += vec3(1.0,0.85,0.6)*pow(max(s, 0.0), 300.0)*6.0*day + vec3(1.0,0.7,0.4)*pow(max(s, 0.0), 8.0)*0.35*(day*0.6 + dusk);
-    // clouds: two layers of drifting noise, lit by the sun from behind, dark at night
-    if (y > 0.0) { vec2 q = d.xz/(y + 0.08)*1.6 + vec2(uT*0.004, uT*0.0015); float cl = n2(q)*0.6 + n2(q*2.3 + 7.0)*0.3 + n2(q*5.1)*0.1; cl = smoothstep(0.52, 0.8, cl)*smoothstep(0.0, 0.25, y);
-      vec3 cc = mix(vec3(0.07,0.08,0.12), mix(vec3(1.0,0.62,0.45), vec3(1.0), smoothstep(0.0, 0.3, sy)), day) + vec3(1.0,0.8,0.6)*pow(max(s,0.0),6.0)*0.5*day; c = mix(c, cc, cl*0.85); }
+    // the sky's own light: deep blue straight up, paler and hazier toward the horizon (thicker air), warm round the sun at dawn and dusk
+    float air = 1.0/(yp*2.6 + 0.12);
+    vec3 zen = mix(vec3(0.006,0.011,0.03), vec3(0.11,0.28,0.68), day), hor = mix(vec3(0.03,0.04,0.075), vec3(0.62,0.74,0.9), day);
+    float toSun = pow(max(0.0, 0.5 + 0.5*dot(normalize(d.xz + 1e-4), normalize(uSun.xz + 1e-4))), 3.0);
+    hor = mix(hor, vec3(1.0,0.48,0.22), dusk*toSun); zen = mix(zen, vec3(0.16,0.17,0.36), dusk*0.5);
+    vec3 c = mix(hor, zen, clamp(1.0 - air*0.13, 0.0, 1.0)*smoothstep(0.0, 0.9, pow(yp, 0.45)));
+    // the city's glow on the haze at night, low over the rooftops
+    c += vec3(0.16,0.09,0.045)*(1.0 - day)*exp(-yp*9.0);
+    c = mix(c, uFog, smoothstep(0.1, -0.05, y));
+    // the sun: a sharp disc, a bright corona, and a wide soft glow (scattering in the haze)
+    float sd = max(s, 0.0); c += vec3(1.0,0.88,0.7)*smoothstep(0.99955, 0.9997, s)*18.0*day + vec3(1.0,0.82,0.6)*(pow(sd, 400.0)*1.6 + pow(sd, 24.0)*0.22)*day + vec3(1.0,0.6,0.32)*pow(sd, 5.0)*0.28*(day*0.4 + dusk);
+    // clouds: drifting fbm, shaded by looking a step toward the sun (thick parts darker underneath), with a silver edge against it
+    if (y > 0.0) { vec2 q = d.xz/(y + 0.1)*1.4 + vec2(uT*0.004, uT*0.0015), w = vec2(n2(q*0.7 + 3.1), n2(q*0.7 + 9.7))*0.8;
+      float cl = n2(q + w)*0.55 + n2(q*2.2 + w + 7.0)*0.28 + n2(q*5.3)*0.17; vec2 qs = q + normalize(uSun.xz + 1e-4)*0.18;
+      float sh = n2(qs + w)*0.55 + n2(qs*2.2 + w + 7.0)*0.28 + 0.08; float cov = smoothstep(0.5, 0.82, cl)*smoothstep(0.0, 0.2, y);
+      float lit = clamp(1.0 - (sh - cl)*2.2 - cl*0.35, 0.25, 1.15);
+      vec3 cc = mix(vec3(0.045,0.05,0.07), mix(vec3(1.0,0.58,0.4), vec3(1.02,1.0,0.97), smoothstep(0.0, 0.3, sy)), day)*lit;
+      cc = mix(cc, hor*0.9, 0.25) + vec3(1.0,0.85,0.65)*pow(sd, 6.0)*0.6*day*(1.0 - cov*0.6);
+      c = mix(c, cc, cov*0.9); }
     // stars and the moon
     if (uNight > 0.01 && y > 0.0) { vec3 sd = d*420.0; float st = step(0.996, h1(floor(sd.xz + sd.y*1.7)))*smoothstep(0.0, 0.3, y); c += vec3(0.9,0.95,1.0)*st*uNight*0.9;
       vec3 m = normalize(vec3(-uSun.x, max(0.25, -uSun.y), -uSun.z)); float md = dot(d, m); c += vec3(0.85,0.9,1.0)*(smoothstep(0.9993, 0.9996, md)*1.4 + pow(max(md,0.0), 60.0)*0.08)*uNight; }
@@ -136,9 +159,12 @@ function skyTick(dt, at) {
   scene.fog.color.copy(SKY.fog); scene.fog.density = lerp(0.0016, 0.0009, day); skyMat.uniforms.uFog.value.copy(SKY.fog);
   // the sun by day, the moon by night (bluer, dimmer, from the other side)
   const moon = sy < 0, L = moon ? tA0.set(-SKY.sun.x, Math.max(0.35, -sy), -SKY.sun.z).normalize() : tA0.copy(SKY.sun).setY(Math.max(0.08, sy)).normalize();
-  sunLight.intensity = moon ? 0.35*SKY.night : 2.1*smooth(clamp(sy/0.25, 0, 1)) + 0.1;
-  sunLight.color.setRGB(moon ? 0.55 : 1, moon ? 0.65 : lerp(0.62, 0.96, smooth(clamp(sy/0.4, 0, 1))), moon ? 0.95 : lerp(0.42, 0.9, smooth(clamp(sy/0.4, 0, 1))));
-  hemi.intensity = lerp(0.45, 1.0, day); hemi.color.setRGB(lerp(0.25, 0.72, day), lerp(0.3, 0.83, day), lerp(0.5, 1.0, day)); hemi.groundColor.setRGB(lerp(0.12, 0.5, day), lerp(0.1, 0.45, day), lerp(0.1, 0.4, day));
+  // (the sun does the work by day, the sky fills the shade with blue, the ground bounces a little warm light back up; at night the
+  // moon is faint and the street lamps and windows carry the city)
+  const hi = smooth(clamp(sy/0.4, 0, 1));
+  sunLight.intensity = moon ? 0.22*SKY.night : 3.1*smooth(clamp(sy/0.25, 0, 1)) + 0.08;
+  sunLight.color.setRGB(moon ? 0.55 : 1, moon ? 0.66 : lerp(0.58, 0.94, hi), moon ? 0.95 : lerp(0.36, 0.84, hi));
+  hemi.intensity = lerp(0.32, 0.62, day); hemi.color.setRGB(lerp(0.2, 0.6, day), lerp(0.26, 0.74, day), lerp(0.46, 1.0, day)); hemi.groundColor.setRGB(lerp(0.09, 0.46, day), lerp(0.08, 0.39, day), lerp(0.09, 0.31, day));
   // the shadow map is only drawn again when you've moved a fair way or the sun has
   const snap = 10;
   if (at.distanceToSquared(shadowAt) > snap*snap || L.distanceToSquared(shadowSun) > 0.0004 || forceShadow) {
@@ -216,7 +242,8 @@ function CITYGEN(WORKER) {
     for (let i = 0; i < 3; i++) { const a = r()*6.28; rbox(G, x + Math.cos(a)*0.4, y + th*0.7, z + Math.sin(a)*0.4, 0.12, s*0.5, 0.12, a, 0x4a3a2c, L.wood); }
     const n = 5 + Math.floor(r()*3), base = pal[Math.floor(r()*pal.length)];
     for (let i = 0; i < n; i++) { const a = i/n*6.28 + r(), d = i ? s*0.55 : 0, hy = th + s*0.55 + (i ? (r() - 0.3)*s*0.6 : s*0.25), k = s*(i ? 0.55 + r()*0.25 : 0.75);
-      prim(G, 'ball', x + Math.cos(a)*d, y + hy, z + Math.sin(a)*d, k, k*0.85, k, r()*6, shade(base, 0.82 + (hy - th)/s*0.25 + r()*0.12), L.grass, 0, 0, hy > th + s*0.5 ? 235 : 170); }
+      const kx = k*(0.78 + r()*0.44), ky = k*(0.62 + r()*0.4), kz = k*(0.78 + r()*0.44);   // (lumpy, never a perfect ball)
+      prim(G, 'ball', x + Math.cos(a)*d*(0.85 + r()*0.4), y + hy, z + Math.sin(a)*d*(0.85 + r()*0.4), kx, ky, kz, r()*6, shade(base, 0.82 + (hy - th)/s*0.25 + r()*0.12), L.grass, 0, 0, hy > th + s*0.5 ? 235 : 170); }
   }
   function prim(G, sh, x, y, z, sx, sy, sz, ry, col, l = L.plain, e = 0, s = 0, ao = 255) {
     const T = SHAPE[sh], c = rgb(col), cs = Math.cos(ry), sn = Math.sin(ry);
@@ -430,7 +457,7 @@ function CITYGEN(WORKER) {
       const top = R.h, mid = W/2;
       toW(0, 0, W, Dp, top, y1);                                   // everything above the room
       if (rb > 0.01) toW(0, R.d + t, W, Dp, 0, top);                // everything behind it
-      toW(0, 0, ra, R.d + t, 0, top); toW(W - ra, 0, W, R.d + t, 0, top);   // the side walls
+      toW(0, 0, ra + t, R.d + t, 0, top); toW(W - ra - t, 0, W, R.d + t, 0, top);   // the side walls (as thick as the room's own walls inside)
       toW(ra, R.d, W - ra, R.d + t, 0, top);                        // the back wall
       if (B.house) { const [wa0, wa1, wy0, wy1] = houseWin(W); toW(ra, 0, mid - dw/2, t, 0, top); toW(mid + dw/2, 0, wa0, t, 0, top); toW(wa1, 0, W - ra, t, 0, top); toW(wa0, 0, wa1, t, 0, wy0); toW(wa0, 0, wa1, t, wy1, top); toW(mid - dw/2, 0, mid + dw/2, t, dh, top); toW(wa0 - 0.2, -0.45, wa1 + 0.2, 0, wy0 - 0.12, wy0); }
       else { toW(ra, 0, mid - dw/2, t, 0, top); toW(mid + dw/2, 0, W - ra, t, 0, top); toW(mid - dw/2, 0, mid + dw/2, t, dh, top); }   // the front, round the doorway
@@ -474,7 +501,7 @@ function CITYGEN(WORKER) {
   function roads() {
     const G = GB(), xs = [], zs = []; for (let i = BI0; i <= BI1 + 1; i++) xs.push(i*P); for (let j = BJ0; j <= BJ1; j++) zs.push(j*P);
     const zA = BJ0*P - BH - 2, zB = SEA_Z, xA = BI0*P - BH, xB = (BI1 + 1)*P + BH;
-    quad(G, [xA - 400, 0, zB], [xB + 400, 0, zB], [xB + 400, 0, zA - 400], [xA - 400, 0, zA - 400], [0, 1, 0], [118, 118, 122], [L.asph, 20, 0, 0], [[0, 0], [0, 0], [0, 0], [0, 0]]);
+    quad(G, [xA - 400, 0, zB], [xB + 400, 0, zB], [xB + 400, 0, zA - 400], [xA - 400, 0, zA - 400], [0, 1, 0], [86, 86, 90], [L.asph, 20, 0, 0], [[0, 0], [0, 0], [0, 0], [0, 0]]);
     // the quay along the sea
     box(G, xA - 400, -14, SEA_Z, xB + 400, 0.15, SEA_Z + 3, { c: 0xb0aca4, l: L.conc, top: { c: 0xc8c0b0, l: L.conc } });
     return pack(G, false);
@@ -485,7 +512,7 @@ function CITYGEN(WORKER) {
     const b = blocks[id], G = GB(), GL = GB(), GI = GB(), SG = [], C = [], spots = [], r = rng(id*104729 + 7);
     slab(G, b);
     for (const B of b.bs) { shell(G, B, true); if (B.room) interior(GI, GL, SG, C, B, spots, r); shellDetail(G, GL, SG, C, B, r); }
-    streetProps(G, C, b, r, spots);
+    streetProps(G, C, b, r, spots, GL);
     if (b.d === 'park') { park(G, b, true, C); parkProps(G, C, b, r); }
     if (b.sp === 'clock' || b.sp === 'hall' || b.sp === 'market' || b.sp === 'stadium') plaza(G, C, b, r);
     if (b.d === 'down') downPlaza(G, C, b, r);
@@ -496,6 +523,8 @@ function CITYGEN(WORKER) {
     return { id, g: pack(G, false), gl: pack(GL, false), gi: pack(GI, false), signs: SG, boxes: new Float32Array(C), spots };
   }
   const sb = (C, x0, y0, z0, x1, y1, z1) => C.push(x0, y0, z0, x1, y1, z1);
+  // something round: four overlapping boxes that hug a circle (one square box round it leaves its corners solid air)
+  const sbCyl = (C, x, y0, z, r, y1) => { r *= 0.97; for (const [a, c] of [[1, 0.42], [0.42, 1], [0.9, 0.64], [0.64, 0.9]]) C.push(x - a*r, y0, z - c*r, x + a*r, y1, z + c*r); };
   // ---- in a building's own frame: a across its front (left to right seen from the street), b in from the front wall, y up ----
   function frame(B) {
     const f = B.f, W = f[0] ? B.z1 - B.z0 : B.x1 - B.x0, Dp = f[0] ? B.x1 - B.x0 : B.z1 - B.z0;
@@ -602,14 +631,14 @@ function CITYGEN(WORKER) {
     },
     table(S, a, b, r0 = 0.45, c = 0xe8e0d0, chairs = 2, cc = 0xc83a2a) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.06, 0.72, 0.06, 0, 0x3a3a3a, L.metal); prim(S.G, 'cyl', x, S.y0 + 0.72, z, r0, 0.04, r0, 0, c, L.marble); S.F.col(S.C, a - r0*0.8, 0, b - r0*0.8, a + r0*0.8, 0.76, b + r0*0.8);
       for (let i = 0; i < chairs; i++) { const ang = i/chairs*Math.PI*2 + 0.4, ca = a + Math.cos(ang)*(r0 + 0.35), cb = b + Math.sin(ang)*(r0 + 0.35); FURN.chair(S, ca, cb, cc); } },
-    chair(S, a, b, c = 0xc83a2a) { S.F.bx(S.G, a - 0.2, S.y0 + 0.42, b - 0.2, a + 0.2, S.y0 + 0.47, b + 0.2, { c, l: L.plain }); for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) S.F.bx(S.G, a + p*0.17 - 0.02, S.y0, b + q*0.17 - 0.02, a + p*0.17 + 0.02, S.y0 + 0.42, b + q*0.17 + 0.02, { c: 0x2a2a2a, l: L.metal }); },
-    stool(S, a, b, c = 0xd83a2a) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.04, 0.7, 0.04, 0, 0xb0b0b0, L.metal); prim(S.G, 'cyl', x, S.y0 + 0.7, z, 0.2, 0.08, 0.2, 0, c, L.plain); },
-    booth(S, a0, b0, a1, c = 0xc83a2a) { const m = (a0 + a1)/2; for (const s of [-1, 1]) { S.F.bx(S.G, m + s*0.95 - 0.3, S.y0, b0, m + s*0.95 + 0.3, S.y0 + 0.45, b0 + 1.2, { c, l: L.plain }); S.F.bx(S.G, m + s*1.2 - 0.06, S.y0, b0, m + s*1.2 + 0.06, S.y0 + 1.1, b0 + 1.2, { c, l: L.plain }); } FURN.counter(S, m - 0.45, b0 + 0.1, m + 0.45, b0 + 1.1, 0x5a5a5a, 0xf0ece0, 0.75); },
+    chair(S, a, b, c = 0xc83a2a) { S.F.bx(S.G, a - 0.2, S.y0 + 0.42, b - 0.2, a + 0.2, S.y0 + 0.47, b + 0.2, { c, l: L.plain }); for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) S.F.bx(S.G, a + p*0.17 - 0.02, S.y0, b + q*0.17 - 0.02, a + p*0.17 + 0.02, S.y0 + 0.42, b + q*0.17 + 0.02, { c: 0x2a2a2a, l: L.metal }); S.F.col(S.C, a - 0.2, 0, b - 0.2, a + 0.2, 0.47 + S.y0, b + 0.2); },
+    stool(S, a, b, c = 0xd83a2a) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.04, 0.7, 0.04, 0, 0xb0b0b0, L.metal); prim(S.G, 'cyl', x, S.y0 + 0.7, z, 0.2, 0.08, 0.2, 0, c, L.plain); S.F.col(S.C, a - 0.17, 0, b - 0.17, a + 0.17, S.y0 + 0.78, b + 0.17); },
+    booth(S, a0, b0, a1, c = 0xc83a2a) { const m = (a0 + a1)/2; for (const s of [-1, 1]) { S.F.bx(S.G, m + s*0.95 - 0.3, S.y0, b0, m + s*0.95 + 0.3, S.y0 + 0.45, b0 + 1.2, { c, l: L.plain }); S.F.bx(S.G, m + s*1.2 - 0.06, S.y0, b0, m + s*1.2 + 0.06, S.y0 + 1.1, b0 + 1.2, { c, l: L.plain }); S.F.col(S.C, m + s*0.95 - 0.3, 0, b0, m + s*0.95 + 0.3, S.y0 + 0.45, b0 + 1.2); S.F.col(S.C, m + s*1.2 - 0.06, 0, b0, m + s*1.2 + 0.06, S.y0 + 1.1, b0 + 1.2); } FURN.counter(S, m - 0.45, b0 + 0.1, m + 0.45, b0 + 1.1, 0x5a5a5a, 0xf0ece0, 0.75); },
     rack(S, a0, b, a1, cols) { S.F.bx(S.G, a0, S.y0 + 1.5, b - 0.02, a1, S.y0 + 1.54, b + 0.02, { c: 0xc0c0c0, l: L.metal }); for (const a of [a0, a1]) S.F.bx(S.G, a - 0.02, S.y0, b - 0.02, a + 0.02, S.y0 + 1.54, b + 0.02, { c: 0xc0c0c0, l: L.metal });
       for (let x = a0 + 0.1; x < a1 - 0.1; x += 0.12) { const c = cols[Math.floor(S.r()*cols.length)], l = 0.7 + S.r()*0.5; S.F.bx(S.G, x, S.y0 + 1.5 - l, b - 0.22, x + 0.07, S.y0 + 1.48, b + 0.22, { c, l: L.stripe }); } S.F.col(S.C, a0, 0, b - 0.25, a1, 1.6, b + 0.25); },
     machine(S, a, b, w, d, hh, c, screen) { S.F.bx(S.G, a - w/2, S.y0, b - d/2, a + w/2, S.y0 + hh, b + d/2, { c, l: L.plain }); if (screen) S.F.bx(S.G, a - w*0.38, S.y0 + hh*0.6, b - d/2 - 0.01, a + w*0.38, S.y0 + hh*0.85, b - d/2, { c: screen, l: L.plain, e: 255 }); S.F.col(S.C, a - w/2, 0, b - d/2, a + w/2, hh, b + d/2); },
     case(S, a0, b0, a1, b1, goods) { S.F.bx(S.G, a0, S.y0, b0, a1, S.y0 + 0.85, b1, { c: 0x3a2a24, l: L.wood }); S.F.bx(S.GL, a0, S.y0 + 0.85, b0, a1, S.y0 + 1.15, b1, { c: 0xd0e0e8, l: L.plain }); for (let x = a0 + 0.15; x < a1 - 0.1; x += 0.3) S.F.bx(S.G, x, S.y0 + 0.86, (b0 + b1)/2 - 0.05, x + 0.1, S.y0 + 0.92, (b0 + b1)/2 + 0.05, { c: goods[Math.floor(S.r()*goods.length)], l: L.plain, e: 30 }); S.F.col(S.C, a0, 0, b0, a1, 1.15, b1); },
-    plant(S, a, b, s = 1) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.22*s, 0.4*s, 0.22*s, 0, 0xa85a3a, L.plain); prim(S.G, 'ball', x, S.y0 + 0.7*s, z, 0.4*s, 0.55*s, 0.4*s, 0, 0x4a8a3a, L.grass); },
+    plant(S, a, b, s = 1) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.22*s, 0.4*s, 0.22*s, 0, 0xa85a3a, L.plain); prim(S.G, 'ball', x, S.y0 + 0.7*s, z, 0.4*s, 0.55*s, 0.4*s, 0, 0x4a8a3a, L.grass); S.F.col(S.C, a - 0.22*s, 0, b - 0.22*s, a + 0.22*s, S.y0 + 0.4*s, b + 0.22*s); S.F.col(S.C, a - 0.3*s, S.y0 + 0.4*s, b - 0.3*s, a + 0.3*s, S.y0 + 1.1*s, b + 0.3*s); },
     rug(S, a0, b0, a1, b1, c) { S.F.bx(S.G, a0, S.y0, b0, a1, S.y0 + 0.035, b1, { c, l: L.carpet, skip: 4 }); },
     poster(S, a, b, y, c) { S.F.bx(S.G, a - 0.35, y - 0.5, b, a + 0.35, y + 0.5, b + 0.02, { c, l: L.plain, e: 20 }); },
   };
@@ -617,7 +646,7 @@ function CITYGEN(WORKER) {
     shopGeneric(S) { FURN.counter(S, S.a0 + 0.5, S.b1 - 3, S.a0 + 3, S.b1 - 2.3); FURN.shelf(S, S.a1 - 0.6, S.b0 + 2, S.a1 - 0.1, S.b1 - 1.5); S.spots.push({ k: 'clerk', at: S.F.at(S.a0 + 1.7, S.b1 - 1.6) }); },
     diner(S) { FURN.counter(S, S.a0 + 0.6, S.b1 - 3.2, S.a1 - 0.6, S.b1 - 2.4, 0xd8d8d8, 0xe84a3a); for (let a = S.a0 + 1; a < S.a1 - 0.8; a += 1.0) FURN.stool(S, a, S.b1 - 3.7); for (let b = S.b0 + 1.6; b < S.b1 - 5; b += 2.2) FURN.booth(S, S.a1 - 3, b, S.a1 - 0.2, 0xd8383a); S.F.bx(S.G, S.a0 + 0.5, S.y0 + 1.6, S.b1 - 0.6, S.a1 - 0.5, S.y0 + 1.7, S.b1 - 0.3, { c: 0xb0b0b0, l: L.metal }); FURN.machine(S, S.a0 + 1.2, S.b1 - 1.2, 1, 0.8, 1.6, 0xe8e0c8, 0); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.6) }); for (let a = S.a0 + 1.5; a < S.a1 - 4; a += 2.5) FURN.table(S, a, S.b0 + 2.5, 0.4, 0xe8e0d0, 2, 0xd83a2a); },
     coffee(S) { FURN.counter(S, S.a0 + 1, S.b1 - 2.6, S.a1 - 2, S.b1 - 1.9, 0x5a3a2a, 0x3a2a24); FURN.machine(S, S.a0 + 2, S.b1 - 2.3, 0.7, 0.5, 1.5, 0xc0c0c0, 0); for (let a = S.a0 + 1.4; a < S.a1 - 1; a += 2.2) for (let b = S.b0 + 1.6; b < S.b1 - 4; b += 2.4) FURN.table(S, a, b, 0.38, 0x5a3a2a, 2, 0x2a4a3a); FURN.plant(S, S.a1 - 0.7, S.b0 + 0.8, 1.4); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.3) }); },
-    pizza(S) { FURN.counter(S, S.a0 + 0.6, S.b1 - 2.8, S.a1 - 0.6, S.b1 - 2.1, 0xe8e0d0, 0x8a2a24); const [x, z] = S.F.at(S.mid, S.b1 - 0.9); box(S.G, x - 1.2, S.y0, z - 0.6, x + 1.2, S.y0 + 2.2, z + 0.6, { c: 0xb05a3a, l: L.brick }); box(S.G, x - 0.5, S.y0 + 0.9, z - 0.62, x + 0.5, S.y0 + 1.4, z - 0.6, { c: 0xff8a2a, l: L.plain, e: 255 }); for (let a = S.a0 + 1.4; a < S.a1 - 1; a += 2.4) FURN.table(S, a, S.b0 + 2.5, 0.45, 0xd8483a, 3, 0x2a2a2a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid + 1.5, S.b1 - 1.5) }); },
+    pizza(S) { FURN.counter(S, S.a0 + 0.6, S.b1 - 2.8, S.a1 - 0.6, S.b1 - 2.1, 0xe8e0d0, 0x8a2a24); const [x, z] = S.F.at(S.mid, S.b1 - 0.9); box(S.G, x - 1.2, S.y0, z - 0.6, x + 1.2, S.y0 + 2.2, z + 0.6, { c: 0xb05a3a, l: L.brick }); sb(S.C, x - 1.2, 0, z - 0.6, x + 1.2, S.y0 + 2.2, z + 0.6); box(S.G, x - 0.5, S.y0 + 0.9, z - 0.62, x + 0.5, S.y0 + 1.4, z - 0.6, { c: 0xff8a2a, l: L.plain, e: 255 }); for (let a = S.a0 + 1.4; a < S.a1 - 1; a += 2.4) FURN.table(S, a, S.b0 + 2.5, 0.45, 0xd8483a, 3, 0x2a2a2a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid + 1.5, S.b1 - 1.5) }); },
     bodega(S) { for (let a = S.a0 + 1.2; a < S.a1 - 1.6; a += 2.2) FURN.shelf(S, a, S.b0 + 1.6, a + 0.7, S.b1 - 3, 1.6, 4); FURN.counter(S, S.a0 + 0.4, S.b0 + 0.6, S.a0 + 1.0, S.b0 + 2.6); FURN.machine(S, S.a1 - 0.6, S.b1 - 1.5, 0.9, 0.7, 2.0, 0xe8ecf0, 0x9ad8ff); S.spots.push({ k: 'clerk', at: S.F.at(S.a0 + 0.7, S.b0 + 3.1) }); },
     comics(S) { for (const b of [S.b0 + 1.8, S.b0 + 4.2, S.b0 + 6.6]) if (b < S.b1 - 2) FURN.case(S, S.mid - 2, b, S.mid + 2, b + 0.8, [0xe84a3a, 0x3a8ae8, 0xf0d040, 0x40c060]); FURN.shelf(S, S.a0 + 0.1, S.b0 + 1, S.a0 + 0.5, S.b1 - 1, 2.2, 5); FURN.shelf(S, S.a1 - 0.5, S.b0 + 1, S.a1 - 0.1, S.b1 - 1, 2.2, 5); for (let a = S.a0 + 1; a < S.a1 - 0.5; a += 1.1) FURN.poster(S, a, S.b1 - 0.02, 2.4, [0xe84a3a, 0x3a6ad8, 0xf0c030, 0x8a3ad8][Math.floor(S.r()*4)]); FURN.counter(S, S.mid - 1.2, S.b1 - 2, S.mid + 1.2, S.b1 - 1.4); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 0.9) }); },
     books(S) { for (let b = S.b0 + 1.5; b < S.b1 - 2; b += 2.0) { FURN.shelf(S, S.a0 + 0.8, b, S.mid - 0.8, b + 0.45, 2.3, 6, [0x6a2a24, 0x2a3a5a, 0x3a5a3a, 0x8a6a3a, 0xd8c8a8]); FURN.shelf(S, S.mid + 0.8, b, S.a1 - 0.8, b + 0.45, 2.3, 6, [0x6a2a24, 0x2a3a5a, 0x3a5a3a, 0x8a6a3a, 0xd8c8a8]); } FURN.rug(S, S.mid - 0.8, S.b0 + 0.5, S.mid + 0.8, S.b1 - 0.5, 0x8a2a2a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1) }); },
@@ -634,10 +663,10 @@ function CITYGEN(WORKER) {
     jewelry(S) { FURN.case(S, S.a0 + 0.6, S.b0 + 1.5, S.a0 + 1.3, S.b1 - 1.5, [0xffd040, 0xe8e8ff, 0x4af0ff, 0xff4a8a]); FURN.case(S, S.a1 - 1.3, S.b0 + 1.5, S.a1 - 0.6, S.b1 - 1.5, [0xffd040, 0xe8e8ff, 0x4af0ff, 0xff4a8a]); FURN.case(S, S.mid - 1.5, S.b1 - 2, S.mid + 1.5, S.b1 - 1.3, [0xffd040, 0xe8e8ff]); FURN.rug(S, S.mid - 1, S.b0 + 0.5, S.mid + 1, S.b1 - 2.5, 0x3a1a4a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 0.8) }); },
     bakery(S) { FURN.case(S, S.a0 + 0.6, S.b1 - 2.4, S.a1 - 0.6, S.b1 - 1.6, [0xd89a5a, 0xc8803a, 0xf0d8a8, 0xa86a3a]); FURN.shelf(S, S.a0 + 0.6, S.b1 - 0.6, S.a1 - 0.6, S.b1 - 0.1, 2.0, 4, [0xd89a5a, 0xc8803a, 0xf0d8a8]); for (let a = S.a0 + 1.4; a < S.a1 - 1; a += 2.4) FURN.table(S, a, S.b0 + 1.8, 0.4, 0xf0e8e0, 2, 0x5a8ab8); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.1) }); },
     tailor(S) { for (let b = S.b0 + 1.5; b < S.b1 - 2; b += 1.8) { FURN.rack(S, S.a0 + 0.8, b, S.mid - 0.6, [0x2a2a3a, 0x3a3a4a, 0x6a5a4a, 0x1a1a1a, 0x8a2a2a]); FURN.rack(S, S.mid + 0.6, b, S.a1 - 0.8, [0x2a3a5a, 0xd8d0c0, 0x4a4a4a]); } S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1) }); },
-    toys(S) { for (let a = S.a0 + 1; a < S.a1 - 1.2; a += 2.2) FURN.shelf(S, a, S.b0 + 1.5, a + 0.8, S.b1 - 2, 1.8, 4, [0xff4a4a, 0x4aa8ff, 0xffd84a, 0x4ad86a, 0xff8ad8]); const [x, z] = S.F.at(S.mid, S.b1 - 1.2); prim(S.G, 'ball', x, S.y0 + 0.7, z, 0.7, 0.7, 0.7, 0, 0xa86a3a, L.carpet); prim(S.G, 'ball', x, S.y0 + 1.7, z, 0.45, 0.45, 0.45, 0, 0xa86a3a, L.carpet); S.spots.push({ k: 'clerk', at: S.F.at(S.a0 + 1, S.b1 - 1) }); },
+    toys(S) { for (let a = S.a0 + 1; a < S.a1 - 1.2; a += 2.2) FURN.shelf(S, a, S.b0 + 1.5, a + 0.8, S.b1 - 2, 1.8, 4, [0xff4a4a, 0x4aa8ff, 0xffd84a, 0x4ad86a, 0xff8ad8]); const [x, z] = S.F.at(S.mid, S.b1 - 1.2); prim(S.G, 'ball', x, S.y0 + 0.7, z, 0.7, 0.7, 0.7, 0, 0xa86a3a, L.carpet); prim(S.G, 'ball', x, S.y0 + 1.7, z, 0.45, 0.45, 0.45, 0, 0xa86a3a, L.carpet); sb(S.C, x - 0.55, 0, z - 0.55, x + 0.55, S.y0 + 1.3, z + 0.55); sb(S.C, x - 0.35, S.y0 + 1.3, z - 0.35, x + 0.35, S.y0 + 2.1, z + 0.35); S.spots.push({ k: 'clerk', at: S.F.at(S.a0 + 1, S.b1 - 1) }); },
     pawn(S) { FURN.case(S, S.a0 + 0.6, S.b1 - 2.2, S.a1 - 0.6, S.b1 - 1.5, [0xffd040, 0xc0c0c0, 0x2a2a2a]); FURN.shelf(S, S.a0 + 0.1, S.b0 + 1, S.a0 + 0.5, S.b1 - 3, 2.4, 4, [0x8a6a4a, 0x3a3a3a, 0xc0c0c0, 0xd8a030]); for (let a = S.a0 + 1; a < S.a1 - 1; a += 1.4) FURN.poster(S, a, S.b1 - 0.02, 2.6, 0x8a6a3a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.0) }); },
     noodles(S) { FURN.counter(S, S.a0 + 0.6, S.b1 - 2.6, S.a1 - 0.6, S.b1 - 2.0, 0x3a2a24, 0xd8b878); for (let a = S.a0 + 1; a < S.a1 - 0.8; a += 0.9) FURN.stool(S, a, S.b1 - 3.1, 0x2a2a2a); for (let a = S.a0 + 1; a < S.a1 - 0.5; a += 1.5) { const [x, z] = S.F.at(a, S.b0 + 1); prim(S.G, 'ball', x, S.h - 0.9, z, 0.28, 0.35, 0.28, 0, 0xff3a2a, L.plain, 255); } S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.3) }); },
-    bank(S) { FURN.counter(S, S.a0 + 0.8, S.b1 - 3.4, S.a1 - 0.8, S.b1 - 2.6, 0x6a4a30, 0xf0e8d8, 1.15); S.F.bx(S.GL, S.a0 + 0.8, S.y0 + 1.15, S.b1 - 3.05, S.a1 - 0.8, S.y0 + 2.2, S.b1 - 2.95, { c: 0xd0e0e8 }); const [x, z] = S.F.at(S.mid, S.b1 - 0.3); prim(S.G, 'cyl', x, S.y0 + 1.4, z - 0.0, 1.2, 0.25, 1.2, 0, 0xb8b8b0, L.metal); for (const a of [S.a0 + 1.4, S.a1 - 1.4]) { const [px, pz] = S.F.at(a, S.b0 + 2.5); prim(S.G, 'cyl', px, S.y0, pz, 0.35, S.h - 0.3, 0.35, 0, 0xf0e8d8, L.marble); sb(S.C, px - 0.35, 0, pz - 0.35, px + 0.35, S.h, pz + 0.35); } FURN.rug(S, S.mid - 1.2, S.b0 + 0.6, S.mid + 1.2, S.b1 - 3.6, 0x8a2a2a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 2) }, { k: 'vault', at: S.F.at(S.mid, S.b1 - 0.8) }); },
+    bank(S) { FURN.counter(S, S.a0 + 0.8, S.b1 - 3.4, S.a1 - 0.8, S.b1 - 2.6, 0x6a4a30, 0xf0e8d8, 1.15); S.F.bx(S.GL, S.a0 + 0.8, S.y0 + 1.15, S.b1 - 3.05, S.a1 - 0.8, S.y0 + 2.2, S.b1 - 2.95, { c: 0xd0e0e8 }); S.F.col(S.C, S.a0 + 0.8, S.y0 + 1.15, S.b1 - 3.05, S.a1 - 0.8, S.y0 + 2.2, S.b1 - 2.95); const [x, z] = S.F.at(S.mid, S.b1 - 0.3); prim(S.G, 'cyl', x, S.y0 + 1.4, z - 0.0, 1.2, 0.25, 1.2, 0, 0xb8b8b0, L.metal); for (const a of [S.a0 + 1.4, S.a1 - 1.4]) { const [px, pz] = S.F.at(a, S.b0 + 2.5); prim(S.G, 'cyl', px, S.y0, pz, 0.35, S.h - 0.3, 0.35, 0, 0xf0e8d8, L.marble); sb(S.C, px - 0.35, 0, pz - 0.35, px + 0.35, S.h, pz + 0.35); } FURN.rug(S, S.mid - 1.2, S.b0 + 0.6, S.mid + 1.2, S.b1 - 3.6, 0x8a2a2a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 2) }, { k: 'vault', at: S.F.at(S.mid, S.b1 - 0.8) }); },
     police(S) { FURN.counter(S, S.mid - 2.5, S.b1 - 3, S.mid + 2.5, S.b1 - 2.2, 0x5a5a5a, 0x3a4a6a, 1.2); for (let a = S.a0 + 1; a < S.a1 - 1; a += 1.0) FURN.chair(S, a, S.b0 + 1, 0x3a4a6a); FURN.poster(S, S.mid, S.b1 - 0.02, 2.4, 0x2a3a6a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.4) }); },
     fire(S) { const [x, z] = S.F.at(S.mid, (S.b0 + S.b1)/2); box(S.G, x - 1.3, S.y0 + 0.4, z - 4, x + 1.3, S.y0 + 2.9, z + 4, { c: 0xd8282a, l: L.plain }); for (const s of [-1, 1]) for (const q of [-2.6, 2.6]) prim(S.G, 'cyl', x + s*1.3, S.y0 + 0.5, z + q, 0.5, 0.35, 0.5, 0, 0x1a1a1a, L.plain); box(S.G, x - 1.2, S.y0 + 2.9, z - 3.5, x + 1.2, S.y0 + 3.1, z + 3.5, { c: 0xc0c0c0, l: L.metal }); sb(S.C, x - 1.3, 0, z - 4, x + 1.3, 3.1, z + 4); },
     museum(S) { const [x, z] = S.F.at(S.mid, (S.b0 + S.b1)/2 + 1); box(S.G, x - 3, S.y0, z - 1.5, x + 3, S.y0 + 0.5, z + 1.5, { c: 0x5a4a3a, l: L.marble }); sb(S.C, x - 3, 0, z - 1.5, x + 3, 0.65, z + 1.5);
@@ -648,14 +677,14 @@ function CITYGEN(WORKER) {
     cinema(S) { FURN.counter(S, S.a0 + 0.6, S.b1 - 2.4, S.mid + 1, S.b1 - 1.6, 0x6a1a24, 0xd8b048); FURN.machine(S, S.a0 + 1.4, S.b1 - 0.6, 1.0, 0.8, 1.8, 0xf0d040, 0xfff0b0); for (let a = S.a0 + 1; a < S.a1 - 0.8; a += 1.3) FURN.poster(S, a, S.b0 + 0.32, 2.0, [0xd83a3a, 0x2a3a8a, 0xe8c040, 0x3a8a5a][Math.floor(S.r()*4)]); FURN.rug(S, S.mid - 1.5, S.b0 + 0.6, S.mid + 1.5, S.b1 - 0.6, 0xa81a2a); S.spots.push({ k: 'clerk', at: S.F.at(S.a0 + 1.6, S.b1 - 1.1) }); },
     hospital(S) { FURN.counter(S, S.mid - 3, S.b1 - 3, S.mid + 3, S.b1 - 2.3, 0xe8ecec, 0x3a8ab8, 1.1); for (let a = S.a0 + 1; a < S.a1 - 1; a += 0.9) FURN.chair(S, a, S.b0 + 1.4, 0x3a8ab8); for (let a = S.a0 + 1; a < S.a1 - 1; a += 0.9) FURN.chair(S, a, S.b0 + 2.6, 0x3a8ab8); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.6) }); },
     school(S) { for (let a = S.a0 + 1.4; a < S.a1 - 1; a += 1.6) for (let b = S.b0 + 1.6; b < S.b1 - 3; b += 1.6) { FURN.counter(S, a - 0.4, b - 0.3, a + 0.4, b + 0.3, 0x9a8a6a, 0xd8c8a0, 0.75); FURN.chair(S, a, b + 0.6, 0x3a5a8a); } S.F.bx(S.G, S.mid - 2.5, S.y0 + 0.9, S.b1 - 0.05, S.mid + 2.5, S.y0 + 2.3, S.b1, { c: 0x2a4a3a }); },
-    tower(S) { FURN.counter(S, S.mid - 3, S.b1 - 4, S.mid + 3, S.b1 - 3.2, 0x3a3a3a, 0x1a1a1a, 1.1); for (const a of [S.a0 + 3, S.a1 - 3]) FURN.plant(S, a, S.b0 + 2, 1.8); for (let a = S.a0 + 2; a < S.a1 - 2; a += 3) { const [x, z] = S.F.at(a, S.b1 - 0.4); box(S.G, x - 0.8, S.y0, z - 0.1, x + 0.8, S.y0 + 2.6, z + 0.1, { c: 0xc8b070, l: L.metal, e: 30 }); } S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 2.6) }, { k: 'lift', at: S.F.at(S.mid, S.b1 - 1) }); },
+    tower(S) { FURN.counter(S, S.mid - 3, S.b1 - 4, S.mid + 3, S.b1 - 3.2, 0x3a3a3a, 0x1a1a1a, 1.1); for (const a of [S.a0 + 3, S.a1 - 3]) FURN.plant(S, a, S.b0 + 2, 1.8); for (let a = S.a0 + 2; a < S.a1 - 2; a += 3) { const [x, z] = S.F.at(a, S.b1 - 0.4); box(S.G, x - 0.8, S.y0, z - 0.1, x + 0.8, S.y0 + 2.6, z + 0.1, { c: 0xc8b070, l: L.metal, e: 30 }); sb(S.C, x - 0.8, 0, z - 0.1, x + 0.8, S.y0 + 2.6, z + 0.1); } S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 2.6) }, { k: 'lift', at: S.F.at(S.mid, S.b1 - 1) }); },
     hotel(S) { ROOMS.tower(S); FURN.rug(S, S.mid - 2, S.b0 + 0.6, S.mid + 2, S.b1 - 5, 0x6a1a24); for (let a = S.a0 + 2; a < S.a1 - 2; a += 4) { FURN.chair(S, a, S.b0 + 3, 0x6a2a3a); FURN.chair(S, a + 1, S.b0 + 3, 0x6a2a3a); } },
     spire(S) { ROOMS.tower(S); const [x, z] = S.F.at(S.mid, (S.b0 + S.b1)/2 - 1); prim(S.G, 'cyl', x, S.y0, z, 1.6, 0.6, 1.6, 0, 0xc0c8d0, L.metal); prim(S.G, 'cone', x, S.y0 + 0.6, z, 0.6, 4, 0.6, 0, 0xd8e0e8, L.metal, 60); sb(S.C, x - 1.6, 0, z - 1.6, x + 1.6, 0.8, z + 1.6); },
     market(S) { for (let a = S.a0 + 2; a < S.a1 - 2; a += 4.5) for (let b = S.b0 + 2.5; b < S.b1 - 2; b += 4.5) { FURN.counter(S, a - 1.4, b - 0.6, a + 1.4, b + 0.6, 0x7a5a3a, 0x9a7a4a, 0.9); for (let k = 0; k < 8; k++) { const [x, z] = S.F.at(a - 1.2 + k*0.34, b); prim(S.G, 'ball', x, S.y0 + 1.0, z, 0.14, 0.12, 0.3, 0, [0xd83a2a, 0xf0c030, 0x6ab83a, 0xe88a2a][Math.floor(S.r()*4)], L.plain); } S.F.bx(S.G, a - 1.6, S.y0 + 2.4, b - 0.9, a + 1.6, S.y0 + 2.5, b + 0.9, { c: [0xd83a2a, 0x2a7a4a, 0xf0e0c0][Math.floor(S.r()*3)], l: L.stripe }); } S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b0 + 3) }); },
     home(S) { /* a home's inside is the player's own: the game builds it (see THE HOMES) */ S.spots.push({ k: 'home', at: S.F.at(S.mid, (S.b0 + S.b1)/2), home: S.B.home }); },
   };
   // ---- the pavements: lamps, trees, benches, hydrants, bins, newspaper boxes and the lights at the corners ----
-  function streetProps(G, C, b, r, spots) {
+  function streetProps(G, C, b, r, spots, GL) {
     const e = BH - 1.1;   // a strip a metre in from the kerb
     for (const [ax, s] of [[0, -1], [0, 1], [1, -1], [1, 1]]) {
       for (let t = -BH + 4; t <= BH - 4; t += 2) {
@@ -663,6 +692,8 @@ function CITYGEN(WORKER) {
         if (holes.some(h => x > h.x0 - 1 && x < h.x1 + 1 && z > h.z0 - 1 && z < h.z1 + 1)) continue;
         if (b.d === 'park' && (t + 100) % 12 !== 4) continue;
         const k = ((t + BH) % 24 + 24) % 24, h0 = hash(Math.round(x), Math.round(z), 3);
+        const LB = (u0, y0, v0, u1, y1, v1, o, col, gm = G) => { const X0 = ax ? x + s*v0 : x + u0, X1 = ax ? x + s*v1 : x + u1, Z0 = ax ? z + u0 : z + s*v0, Z1 = ax ? z + u1 : z + s*v1;
+          const a = [Math.min(X0, X1), y0, Math.min(Z0, Z1), Math.max(X0, X1), y1, Math.max(Z0, Z1)]; if (o) box(gm, a[0], a[1], a[2], a[3], a[4], a[5], o); if (col) sb(C, a[0], a[1], a[2], a[3], a[4], a[5]); };
         if (k === 4) {   // a street lamp: a curved arm over the road. Its pool of light is drawn by the ground itself
           const ox = ax ? s*0.6 : 0, oz = ax ? 0 : s*0.6;
           prim(G, 'cyl', x, 0.15, z, 0.09, 6.2, 0.09, 0, 0x2a3034, L.metal); prim(G, 'cyl', x, 0.15, z, 0.16, 0.6, 0.16, 0, 0x2a3034, L.metal);
@@ -676,11 +707,23 @@ function CITYGEN(WORKER) {
           const t2 = Math.floor(h0*7);
           if (t2 === 0) { prim(G, 'cyl', x, 0.15, z, 0.18, 0.6, 0.18, 0, 0xd8a020, L.metal); prim(G, 'ball', x, 0.75, z, 0.18, 0.14, 0.18, 0, 0xd8a020, L.metal); sb(C, x - 0.2, 0, z - 0.2, x + 0.2, 0.85, z + 0.2); }   // hydrant
           else if (t2 === 1) { box(G, x - 0.3, 0.15, z - 0.3, x + 0.3, 1.05, z + 0.3, { c: 0x2a5a3a, l: L.metal }); sb(C, x - 0.3, 0, z - 0.3, x + 0.3, 1.05, z + 0.3); }   // a bin
-          else if (t2 === 2) { const bx2 = ax ? 0.5 : 1.0, bz2 = ax ? 1.0 : 0.5; box(G, x - bx2*0.9, 0.55, z - bz2*0.9, x + bx2*0.9, 0.62, z + bz2*0.9, { c: 0x6a4a2a, l: L.wood }); box(G, x - bx2*0.9 + (ax ? s*0.35 : 0), 0.62, z - bz2*0.9 + (ax ? 0 : s*0.35), x + bx2*0.9 + (ax ? s*0.45 : 0), 1.1, z + bz2*0.9 + (ax ? 0 : s*0.45), { c: 0x6a4a2a, l: L.wood }); for (const q of [-1, 1]) box(G, x - (ax ? 0.3 : bx2*0.85*q*-1 + 0.04) , 0.15, z - 0.04, x + 0.04, 0.55, z + 0.04, { c: 0x1a1a1a, l: L.metal }); sb(C, x - bx2, 0, z - bz2, x + bx2, 0.62, z + bz2); }   // a bench
+          else if (t2 === 2) {   // a bench, facing the road: slatted seat and back on two iron frames
+            const wd = { c: 0x6a4a2a, l: L.wood }, ir = { c: 0x1c1c1e, l: L.metal };
+            for (const v of [-0.4, -0.2, 0.0, 0.2]) LB(-0.9, 0.5, v, 0.9, 0.55, v + 0.17, wd);
+            for (const y of [0.66, 0.84]) LB(-0.9, y, -0.46, 0.9, y + 0.14, -0.4, wd);
+            for (const u of [-0.76, 0.71]) { LB(u, 0.15, -0.42, u + 0.05, 0.5, 0.36, ir); LB(u, 0.5, -0.48, u + 0.05, 1.0, -0.42, ir); }
+            LB(-0.9, 0, -0.46, 0.9, 0.55, 0.37, null, true); LB(-0.9, 0.55, -0.48, 0.9, 1.0, -0.38, null, true); }
           else if (t2 === 3) { box(G, x - 0.25, 0.15, z - 0.22, x + 0.25, 1.15, z + 0.22, { c: [0xd83a2a, 0x2a5ad8, 0xe8c030][Math.floor(h0*30) % 3], l: L.metal }); box(G, x - 0.2, 0.9, z - 0.23, x + 0.2, 1.1, z + 0.23, { c: 0xe8e8e0, l: L.plain }); sb(C, x - 0.25, 0, z - 0.22, x + 0.25, 1.15, z + 0.22); spots.push({ k: 'paper', at: [x, z] }); }   // a newspaper box
           else if (t2 === 4) { prim(G, 'cyl', x, 0.15, z, 0.04, 1.2, 0.04, 0, 0x3a3a3a, L.metal); box(G, x - 0.1, 1.2, z - 0.08, x + 0.1, 1.5, z + 0.08, { c: 0x5a5a5a, l: L.metal }); sb(C, x - 0.1, 0, z - 0.1, x + 0.1, 1.5, z + 0.1); }   // a parking meter
           else if (t2 === 5) { box(G, x - 0.25, 0.15, z - 0.25, x + 0.25, 1.1, z + 0.25, { c: 0x2a4a8a, l: L.metal }); box(G, x - 0.28, 1.1, z - 0.28, x + 0.28, 1.25, z + 0.28, { c: 0x2a4a8a, l: L.metal }); sb(C, x - 0.25, 0, z - 0.25, x + 0.25, 1.25, z + 0.25); }   // a mailbox
-          else { const bx2 = ax ? 1.0 : 1.6, bz2 = ax ? 1.6 : 1.0; box(G, x - bx2, 0.15, z - bz2, x + bx2, 2.4, z + bz2, { c: 0x2a3a3a, l: L.metal, skip: 0 }); box(G, x - bx2 + 0.1, 2.4, z - bz2 + 0.1, x + bx2 - 0.1, 2.5, z + bz2 - 0.1, { c: 0x4a5a5a, l: L.metal }); spots.push({ k: 'stop', at: [x, z] }); sb(C, x - bx2, 2.3, z - bz2, x + bx2, 2.5, z + bz2); }   // a bus shelter's roof
+          else {   // a bus shelter: a roof on four posts, frosted panes behind and at the ends, a lit advert, a bench inside. Open to the road
+            const fr = { c: 0x2a3034, l: L.metal }, pane = { c: 0xc8dce4 };
+            LB(-1.6, 2.3, -1.0, 1.6, 2.42, 1.0, { c: 0x2a3a3a, l: L.metal, top: { c: 0x4a5a5a, l: L.metal } }, true);
+            LB(-1.52, 0.25, -1.0, 1.52, 2.3, -0.96, pane, true, GL); LB(-1.6, 0.25, -0.94, -1.56, 2.3, 0.35, pane, true, GL); LB(1.56, 0.25, -0.94, 1.6, 2.3, 0.35, pane, true, GL);
+            for (const u of [-1.6, 1.54]) for (const v of [-1.0, 0.94]) LB(u, 0.15, v, u + 0.06, 2.3, v + 0.06, fr);
+            LB(1.55, 0.7, -0.85, 1.555, 1.95, 0.2, { c: 0xf0e4c8, l: L.plain, e: 150 });
+            LB(-1.2, 0.45, -0.92, 1.2, 0.5, -0.55, fr); LB(-1.2, 0, -0.92, 1.2, 0.5, -0.55, null, true);
+            spots.push({ k: 'stop', at: [x, z] }); }
         }
       }
     }
@@ -753,7 +796,7 @@ function CITYGEN(WORKER) {
     const hl = len/2; for (const [a, b2, n] of [[[-hw, -hw], [-hw, hw], [-1, 0, 0]], [[hw, hw], [hw, -hw], [1, 0, 0]], [[-hw, hw], [hw, hw], [0, ca, -sa]], [[hw, -hw], [-hw, -hw], [0, -ca, sa]]]) quad(G, P2(a[0], -hl, a[1]), P2(b2[0], -hl, b2[1]), P2(b2[0], hl, b2[1]), P2(a[0], hl, a[1]), n, c, [L.metal, 0, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
   }
   function yard(G, C, b, r) {   // the yards of the works: tanks, pipes, pallets
-    for (let i = 0; i < 3; i++) { const x = b.cx + 14 + r()*14, z = b.cz - 20 + i*14, s = 3 + r()*2; prim(G, 'cyl', x, 0.15, z, s, 6 + r()*6, s, 0, [0xd8d8d0, 0xb8c0c8, 0xc8b8a0][Math.floor(r()*3)], L.metal); sb(C, x - s, 0, z - s, x + s, 12, z + s); }
+    for (let i = 0; i < 3; i++) { const x = b.cx + 14 + r()*14, z = b.cz - 20 + i*14, s = 3 + r()*2, th = 6 + r()*6; prim(G, 'cyl', x, 0.15, z, s, th, s, 0, [0xd8d8d0, 0xb8c0c8, 0xc8b8a0][Math.floor(r()*3)], L.metal); sbCyl(C, x, 0, z, s, th + 0.15); }
     box(G, b.cx - 30, 4, b.cz + 28, b.cx + 30, 4.6, b.cz + 28.6, { c: 0x8a8a88, l: L.metal }); sb(C, b.cx - 30, 4, b.cz + 28, b.cx + 30, 4.6, b.cz + 28.6);
   }
   // ---- stairs down to the subway, under their own little roof ----
@@ -814,7 +857,7 @@ function CITYGEN(WORKER) {
       landmarks.push({ n: 'KESTREL BRIDGE', x, z: (za + zb)/2, y: 80 }); }
     // round the city: a low wooded ridge, so the edge of the world is hills, not nothing
     const r = rng(99);
-    for (let i = 0; i < 90; i++) { const a = i/90*Math.PI*2, R = 900 + r()*260, x = Math.cos(a)*R*1.05, z = Math.sin(a)*R - 60; if (z > SEA_Z - 30) continue; const s = 90 + r()*130; prim(G, 'ball', x, -s*0.55, z, s*1.4, s, s*1.2, r()*6, [0x5a7a4a, 0x4e6e42, 0x66804e][i % 3], L.grass, 0, 0, 200); }
+    for (let i = 0; i < 90; i++) { const a = i/90*Math.PI*2, R = 900 + r()*260, x = Math.cos(a)*R*1.05, z = Math.sin(a)*R - 60; if (z > SEA_Z - 30) continue; const s = 90 + r()*130; prim(G, 'ball', x, -s*0.55, z, s*1.4, s, s*1.2, r()*6, [0x3e5634, 0x4a5c38, 0x55603e, 0x46583a][i % 4], L.grass, 0, 0, 200); }
     return { g: pack(G, false), boxes: new Float32Array(C) };
   }
   // the coarse solid shapes of the whole city, for everything you can bump into before its block has loaded
@@ -882,15 +925,38 @@ const texReady = (async () => {
 // Windows aren't modelled: the shader works them out from where on the wall it is (the wall's own metres along and up), and looks
 // into a room behind each one (a box with a floor, ceiling and back wall, its own colour and its own light), so every window has a
 // room behind it at the cost of a few sums. The roads paint their own lines and crossings, and the street lamps light pools on the ground.
-const CITY_U = { uTex: { value: TEX_ARR }, uAvg: { value: TEX_AVG }, uSc: { value: TEX_SC }, uNight: { value: 0 }, uHor: { value: new THREE.Color() }, uZen: { value: new THREE.Color() }, uMask: { value: null }, uTime: { value: 0 }, uHeat: { value: new THREE.Vector4(0, -100, 0, 0) } };
+// how each surface behaves under light: roughness (0 mirror .. 1 chalk), relief (how deep its grain looks), and whether its picture
+// can be broken up by a second turned copy (only the ones with no lines in them: bricks and tiles have to stay in their rows)
+const SURF = { asph: [0.82, 0.7, 1], pave: [0.78, 0.9, 0], brick: [0.88, 1.5, 0], ashlar: [0.74, 1.2, 0], stucco: [0.9, 0.7, 1], conc: [0.84, 0.6, 1], block: [0.84, 1.1, 0], painted: [0.68, 0.18, 1],
+  roof: [0.8, 1.0, 0], tile: [0.3, 0.5, 0], parquet: [0.42, 0.35, 0], carpet: [1, 0.45, 1], lino: [0.38, 0.12, 1], ctile: [0.24, 0.45, 0], panel: [0.58, 0.5, 0], corr: [0.45, 1.0, 0], damask: [0.9, 0.2, 0],
+  stripe: [0.8, 0.12, 0], epoxy: [0.32, 0.12, 1], grass: [0.95, 1.3, 1], wood: [0.58, 0.6, 0], metal: [0.32, 0.25, 1], dirt: [1, 1.0, 1], plain: [0.6, 0.1, 1], cobble: [0.68, 1.5, 0], marble: [0.14, 0.15, 0] };
+const TEX_SURF = LAYERS.map(l => new THREE.Vector3(...(SURF[l[0]] || [0.8, 0.5, 0])));
+// ground shade: how much of the sky each bit of pavement loses to the buildings beside it (a blurred map of the city from above,
+// worked out once). It's the darkening along the foot of every wall that makes a street look like it's standing on the ground
+const AO_MAP = (() => {
+  const N = 1024, P = CITY.P, BH = CITY.BH, x0 = CITY.BI0*P - BH - 40, x1 = (CITY.BI1 + 1)*P + BH + 40, z0 = CITY.BJ0*P - BH - 40, z1 = CITY.BJ1*P + BH + 40, S = Math.max(x1 - x0, z1 - z0);
+  const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d', { willReadFrequently: true }), k = N/S;
+  x.fillStyle = '#000'; x.fillRect(0, 0, N, N); x.fillStyle = '#fff'; for (const B of CITY.buildings) x.fillRect((B.x0 - x0)*k, (B.z0 - z0)*k, (B.x1 - B.x0)*k, (B.z1 - B.z0)*k);
+  const solid = x.getImageData(0, 0, N, N).data; x.filter = 'blur(' + Math.max(1.5, 2.2*k) + 'px)'; x.drawImage(c, 0, 0); x.filter = 'none';
+  const img = x.getImageData(0, 0, N, N), d = img.data, out = new Uint8Array(N*N*4);
+  for (let i = 0; i < d.length; i += 4) out[i] = solid[i] > 127 ? 0 : d[i];   // (only outside the walls: inside, the floor is a room's)
+  const T = new THREE.DataTexture(out, N, N, THREE.RGBAFormat); T.magFilter = T.minFilter = THREE.LinearFilter; T.needsUpdate = true;
+  return { T, r: new THREE.Vector3(x0, z0, 1/S) };
+})();
+const CITY_U = { uTex: { value: TEX_ARR }, uAvg: { value: TEX_AVG }, uSc: { value: TEX_SC }, uSurf: { value: TEX_SURF }, uAO: { value: AO_MAP.T }, uAOr: { value: AO_MAP.r }, uSunD: { value: new V3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uNight: { value: 0 }, uHor: { value: new THREE.Color() }, uZen: { value: new THREE.Color() }, uMask: { value: null }, uTime: { value: 0 }, uHeat: { value: new THREE.Vector4(0, -100, 0, 0) } };
 const MASK = new THREE.DataTexture(new Uint8Array(256*4), 256, 1, THREE.RGBAFormat); MASK.needsUpdate = true; CITY_U.uMask.value = MASK;
 const CITY_GLSL = `
-uniform highp sampler2DArray uTex; uniform vec3 uAvg[${LAYERS.length}]; uniform float uSc[${LAYERS.length}]; uniform float uNight, uTime; uniform vec3 uHor, uZen; uniform vec4 uHeat;
+uniform highp sampler2DArray uTex; uniform vec3 uAvg[${LAYERS.length}]; uniform float uSc[${LAYERS.length}]; uniform vec3 uSurf[${LAYERS.length}]; uniform float uNight, uTime; uniform vec3 uHor, uZen; uniform vec4 uHeat;
+uniform sampler2D uAO; uniform vec3 uAOr, uSunD, uSunC;
+float gRough = 0.9, gAO = 1.0, gH = 0.0, gBmp = 0.0;
 varying vec4 vCol; varying vec4 vM; varying vec2 vUv2; varying vec3 vWP; varying vec3 vWN;
 float ch1(vec3 p) { p = fract(p*0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y)*p.z); }
 float cn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); float a = ch1(vec3(i, 7.0)), b = ch1(vec3(i + vec2(1, 0), 7.0)), c = ch1(vec3(i + vec2(0, 1), 7.0)), d = ch1(vec3(i + vec2(1, 1), 7.0)); return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
 // the reflection of the sky in glass
-vec3 skyRef(vec3 r) { float y = clamp(r.y, -0.2, 1.0); vec3 s = mix(uHor, uZen, pow(max(y, 0.0), 0.6)); return y < 0.0 ? mix(uHor*0.55, uHor, 1.0 + y*5.0) : s; }
+vec3 skyRef(vec3 r) { float y = clamp(r.y, -0.2, 1.0); vec3 s = mix(uHor, uZen, pow(max(y, 0.0), 0.6)); s = y < 0.0 ? mix(uHor*0.55, uHor, 1.0 + y*5.0) : s;
+  float a = atan(r.z, r.x)*9.0, sk = (floor(cn2(vec2(a, 1.3))*6.0)/6.0)*0.22 + cn2(vec2(a*3.7, 5.1))*0.05 - 0.02;
+  if (y < sk) { float w = step(0.55, fract(a*4.0))*step(0.5, fract(y*40.0)); vec3 b = mix(uHor*0.42, vec3(0.05, 0.055, 0.07), uNight*0.7); s = b + vec3(1.0, 0.78, 0.5)*w*uNight*step(0.6, ch1(vec3(floor(a*4.0), floor(y*40.0), 3.0)))*0.6; }
+  return s; }
 // a room behind a window: p is where on the window (0-1 across, 0-1 up), v the view ray in the wall's own frame (across, up, into)
 vec3 room(vec2 p, vec3 v, vec2 size, float rnd, float lit, out float light) {
   vec3 d = vec3(v.x/size.x, v.y/size.y, v.z/2.8), o = vec3(p, 0.0);
@@ -917,6 +983,21 @@ vec4 winStyle(float w) {
   return vec4(2.2, 0.8, 3.2, 30.0);                    // 9 warehouse: a strip up high
 }
 `;
+const CITY_LIGHT = `varying vec3 vViewPosition;
+struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
+void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
+  float dotNL = saturate( dot( geometryNormal, directLight.direction ) );
+  vec3 irradiance = dotNL * directLight.color;
+  reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+  vec3 H = normalize( directLight.direction + geometryViewDir ); float a = max( gRough*gRough, 0.004 ), a2 = a*a, nh = saturate( dot( geometryNormal, H ) ), dd = nh*nh*( a2 - 1.0 ) + 1.0;
+  float F = 0.04 + 0.96*pow( 1.0 - saturate( dot( geometryViewDir, H ) ), 5.0 );
+  reflectedLight.directDiffuse += irradiance * min( a2/( 3.14159*dd*dd ), 60.0 ) * F * 0.25;
+}
+void RE_IndirectDiffuse_Lambert( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
+  reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+}
+#define RE_Direct RE_Direct_Lambert
+#define RE_IndirectDiffuse RE_IndirectDiffuse_Lambert`;
 const CITY_MATS = new Set();
 function cityMat(opts = {}) {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: !!opts.glass, opacity: opts.glass ? 0.38 : 1, depthWrite: !opts.glass, side: opts.side ?? THREE.FrontSide });
@@ -936,11 +1017,17 @@ vCol = aCol; vM = aM; vUv2 = uv; vWP = (modelMatrix*vec4(transformed, 1.0)).xyz;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + CITY_GLSL + WIN_GLSL).replace('#include <map_fragment>', `
 vec3 N = normalize(vWN), V = normalize(vWP - cameraPosition); int L = int(vM.x + 0.5); float wt = vM.y, sd = vM.z/255.0, em = vM.w;
 vec2 tuv = abs(N.y) > 0.5 ? vWP.xz : vUv2;
-vec3 tx = texture(uTex, vec3(tuv/uSc[L], float(L))).rgb/max(uAvg[L], vec3(0.04));
+vec3 SF = uSurf[L]; vec2 uvA = tuv/uSc[L]; vec3 traw = texture(uTex, vec3(uvA, float(L))).rgb;
+if (SF.z > 0.5) { float bl = smoothstep(0.3, 0.7, cn2(vWP.xz*0.11 + vWP.y*0.09 + 4.0)); traw = mix(traw, texture(uTex, vec3(mat2(0.8, -0.6, 0.6, 0.8)*uvA*0.57 + 0.31, float(L))).rgb, bl); }
+vec3 tx = traw/max(uAvg[L], vec3(0.04));
+gRough = SF.x; gH = dot(tx, vec3(0.333)); gBmp = SF.y*0.011*smoothstep(70.0, 15.0, length(vWP - cameraPosition));
 // big slow patches of weathering, so no two walls of the same stuff look the same
 float mac = cn2(vWP.xz*0.045 + vWP.y*0.07 + sd*40.0)*0.6 + cn2(vWP.xz*0.21 + vWP.y*0.3)*0.4;
 vec3 base = vCol.rgb*clamp(tx, 0.0, 2.5)*(0.84 + 0.32*mac);
-base *= mix(0.6, 1.0, vCol.a);                                           // the foot of a wall, in its own shade
+base *= mix(0.86, 1.0, vCol.a); gAO = mix(0.42, 1.0, vCol.a);              // the foot of a wall, in its own shade (mostly from the sky's light)
+if (N.y > 0.5 && vWP.y < 1.2) { float o = texture2D(uAO, (vWP.xz - uAOr.xy)*uAOr.z).r; gAO *= 1.0 - o*0.75; base *= 1.0 - o*0.22; }
+// rain streaks down the walls and a band of grime along the bottom: old buildings are never one clean colour
+if (abs(N.y) < 0.5 && wt < 19.5) { float stk = cn2(vec2(vUv2.x*2.6 + sd*31.0, vUv2.y*0.09)); base *= 1.0 - 0.16*smoothstep(0.58, 0.9, stk)*smoothstep(0.0, 6.0, vUv2.y); base *= 1.0 - 0.18*exp(-max(vUv2.y, 0.0)*1.4); }
 vec3 cEm = vec3(0.0);
 if (em > 0.5) cEm = base*(em > 127.5 ? (em - 127.5)/64.0 : em/127.0*uNight*2.0);
 #ifdef GLASS
@@ -964,6 +1051,8 @@ if (wt > 0.5 && wt < 19.5 && abs(N.y) < 0.5) {
     vec3 warm = mix(vec3(1.0, 0.78, 0.5), vec3(0.85, 0.92, 1.0), step(0.7, fract(rnd*5.3)));
     // blinds and curtains: some drawn, some half way
     float cur = fract(rnd*11.7); if (cur > 0.6) { float k = step(p.y, 1.0 - (cur - 0.6)*2.0) * 0.0 + step(1.0 - (cur - 0.6)*2.0, p.y); rc = mix(rc, vec3(0.75, 0.7, 0.6)*mix(0.6, 1.1, rnd), k*0.9); }
+    float rev = mix(0.5, 1.0, smoothstep(0.0, 0.14, 1.0 - p.y))*mix(0.72, 1.0, smoothstep(0.0, 0.07, min(p.x, 1.0 - p.x)));
+    rc *= rev; gRough = 0.08;
     float fr = pow(1.0 - clamp(abs(dot(V, N)), 0.0, 1.0), 4.0)*0.85 + 0.08;
     vec3 refl = skyRef(reflect(V, N));
     vec3 inside = rc*(0.05 + 0.25*(1.0 - uNight));
@@ -987,23 +1076,42 @@ if (wt > 19.5 && N.y > 0.5) {
   base = mix(base, paint*(0.65 + 0.35*tx.r), pk*smoothstep(0.25, 0.55, wear));
   float mh = length(mod(vWP.xz + vec2(17.0, 29.0), vec2(80.0, 37.0)) - vec2(2.5, 18.0)); if (mh < 0.42) base = vec3(0.12)*(0.7 + 0.5*step(0.5, fract(mh*12.0)));
   base *= 0.85 + 0.3*cn2(vWP.xz*0.15);
+  // oil darkens the middle of each lane; rain stands in the dips (glossy, and they mirror the sky and the street)
+  float pud = cn2(vWP.xz*0.23 + 11.0)*0.7 + cn2(vWP.xz*0.9)*0.3; float pk2 = smoothstep(0.68, 0.74, pud);
+  base *= mix(1.0, 0.5, pk2); gRough = mix(gRough, 0.12, pk2); gBmp *= 1.0 - pk2;
 }
+if (N.y > 0.5 && wt < 19.5 && vWP.y < 0.4 && (L == 1 || L == 24)) { float pud = cn2(vWP.xz*0.31 + 5.0); float pk2 = smoothstep(0.72, 0.78, pud); base *= mix(1.0, 0.7, pk2); gRough = mix(gRough, 0.1, pk2); }
+// roofs: tar patches, old repairs and soot, darker than they'd be new; lawns: worn, sun-bleached and lush patches
+if (N.y > 0.5 && vWP.y > 2.5 && wt < 19.5 && L != 19) { float rf = cn2(vWP.xz*0.07 + sd*13.0); base *= mix(0.42, 0.78, rf)*(0.8 + 0.2*cn2(vWP.xz*0.8 + 3.0)); gRough = min(1.0, gRough + 0.1); }
+if (N.y > 0.5 && (L == 1 || L == 5)) base *= 0.84 + 0.12*cn2(vWP.xz*0.13 + 7.0);
+if (L == 19 && vCol.a > 0.99) { float g1 = cn2(vWP.xz*0.045 + 2.0), g2 = cn2(vWP.xz*0.21); base *= mix(vec3(0.6, 0.66, 0.5), vec3(0.92, 0.84, 0.62), g1)*(0.72 + 0.28*g2); }
+// the leaves of the trees: clumps of light and dark, and the sun shining through them from behind
+if (L == 19 && vWP.y > 1.6) { float lf = cn2(vWP.xz*3.1 + vWP.y*2.7)*0.6 + cn2(vWP.xz*9.0 + vWP.y*7.0)*0.4; base *= (0.55 + lf*0.5)*vec3(0.78, 0.86, 0.66); gBmp *= 2.2; cEm += base*uSunC*0.05*pow(max(dot(V, uSunD), 0.0), 3.0); }
 // ---- the street lamps' pools of light (and their glow up the nearest walls) ----
 if (uNight > 0.01 && vWP.y < 10.0 && vWP.y > -0.5) {
   vec2 m = mod(vWP.xz, 80.0); float pool = 0.0;
   for (int a = 0; a < 2; a++) {
     float across = a == 0 ? m.x : m.y, along = a == 0 ? m.y : m.x;
-    float dl = min(abs(across - 4.54), abs(across - 75.46));
-    float t1 = min(min(abs(along - 9.0), abs(along - 33.0)), min(abs(along - 57.0), abs(along - 89.0))); t1 = min(t1, abs(along + 15.0));
-    float d2 = dl*dl + t1*t1, hy = max(vWP.y, 0.0);
-    pool += exp(-d2*0.06)*(1.0 + 0.0*hy)*exp(-hy*0.25);
+    float dl = abs(across - 4.54) < abs(across - 75.46) ? across - 4.54 : across - 75.46;
+    float t1 = along - 9.0; for (int c = 1; c < 5; c++) { float q = along - (c == 1 ? 33.0 : c == 2 ? 57.0 : c == 3 ? 89.0 : -15.0); if (abs(q) < abs(t1)) t1 = q; }
+    float hh = 6.05 - vWP.y, d2 = dl*dl + t1*t1 + hh*hh;
+    vec3 toL = (a == 0 ? vec3(-dl, hh, -t1) : vec3(-t1, hh, -dl))/sqrt(d2);
+    pool += 48.0*max(dot(N, toL), 0.0)*smoothstep(0.15, 0.75, toL.y)/(d2 + 3.0)*smoothstep(24.0, 7.0, sqrt(d2));   // (shielded: it only throws light down)
   }
-  cEm += base*vec3(1.0, 0.78, 0.48)*pool*uNight*1.6;
+  cEm += base*vec3(1.0, 0.71, 0.42)*pool*uNight*1.15;
+  float spl = pool*uNight*(1.0 - gRough)*(1.0 - gRough); cEm += vec3(1.0, 0.75, 0.5)*spl*0.35*step(0.5, N.y);
 }
 // ---- the heat glow round a hero's power (scorch marks, a burning building) ----
 if (uHeat.w > 0.0) { float hd = length(vWP - uHeat.xyz); cEm += vec3(1.0, 0.45, 0.12)*uHeat.w*exp(-hd*hd*0.02); }
+if (!(wt > 0.5 && wt < 19.5 && abs(N.y) < 0.5) || gRough > 0.1) { float fe = 0.04 + 0.96*pow(1.0 - clamp(abs(dot(V, N)), 0.0, 1.0), 5.0); float gl = (1.0 - gRough)*(1.0 - gRough);
+  cEm += skyRef(reflect(V, N))*fe*gl*mix(0.25, 1.0, gAO)*(1.0 - uNight*0.75)*0.6; }
 diffuseColor.rgb = base;
-`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += cEm;');
+`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += cEm;')
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition); vec2 dH = vec2(dFdx(gH), dFdy(gH))*gBmp; vec3 R1 = cross(dpy, normal), R2 = cross(normal, dpx); float det = dot(dpx, R1)*faceDirection;
+  if (gBmp > 0.0) normal = normalize(abs(det)*normal - sign(det)*(dH.x*R1 + dH.y*R2)); }`)
+    .replace('#include <lights_lambert_pars_fragment>', CITY_LIGHT)
+    .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= gAO;');
   };
   m.customProgramCacheKey = () => 'city' + (opts.far ? 'F' : '') + (opts.glass ? 'G' : '');
   CITY_MATS.add(m);
@@ -1041,15 +1149,39 @@ const cityRoot = new THREE.Group(); scene.add(cityRoot);
 const FAR = [];
 const sea = (() => {
   const g = new THREE.PlaneGeometry(9000, 9000, 1, 1).rotateX(-Math.PI/2); g.translate(0, WATER_Y, 4500 + CITY.SEA_Z + 3);
-  const m = new THREE.MeshLambertMaterial({ color: 0x1e4a5a, transparent: true, opacity: 0.94 });
+  const m = new THREE.MeshLambertMaterial({ color: 0x0c2630, transparent: true, opacity: 0.96 });
   m.onBeforeCompile = sh => { Object.assign(sh.uniforms, CITY_U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP2;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP2 = (modelMatrix*vec4(transformed,1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP2; uniform float uNight, uTime; uniform vec3 uHor, uZen;\nfloat wv(vec2 p){ return sin(p.x)*sin(p.y*1.3 + p.x*0.4); }').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      vec2 p = vWP2.xz; float t = uTime; vec3 n = normalize(vec3(wv(p*0.35 + t*0.6)*0.12 + wv(p*1.3 - t)*0.05 + wv(p*3.7 + t*1.7)*0.02, 1.0, wv(p.yx*0.31 - t*0.5)*0.12 + wv(p.yx*1.7 + t*1.2)*0.05));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP2; uniform float uNight, uTime; uniform vec3 uHor, uZen;\nuniform vec3 uSunD, uSunC;\nvec2 wg(vec2 p, vec2 d, float k, float t){ float ph = dot(p, d)*k + t; return d*cos(ph)*k; }').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      vec2 p = vWP2.xz; float t = uTime, dist = length(vWP2 - cameraPosition), fd = exp(-dist*0.004), fd2 = exp(-dist*0.02);
+      vec2 g = wg(p, vec2(0.96, 0.28), 0.21, t*0.9)*0.5 + wg(p, vec2(-0.6, 0.8), 0.33, t*1.15)*0.35 + wg(p, vec2(0.2, -0.98), 0.47, t*1.4)*0.25
+             + (wg(p, vec2(0.83, -0.56), 1.13, t*2.1)*0.12 + wg(p, vec2(-0.93, -0.37), 1.71, t*2.6)*0.08)*fd + (wg(p, vec2(0.45, 0.89), 3.9, t*4.0)*0.03 + wg(p, vec2(-0.7, 0.71), 5.3, t*4.6)*0.02)*fd2;
+      vec3 n = normalize(vec3(-g.x*0.35*fd, 1.0, -g.y*0.35*fd));
       vec3 V = normalize(vWP2 - cameraPosition), r = reflect(V, n); float fr = 0.02 + 0.98*pow(1.0 - max(dot(-V, n), 0.0), 5.0);
       vec3 sk = mix(uHor, uZen, pow(max(r.y, 0.0), 0.6));
-      totalEmissiveRadiance += sk*fr*0.9 + vec3(1.0, 0.8, 0.5)*pow(max(dot(r, normalize(vec3(0.3, 0.5, -0.8))), 0.0), 200.0)*(1.0 - uNight)*2.0;`); };
+      vec3 deep = vec3(0.012, 0.05, 0.065)*(1.0 - uNight*0.8);
+      totalEmissiveRadiance += deep*(1.0 - fr) + sk*fr*0.85 + uSunC*pow(max(dot(r, uSunD), 0.0), 380.0)*1.6;`); };
   const s = new THREE.Mesh(g, m); s.renderOrder = 1; scene.add(s); return s;
+})();
+// ----- the street lamps at night: a soft glow round every lamp head in the city (one draw for all of them; far off they're the
+// strings of lights along the avenues) -----
+const LAMP_GLOW = (() => {
+  const P = [], BH = CITY.BH, e = BH - 1.1;
+  for (const b of CITY.blocks) for (const [ax, s] of [[0, -1], [0, 1], [1, -1], [1, 1]]) for (let t = -BH + 4; t <= BH - 4; t += 2) {
+    const x = ax ? b.cx + s*e : b.cx + t, z = ax ? b.cz + t : b.cz + s*e;
+    if (CITY.holes.some(h => x > h.x0 - 1 && x < h.x1 + 1 && z > h.z0 - 1 && z < h.z1 + 1)) continue;
+    if (b.d === 'park' && (t + 100) % 12 !== 4) continue;
+    if (((t + BH) % 24 + 24) % 24 !== 4) continue;
+    P.push(x + (ax ? s*0.6 : 0)*2.6, 6.0, z + (ax ? 0 : s*0.6)*2.6);
+  }
+  const n = P.length/3, g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(P), 3)); g.instanceCount = n;
+  const m = new THREE.ShaderMaterial({ uniforms: { uNight: CITY_U.uNight }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    vertexShader: `attribute vec3 aP; varying vec2 vQ; varying float vK; uniform float uNight;
+      void main(){ vec4 c = viewMatrix*vec4(aP, 1.0); float d = -c.z; vQ = position.xy; vK = uNight*clamp(1.4 - d*0.0016, 0.25, 1.0);
+        float sz = 0.75 + d*0.004; c.xy += position.xy*sz; gl_Position = projectionMatrix*c; if (uNight < 0.02) gl_Position = vec4(0.0, 0.0, -2.0, 1.0); }`,
+    fragmentShader: `varying vec2 vQ; varying float vK; void main(){ float r = dot(vQ, vQ); float a = exp(-r*5.0)*0.9 + exp(-r*28.0)*1.4; gl_FragColor = vec4(vec3(1.0, 0.74, 0.45)*a*vK, 1.0); }` });
+  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 3; scene.add(M); return M;
 })();
 let cityBuilt = false;
 async function buildCity() {
@@ -1134,6 +1266,7 @@ function signMesh(list) {
 }
 function cityTick(dt) {
   CITY_U.uNight.value = SKY.night; CITY_U.uTime.value = performance.now()/1000;
+  CITY_U.uSunD.value.copy(sunLight.position).sub(sunLight.target.position).normalize(); CITY_U.uSunC.value.copy(sunLight.color).multiplyScalar(sunLight.intensity);
   const day = 1 - SKY.night; CITY_U.uHor.value.copy(SKY.fog); CITY_U.uZen.value.setRGB(lerp(0.02, 0.22, day), lerp(0.03, 0.42, day), lerp(0.07, 0.82, day));
 }
 
@@ -3725,7 +3858,7 @@ function emHit(E, k, dmg, push, kind, stunS, mine) {
   // stunned or netted crooks go down to any hit
   if (o.stun > 0 && o.role === 'crook' && dmg > 0) dmg = 999;
   o.hp -= dmg; if (stunS) { o.stun = Math.max(o.stun, stunS); o.netted = kind === 'net'; }
-  o.v.addScaledVector(push, 1/o.big); if (push.y > 2) o.air = true;
+  if (o.v) { o.v.addScaledVector(push, 1/(o.big || 1)); if (push.y > 2) o.air = true; }   // (the runaway bus has no velocity of its own)
   burst(o.p, '#ffe6a0', 6, 3, 0.05, 0.3, 4);
   if (o.hp <= 0) { o.alive = false; o.state = 'down'; TARGETS.delete(o); sfx('ko', o.p); if (mine) missionStep('ko'); if (mine) gainXP(o.role === 'boss' ? 120 : 12, null); emCheck(E); }
 }

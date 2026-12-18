@@ -64,7 +64,8 @@ function CITYGEN(WORKER) {
     for (let i = 0; i < 3; i++) { const a = r()*6.28; rbox(G, x + Math.cos(a)*0.4, y + th*0.7, z + Math.sin(a)*0.4, 0.12, s*0.5, 0.12, a, 0x4a3a2c, L.wood); }
     const n = 5 + Math.floor(r()*3), base = pal[Math.floor(r()*pal.length)];
     for (let i = 0; i < n; i++) { const a = i/n*6.28 + r(), d = i ? s*0.55 : 0, hy = th + s*0.55 + (i ? (r() - 0.3)*s*0.6 : s*0.25), k = s*(i ? 0.55 + r()*0.25 : 0.75);
-      prim(G, 'ball', x + Math.cos(a)*d, y + hy, z + Math.sin(a)*d, k, k*0.85, k, r()*6, shade(base, 0.82 + (hy - th)/s*0.25 + r()*0.12), L.grass, 0, 0, hy > th + s*0.5 ? 235 : 170); }
+      const kx = k*(0.78 + r()*0.44), ky = k*(0.62 + r()*0.4), kz = k*(0.78 + r()*0.44);   // (lumpy, never a perfect ball)
+      prim(G, 'ball', x + Math.cos(a)*d*(0.85 + r()*0.4), y + hy, z + Math.sin(a)*d*(0.85 + r()*0.4), kx, ky, kz, r()*6, shade(base, 0.82 + (hy - th)/s*0.25 + r()*0.12), L.grass, 0, 0, hy > th + s*0.5 ? 235 : 170); }
   }
   function prim(G, sh, x, y, z, sx, sy, sz, ry, col, l = L.plain, e = 0, s = 0, ao = 255) {
     const T = SHAPE[sh], c = rgb(col), cs = Math.cos(ry), sn = Math.sin(ry);
@@ -278,7 +279,7 @@ function CITYGEN(WORKER) {
       const top = R.h, mid = W/2;
       toW(0, 0, W, Dp, top, y1);                                   // everything above the room
       if (rb > 0.01) toW(0, R.d + t, W, Dp, 0, top);                // everything behind it
-      toW(0, 0, ra, R.d + t, 0, top); toW(W - ra, 0, W, R.d + t, 0, top);   // the side walls
+      toW(0, 0, ra + t, R.d + t, 0, top); toW(W - ra - t, 0, W, R.d + t, 0, top);   // the side walls (as thick as the room's own walls inside)
       toW(ra, R.d, W - ra, R.d + t, 0, top);                        // the back wall
       if (B.house) { const [wa0, wa1, wy0, wy1] = houseWin(W); toW(ra, 0, mid - dw/2, t, 0, top); toW(mid + dw/2, 0, wa0, t, 0, top); toW(wa1, 0, W - ra, t, 0, top); toW(wa0, 0, wa1, t, 0, wy0); toW(wa0, 0, wa1, t, wy1, top); toW(mid - dw/2, 0, mid + dw/2, t, dh, top); toW(wa0 - 0.2, -0.45, wa1 + 0.2, 0, wy0 - 0.12, wy0); }
       else { toW(ra, 0, mid - dw/2, t, 0, top); toW(mid + dw/2, 0, W - ra, t, 0, top); toW(mid - dw/2, 0, mid + dw/2, t, dh, top); }   // the front, round the doorway
@@ -322,7 +323,7 @@ function CITYGEN(WORKER) {
   function roads() {
     const G = GB(), xs = [], zs = []; for (let i = BI0; i <= BI1 + 1; i++) xs.push(i*P); for (let j = BJ0; j <= BJ1; j++) zs.push(j*P);
     const zA = BJ0*P - BH - 2, zB = SEA_Z, xA = BI0*P - BH, xB = (BI1 + 1)*P + BH;
-    quad(G, [xA - 400, 0, zB], [xB + 400, 0, zB], [xB + 400, 0, zA - 400], [xA - 400, 0, zA - 400], [0, 1, 0], [118, 118, 122], [L.asph, 20, 0, 0], [[0, 0], [0, 0], [0, 0], [0, 0]]);
+    quad(G, [xA - 400, 0, zB], [xB + 400, 0, zB], [xB + 400, 0, zA - 400], [xA - 400, 0, zA - 400], [0, 1, 0], [86, 86, 90], [L.asph, 20, 0, 0], [[0, 0], [0, 0], [0, 0], [0, 0]]);
     // the quay along the sea
     box(G, xA - 400, -14, SEA_Z, xB + 400, 0.15, SEA_Z + 3, { c: 0xb0aca4, l: L.conc, top: { c: 0xc8c0b0, l: L.conc } });
     return pack(G, false);
@@ -333,7 +334,7 @@ function CITYGEN(WORKER) {
     const b = blocks[id], G = GB(), GL = GB(), GI = GB(), SG = [], C = [], spots = [], r = rng(id*104729 + 7);
     slab(G, b);
     for (const B of b.bs) { shell(G, B, true); if (B.room) interior(GI, GL, SG, C, B, spots, r); shellDetail(G, GL, SG, C, B, r); }
-    streetProps(G, C, b, r, spots);
+    streetProps(G, C, b, r, spots, GL);
     if (b.d === 'park') { park(G, b, true, C); parkProps(G, C, b, r); }
     if (b.sp === 'clock' || b.sp === 'hall' || b.sp === 'market' || b.sp === 'stadium') plaza(G, C, b, r);
     if (b.d === 'down') downPlaza(G, C, b, r);
@@ -344,6 +345,8 @@ function CITYGEN(WORKER) {
     return { id, g: pack(G, false), gl: pack(GL, false), gi: pack(GI, false), signs: SG, boxes: new Float32Array(C), spots };
   }
   const sb = (C, x0, y0, z0, x1, y1, z1) => C.push(x0, y0, z0, x1, y1, z1);
+  // something round: four overlapping boxes that hug a circle (one square box round it leaves its corners solid air)
+  const sbCyl = (C, x, y0, z, r, y1) => { r *= 0.97; for (const [a, c] of [[1, 0.42], [0.42, 1], [0.9, 0.64], [0.64, 0.9]]) C.push(x - a*r, y0, z - c*r, x + a*r, y1, z + c*r); };
   // ---- in a building's own frame: a across its front (left to right seen from the street), b in from the front wall, y up ----
   function frame(B) {
     const f = B.f, W = f[0] ? B.z1 - B.z0 : B.x1 - B.x0, Dp = f[0] ? B.x1 - B.x0 : B.z1 - B.z0;
@@ -450,14 +453,14 @@ function CITYGEN(WORKER) {
     },
     table(S, a, b, r0 = 0.45, c = 0xe8e0d0, chairs = 2, cc = 0xc83a2a) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.06, 0.72, 0.06, 0, 0x3a3a3a, L.metal); prim(S.G, 'cyl', x, S.y0 + 0.72, z, r0, 0.04, r0, 0, c, L.marble); S.F.col(S.C, a - r0*0.8, 0, b - r0*0.8, a + r0*0.8, 0.76, b + r0*0.8);
       for (let i = 0; i < chairs; i++) { const ang = i/chairs*Math.PI*2 + 0.4, ca = a + Math.cos(ang)*(r0 + 0.35), cb = b + Math.sin(ang)*(r0 + 0.35); FURN.chair(S, ca, cb, cc); } },
-    chair(S, a, b, c = 0xc83a2a) { S.F.bx(S.G, a - 0.2, S.y0 + 0.42, b - 0.2, a + 0.2, S.y0 + 0.47, b + 0.2, { c, l: L.plain }); for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) S.F.bx(S.G, a + p*0.17 - 0.02, S.y0, b + q*0.17 - 0.02, a + p*0.17 + 0.02, S.y0 + 0.42, b + q*0.17 + 0.02, { c: 0x2a2a2a, l: L.metal }); },
-    stool(S, a, b, c = 0xd83a2a) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.04, 0.7, 0.04, 0, 0xb0b0b0, L.metal); prim(S.G, 'cyl', x, S.y0 + 0.7, z, 0.2, 0.08, 0.2, 0, c, L.plain); },
-    booth(S, a0, b0, a1, c = 0xc83a2a) { const m = (a0 + a1)/2; for (const s of [-1, 1]) { S.F.bx(S.G, m + s*0.95 - 0.3, S.y0, b0, m + s*0.95 + 0.3, S.y0 + 0.45, b0 + 1.2, { c, l: L.plain }); S.F.bx(S.G, m + s*1.2 - 0.06, S.y0, b0, m + s*1.2 + 0.06, S.y0 + 1.1, b0 + 1.2, { c, l: L.plain }); } FURN.counter(S, m - 0.45, b0 + 0.1, m + 0.45, b0 + 1.1, 0x5a5a5a, 0xf0ece0, 0.75); },
+    chair(S, a, b, c = 0xc83a2a) { S.F.bx(S.G, a - 0.2, S.y0 + 0.42, b - 0.2, a + 0.2, S.y0 + 0.47, b + 0.2, { c, l: L.plain }); for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) S.F.bx(S.G, a + p*0.17 - 0.02, S.y0, b + q*0.17 - 0.02, a + p*0.17 + 0.02, S.y0 + 0.42, b + q*0.17 + 0.02, { c: 0x2a2a2a, l: L.metal }); S.F.col(S.C, a - 0.2, 0, b - 0.2, a + 0.2, 0.47 + S.y0, b + 0.2); },
+    stool(S, a, b, c = 0xd83a2a) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.04, 0.7, 0.04, 0, 0xb0b0b0, L.metal); prim(S.G, 'cyl', x, S.y0 + 0.7, z, 0.2, 0.08, 0.2, 0, c, L.plain); S.F.col(S.C, a - 0.17, 0, b - 0.17, a + 0.17, S.y0 + 0.78, b + 0.17); },
+    booth(S, a0, b0, a1, c = 0xc83a2a) { const m = (a0 + a1)/2; for (const s of [-1, 1]) { S.F.bx(S.G, m + s*0.95 - 0.3, S.y0, b0, m + s*0.95 + 0.3, S.y0 + 0.45, b0 + 1.2, { c, l: L.plain }); S.F.bx(S.G, m + s*1.2 - 0.06, S.y0, b0, m + s*1.2 + 0.06, S.y0 + 1.1, b0 + 1.2, { c, l: L.plain }); S.F.col(S.C, m + s*0.95 - 0.3, 0, b0, m + s*0.95 + 0.3, S.y0 + 0.45, b0 + 1.2); S.F.col(S.C, m + s*1.2 - 0.06, 0, b0, m + s*1.2 + 0.06, S.y0 + 1.1, b0 + 1.2); } FURN.counter(S, m - 0.45, b0 + 0.1, m + 0.45, b0 + 1.1, 0x5a5a5a, 0xf0ece0, 0.75); },
     rack(S, a0, b, a1, cols) { S.F.bx(S.G, a0, S.y0 + 1.5, b - 0.02, a1, S.y0 + 1.54, b + 0.02, { c: 0xc0c0c0, l: L.metal }); for (const a of [a0, a1]) S.F.bx(S.G, a - 0.02, S.y0, b - 0.02, a + 0.02, S.y0 + 1.54, b + 0.02, { c: 0xc0c0c0, l: L.metal });
       for (let x = a0 + 0.1; x < a1 - 0.1; x += 0.12) { const c = cols[Math.floor(S.r()*cols.length)], l = 0.7 + S.r()*0.5; S.F.bx(S.G, x, S.y0 + 1.5 - l, b - 0.22, x + 0.07, S.y0 + 1.48, b + 0.22, { c, l: L.stripe }); } S.F.col(S.C, a0, 0, b - 0.25, a1, 1.6, b + 0.25); },
     machine(S, a, b, w, d, hh, c, screen) { S.F.bx(S.G, a - w/2, S.y0, b - d/2, a + w/2, S.y0 + hh, b + d/2, { c, l: L.plain }); if (screen) S.F.bx(S.G, a - w*0.38, S.y0 + hh*0.6, b - d/2 - 0.01, a + w*0.38, S.y0 + hh*0.85, b - d/2, { c: screen, l: L.plain, e: 255 }); S.F.col(S.C, a - w/2, 0, b - d/2, a + w/2, hh, b + d/2); },
     case(S, a0, b0, a1, b1, goods) { S.F.bx(S.G, a0, S.y0, b0, a1, S.y0 + 0.85, b1, { c: 0x3a2a24, l: L.wood }); S.F.bx(S.GL, a0, S.y0 + 0.85, b0, a1, S.y0 + 1.15, b1, { c: 0xd0e0e8, l: L.plain }); for (let x = a0 + 0.15; x < a1 - 0.1; x += 0.3) S.F.bx(S.G, x, S.y0 + 0.86, (b0 + b1)/2 - 0.05, x + 0.1, S.y0 + 0.92, (b0 + b1)/2 + 0.05, { c: goods[Math.floor(S.r()*goods.length)], l: L.plain, e: 30 }); S.F.col(S.C, a0, 0, b0, a1, 1.15, b1); },
-    plant(S, a, b, s = 1) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.22*s, 0.4*s, 0.22*s, 0, 0xa85a3a, L.plain); prim(S.G, 'ball', x, S.y0 + 0.7*s, z, 0.4*s, 0.55*s, 0.4*s, 0, 0x4a8a3a, L.grass); },
+    plant(S, a, b, s = 1) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.22*s, 0.4*s, 0.22*s, 0, 0xa85a3a, L.plain); prim(S.G, 'ball', x, S.y0 + 0.7*s, z, 0.4*s, 0.55*s, 0.4*s, 0, 0x4a8a3a, L.grass); S.F.col(S.C, a - 0.22*s, 0, b - 0.22*s, a + 0.22*s, S.y0 + 0.4*s, b + 0.22*s); S.F.col(S.C, a - 0.3*s, S.y0 + 0.4*s, b - 0.3*s, a + 0.3*s, S.y0 + 1.1*s, b + 0.3*s); },
     rug(S, a0, b0, a1, b1, c) { S.F.bx(S.G, a0, S.y0, b0, a1, S.y0 + 0.035, b1, { c, l: L.carpet, skip: 4 }); },
     poster(S, a, b, y, c) { S.F.bx(S.G, a - 0.35, y - 0.5, b, a + 0.35, y + 0.5, b + 0.02, { c, l: L.plain, e: 20 }); },
   };
@@ -465,7 +468,7 @@ function CITYGEN(WORKER) {
     shopGeneric(S) { FURN.counter(S, S.a0 + 0.5, S.b1 - 3, S.a0 + 3, S.b1 - 2.3); FURN.shelf(S, S.a1 - 0.6, S.b0 + 2, S.a1 - 0.1, S.b1 - 1.5); S.spots.push({ k: 'clerk', at: S.F.at(S.a0 + 1.7, S.b1 - 1.6) }); },
     diner(S) { FURN.counter(S, S.a0 + 0.6, S.b1 - 3.2, S.a1 - 0.6, S.b1 - 2.4, 0xd8d8d8, 0xe84a3a); for (let a = S.a0 + 1; a < S.a1 - 0.8; a += 1.0) FURN.stool(S, a, S.b1 - 3.7); for (let b = S.b0 + 1.6; b < S.b1 - 5; b += 2.2) FURN.booth(S, S.a1 - 3, b, S.a1 - 0.2, 0xd8383a); S.F.bx(S.G, S.a0 + 0.5, S.y0 + 1.6, S.b1 - 0.6, S.a1 - 0.5, S.y0 + 1.7, S.b1 - 0.3, { c: 0xb0b0b0, l: L.metal }); FURN.machine(S, S.a0 + 1.2, S.b1 - 1.2, 1, 0.8, 1.6, 0xe8e0c8, 0); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.6) }); for (let a = S.a0 + 1.5; a < S.a1 - 4; a += 2.5) FURN.table(S, a, S.b0 + 2.5, 0.4, 0xe8e0d0, 2, 0xd83a2a); },
     coffee(S) { FURN.counter(S, S.a0 + 1, S.b1 - 2.6, S.a1 - 2, S.b1 - 1.9, 0x5a3a2a, 0x3a2a24); FURN.machine(S, S.a0 + 2, S.b1 - 2.3, 0.7, 0.5, 1.5, 0xc0c0c0, 0); for (let a = S.a0 + 1.4; a < S.a1 - 1; a += 2.2) for (let b = S.b0 + 1.6; b < S.b1 - 4; b += 2.4) FURN.table(S, a, b, 0.38, 0x5a3a2a, 2, 0x2a4a3a); FURN.plant(S, S.a1 - 0.7, S.b0 + 0.8, 1.4); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.3) }); },
-    pizza(S) { FURN.counter(S, S.a0 + 0.6, S.b1 - 2.8, S.a1 - 0.6, S.b1 - 2.1, 0xe8e0d0, 0x8a2a24); const [x, z] = S.F.at(S.mid, S.b1 - 0.9); box(S.G, x - 1.2, S.y0, z - 0.6, x + 1.2, S.y0 + 2.2, z + 0.6, { c: 0xb05a3a, l: L.brick }); box(S.G, x - 0.5, S.y0 + 0.9, z - 0.62, x + 0.5, S.y0 + 1.4, z - 0.6, { c: 0xff8a2a, l: L.plain, e: 255 }); for (let a = S.a0 + 1.4; a < S.a1 - 1; a += 2.4) FURN.table(S, a, S.b0 + 2.5, 0.45, 0xd8483a, 3, 0x2a2a2a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid + 1.5, S.b1 - 1.5) }); },
+    pizza(S) { FURN.counter(S, S.a0 + 0.6, S.b1 - 2.8, S.a1 - 0.6, S.b1 - 2.1, 0xe8e0d0, 0x8a2a24); const [x, z] = S.F.at(S.mid, S.b1 - 0.9); box(S.G, x - 1.2, S.y0, z - 0.6, x + 1.2, S.y0 + 2.2, z + 0.6, { c: 0xb05a3a, l: L.brick }); sb(S.C, x - 1.2, 0, z - 0.6, x + 1.2, S.y0 + 2.2, z + 0.6); box(S.G, x - 0.5, S.y0 + 0.9, z - 0.62, x + 0.5, S.y0 + 1.4, z - 0.6, { c: 0xff8a2a, l: L.plain, e: 255 }); for (let a = S.a0 + 1.4; a < S.a1 - 1; a += 2.4) FURN.table(S, a, S.b0 + 2.5, 0.45, 0xd8483a, 3, 0x2a2a2a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid + 1.5, S.b1 - 1.5) }); },
     bodega(S) { for (let a = S.a0 + 1.2; a < S.a1 - 1.6; a += 2.2) FURN.shelf(S, a, S.b0 + 1.6, a + 0.7, S.b1 - 3, 1.6, 4); FURN.counter(S, S.a0 + 0.4, S.b0 + 0.6, S.a0 + 1.0, S.b0 + 2.6); FURN.machine(S, S.a1 - 0.6, S.b1 - 1.5, 0.9, 0.7, 2.0, 0xe8ecf0, 0x9ad8ff); S.spots.push({ k: 'clerk', at: S.F.at(S.a0 + 0.7, S.b0 + 3.1) }); },
     comics(S) { for (const b of [S.b0 + 1.8, S.b0 + 4.2, S.b0 + 6.6]) if (b < S.b1 - 2) FURN.case(S, S.mid - 2, b, S.mid + 2, b + 0.8, [0xe84a3a, 0x3a8ae8, 0xf0d040, 0x40c060]); FURN.shelf(S, S.a0 + 0.1, S.b0 + 1, S.a0 + 0.5, S.b1 - 1, 2.2, 5); FURN.shelf(S, S.a1 - 0.5, S.b0 + 1, S.a1 - 0.1, S.b1 - 1, 2.2, 5); for (let a = S.a0 + 1; a < S.a1 - 0.5; a += 1.1) FURN.poster(S, a, S.b1 - 0.02, 2.4, [0xe84a3a, 0x3a6ad8, 0xf0c030, 0x8a3ad8][Math.floor(S.r()*4)]); FURN.counter(S, S.mid - 1.2, S.b1 - 2, S.mid + 1.2, S.b1 - 1.4); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 0.9) }); },
     books(S) { for (let b = S.b0 + 1.5; b < S.b1 - 2; b += 2.0) { FURN.shelf(S, S.a0 + 0.8, b, S.mid - 0.8, b + 0.45, 2.3, 6, [0x6a2a24, 0x2a3a5a, 0x3a5a3a, 0x8a6a3a, 0xd8c8a8]); FURN.shelf(S, S.mid + 0.8, b, S.a1 - 0.8, b + 0.45, 2.3, 6, [0x6a2a24, 0x2a3a5a, 0x3a5a3a, 0x8a6a3a, 0xd8c8a8]); } FURN.rug(S, S.mid - 0.8, S.b0 + 0.5, S.mid + 0.8, S.b1 - 0.5, 0x8a2a2a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1) }); },
@@ -482,10 +485,10 @@ function CITYGEN(WORKER) {
     jewelry(S) { FURN.case(S, S.a0 + 0.6, S.b0 + 1.5, S.a0 + 1.3, S.b1 - 1.5, [0xffd040, 0xe8e8ff, 0x4af0ff, 0xff4a8a]); FURN.case(S, S.a1 - 1.3, S.b0 + 1.5, S.a1 - 0.6, S.b1 - 1.5, [0xffd040, 0xe8e8ff, 0x4af0ff, 0xff4a8a]); FURN.case(S, S.mid - 1.5, S.b1 - 2, S.mid + 1.5, S.b1 - 1.3, [0xffd040, 0xe8e8ff]); FURN.rug(S, S.mid - 1, S.b0 + 0.5, S.mid + 1, S.b1 - 2.5, 0x3a1a4a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 0.8) }); },
     bakery(S) { FURN.case(S, S.a0 + 0.6, S.b1 - 2.4, S.a1 - 0.6, S.b1 - 1.6, [0xd89a5a, 0xc8803a, 0xf0d8a8, 0xa86a3a]); FURN.shelf(S, S.a0 + 0.6, S.b1 - 0.6, S.a1 - 0.6, S.b1 - 0.1, 2.0, 4, [0xd89a5a, 0xc8803a, 0xf0d8a8]); for (let a = S.a0 + 1.4; a < S.a1 - 1; a += 2.4) FURN.table(S, a, S.b0 + 1.8, 0.4, 0xf0e8e0, 2, 0x5a8ab8); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.1) }); },
     tailor(S) { for (let b = S.b0 + 1.5; b < S.b1 - 2; b += 1.8) { FURN.rack(S, S.a0 + 0.8, b, S.mid - 0.6, [0x2a2a3a, 0x3a3a4a, 0x6a5a4a, 0x1a1a1a, 0x8a2a2a]); FURN.rack(S, S.mid + 0.6, b, S.a1 - 0.8, [0x2a3a5a, 0xd8d0c0, 0x4a4a4a]); } S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1) }); },
-    toys(S) { for (let a = S.a0 + 1; a < S.a1 - 1.2; a += 2.2) FURN.shelf(S, a, S.b0 + 1.5, a + 0.8, S.b1 - 2, 1.8, 4, [0xff4a4a, 0x4aa8ff, 0xffd84a, 0x4ad86a, 0xff8ad8]); const [x, z] = S.F.at(S.mid, S.b1 - 1.2); prim(S.G, 'ball', x, S.y0 + 0.7, z, 0.7, 0.7, 0.7, 0, 0xa86a3a, L.carpet); prim(S.G, 'ball', x, S.y0 + 1.7, z, 0.45, 0.45, 0.45, 0, 0xa86a3a, L.carpet); S.spots.push({ k: 'clerk', at: S.F.at(S.a0 + 1, S.b1 - 1) }); },
+    toys(S) { for (let a = S.a0 + 1; a < S.a1 - 1.2; a += 2.2) FURN.shelf(S, a, S.b0 + 1.5, a + 0.8, S.b1 - 2, 1.8, 4, [0xff4a4a, 0x4aa8ff, 0xffd84a, 0x4ad86a, 0xff8ad8]); const [x, z] = S.F.at(S.mid, S.b1 - 1.2); prim(S.G, 'ball', x, S.y0 + 0.7, z, 0.7, 0.7, 0.7, 0, 0xa86a3a, L.carpet); prim(S.G, 'ball', x, S.y0 + 1.7, z, 0.45, 0.45, 0.45, 0, 0xa86a3a, L.carpet); sb(S.C, x - 0.55, 0, z - 0.55, x + 0.55, S.y0 + 1.3, z + 0.55); sb(S.C, x - 0.35, S.y0 + 1.3, z - 0.35, x + 0.35, S.y0 + 2.1, z + 0.35); S.spots.push({ k: 'clerk', at: S.F.at(S.a0 + 1, S.b1 - 1) }); },
     pawn(S) { FURN.case(S, S.a0 + 0.6, S.b1 - 2.2, S.a1 - 0.6, S.b1 - 1.5, [0xffd040, 0xc0c0c0, 0x2a2a2a]); FURN.shelf(S, S.a0 + 0.1, S.b0 + 1, S.a0 + 0.5, S.b1 - 3, 2.4, 4, [0x8a6a4a, 0x3a3a3a, 0xc0c0c0, 0xd8a030]); for (let a = S.a0 + 1; a < S.a1 - 1; a += 1.4) FURN.poster(S, a, S.b1 - 0.02, 2.6, 0x8a6a3a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.0) }); },
     noodles(S) { FURN.counter(S, S.a0 + 0.6, S.b1 - 2.6, S.a1 - 0.6, S.b1 - 2.0, 0x3a2a24, 0xd8b878); for (let a = S.a0 + 1; a < S.a1 - 0.8; a += 0.9) FURN.stool(S, a, S.b1 - 3.1, 0x2a2a2a); for (let a = S.a0 + 1; a < S.a1 - 0.5; a += 1.5) { const [x, z] = S.F.at(a, S.b0 + 1); prim(S.G, 'ball', x, S.h - 0.9, z, 0.28, 0.35, 0.28, 0, 0xff3a2a, L.plain, 255); } S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.3) }); },
-    bank(S) { FURN.counter(S, S.a0 + 0.8, S.b1 - 3.4, S.a1 - 0.8, S.b1 - 2.6, 0x6a4a30, 0xf0e8d8, 1.15); S.F.bx(S.GL, S.a0 + 0.8, S.y0 + 1.15, S.b1 - 3.05, S.a1 - 0.8, S.y0 + 2.2, S.b1 - 2.95, { c: 0xd0e0e8 }); const [x, z] = S.F.at(S.mid, S.b1 - 0.3); prim(S.G, 'cyl', x, S.y0 + 1.4, z - 0.0, 1.2, 0.25, 1.2, 0, 0xb8b8b0, L.metal); for (const a of [S.a0 + 1.4, S.a1 - 1.4]) { const [px, pz] = S.F.at(a, S.b0 + 2.5); prim(S.G, 'cyl', px, S.y0, pz, 0.35, S.h - 0.3, 0.35, 0, 0xf0e8d8, L.marble); sb(S.C, px - 0.35, 0, pz - 0.35, px + 0.35, S.h, pz + 0.35); } FURN.rug(S, S.mid - 1.2, S.b0 + 0.6, S.mid + 1.2, S.b1 - 3.6, 0x8a2a2a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 2) }, { k: 'vault', at: S.F.at(S.mid, S.b1 - 0.8) }); },
+    bank(S) { FURN.counter(S, S.a0 + 0.8, S.b1 - 3.4, S.a1 - 0.8, S.b1 - 2.6, 0x6a4a30, 0xf0e8d8, 1.15); S.F.bx(S.GL, S.a0 + 0.8, S.y0 + 1.15, S.b1 - 3.05, S.a1 - 0.8, S.y0 + 2.2, S.b1 - 2.95, { c: 0xd0e0e8 }); S.F.col(S.C, S.a0 + 0.8, S.y0 + 1.15, S.b1 - 3.05, S.a1 - 0.8, S.y0 + 2.2, S.b1 - 2.95); const [x, z] = S.F.at(S.mid, S.b1 - 0.3); prim(S.G, 'cyl', x, S.y0 + 1.4, z - 0.0, 1.2, 0.25, 1.2, 0, 0xb8b8b0, L.metal); for (const a of [S.a0 + 1.4, S.a1 - 1.4]) { const [px, pz] = S.F.at(a, S.b0 + 2.5); prim(S.G, 'cyl', px, S.y0, pz, 0.35, S.h - 0.3, 0.35, 0, 0xf0e8d8, L.marble); sb(S.C, px - 0.35, 0, pz - 0.35, px + 0.35, S.h, pz + 0.35); } FURN.rug(S, S.mid - 1.2, S.b0 + 0.6, S.mid + 1.2, S.b1 - 3.6, 0x8a2a2a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 2) }, { k: 'vault', at: S.F.at(S.mid, S.b1 - 0.8) }); },
     police(S) { FURN.counter(S, S.mid - 2.5, S.b1 - 3, S.mid + 2.5, S.b1 - 2.2, 0x5a5a5a, 0x3a4a6a, 1.2); for (let a = S.a0 + 1; a < S.a1 - 1; a += 1.0) FURN.chair(S, a, S.b0 + 1, 0x3a4a6a); FURN.poster(S, S.mid, S.b1 - 0.02, 2.4, 0x2a3a6a); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.4) }); },
     fire(S) { const [x, z] = S.F.at(S.mid, (S.b0 + S.b1)/2); box(S.G, x - 1.3, S.y0 + 0.4, z - 4, x + 1.3, S.y0 + 2.9, z + 4, { c: 0xd8282a, l: L.plain }); for (const s of [-1, 1]) for (const q of [-2.6, 2.6]) prim(S.G, 'cyl', x + s*1.3, S.y0 + 0.5, z + q, 0.5, 0.35, 0.5, 0, 0x1a1a1a, L.plain); box(S.G, x - 1.2, S.y0 + 2.9, z - 3.5, x + 1.2, S.y0 + 3.1, z + 3.5, { c: 0xc0c0c0, l: L.metal }); sb(S.C, x - 1.3, 0, z - 4, x + 1.3, 3.1, z + 4); },
     museum(S) { const [x, z] = S.F.at(S.mid, (S.b0 + S.b1)/2 + 1); box(S.G, x - 3, S.y0, z - 1.5, x + 3, S.y0 + 0.5, z + 1.5, { c: 0x5a4a3a, l: L.marble }); sb(S.C, x - 3, 0, z - 1.5, x + 3, 0.65, z + 1.5);
@@ -496,14 +499,14 @@ function CITYGEN(WORKER) {
     cinema(S) { FURN.counter(S, S.a0 + 0.6, S.b1 - 2.4, S.mid + 1, S.b1 - 1.6, 0x6a1a24, 0xd8b048); FURN.machine(S, S.a0 + 1.4, S.b1 - 0.6, 1.0, 0.8, 1.8, 0xf0d040, 0xfff0b0); for (let a = S.a0 + 1; a < S.a1 - 0.8; a += 1.3) FURN.poster(S, a, S.b0 + 0.32, 2.0, [0xd83a3a, 0x2a3a8a, 0xe8c040, 0x3a8a5a][Math.floor(S.r()*4)]); FURN.rug(S, S.mid - 1.5, S.b0 + 0.6, S.mid + 1.5, S.b1 - 0.6, 0xa81a2a); S.spots.push({ k: 'clerk', at: S.F.at(S.a0 + 1.6, S.b1 - 1.1) }); },
     hospital(S) { FURN.counter(S, S.mid - 3, S.b1 - 3, S.mid + 3, S.b1 - 2.3, 0xe8ecec, 0x3a8ab8, 1.1); for (let a = S.a0 + 1; a < S.a1 - 1; a += 0.9) FURN.chair(S, a, S.b0 + 1.4, 0x3a8ab8); for (let a = S.a0 + 1; a < S.a1 - 1; a += 0.9) FURN.chair(S, a, S.b0 + 2.6, 0x3a8ab8); S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 1.6) }); },
     school(S) { for (let a = S.a0 + 1.4; a < S.a1 - 1; a += 1.6) for (let b = S.b0 + 1.6; b < S.b1 - 3; b += 1.6) { FURN.counter(S, a - 0.4, b - 0.3, a + 0.4, b + 0.3, 0x9a8a6a, 0xd8c8a0, 0.75); FURN.chair(S, a, b + 0.6, 0x3a5a8a); } S.F.bx(S.G, S.mid - 2.5, S.y0 + 0.9, S.b1 - 0.05, S.mid + 2.5, S.y0 + 2.3, S.b1, { c: 0x2a4a3a }); },
-    tower(S) { FURN.counter(S, S.mid - 3, S.b1 - 4, S.mid + 3, S.b1 - 3.2, 0x3a3a3a, 0x1a1a1a, 1.1); for (const a of [S.a0 + 3, S.a1 - 3]) FURN.plant(S, a, S.b0 + 2, 1.8); for (let a = S.a0 + 2; a < S.a1 - 2; a += 3) { const [x, z] = S.F.at(a, S.b1 - 0.4); box(S.G, x - 0.8, S.y0, z - 0.1, x + 0.8, S.y0 + 2.6, z + 0.1, { c: 0xc8b070, l: L.metal, e: 30 }); } S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 2.6) }, { k: 'lift', at: S.F.at(S.mid, S.b1 - 1) }); },
+    tower(S) { FURN.counter(S, S.mid - 3, S.b1 - 4, S.mid + 3, S.b1 - 3.2, 0x3a3a3a, 0x1a1a1a, 1.1); for (const a of [S.a0 + 3, S.a1 - 3]) FURN.plant(S, a, S.b0 + 2, 1.8); for (let a = S.a0 + 2; a < S.a1 - 2; a += 3) { const [x, z] = S.F.at(a, S.b1 - 0.4); box(S.G, x - 0.8, S.y0, z - 0.1, x + 0.8, S.y0 + 2.6, z + 0.1, { c: 0xc8b070, l: L.metal, e: 30 }); sb(S.C, x - 0.8, 0, z - 0.1, x + 0.8, S.y0 + 2.6, z + 0.1); } S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b1 - 2.6) }, { k: 'lift', at: S.F.at(S.mid, S.b1 - 1) }); },
     hotel(S) { ROOMS.tower(S); FURN.rug(S, S.mid - 2, S.b0 + 0.6, S.mid + 2, S.b1 - 5, 0x6a1a24); for (let a = S.a0 + 2; a < S.a1 - 2; a += 4) { FURN.chair(S, a, S.b0 + 3, 0x6a2a3a); FURN.chair(S, a + 1, S.b0 + 3, 0x6a2a3a); } },
     spire(S) { ROOMS.tower(S); const [x, z] = S.F.at(S.mid, (S.b0 + S.b1)/2 - 1); prim(S.G, 'cyl', x, S.y0, z, 1.6, 0.6, 1.6, 0, 0xc0c8d0, L.metal); prim(S.G, 'cone', x, S.y0 + 0.6, z, 0.6, 4, 0.6, 0, 0xd8e0e8, L.metal, 60); sb(S.C, x - 1.6, 0, z - 1.6, x + 1.6, 0.8, z + 1.6); },
     market(S) { for (let a = S.a0 + 2; a < S.a1 - 2; a += 4.5) for (let b = S.b0 + 2.5; b < S.b1 - 2; b += 4.5) { FURN.counter(S, a - 1.4, b - 0.6, a + 1.4, b + 0.6, 0x7a5a3a, 0x9a7a4a, 0.9); for (let k = 0; k < 8; k++) { const [x, z] = S.F.at(a - 1.2 + k*0.34, b); prim(S.G, 'ball', x, S.y0 + 1.0, z, 0.14, 0.12, 0.3, 0, [0xd83a2a, 0xf0c030, 0x6ab83a, 0xe88a2a][Math.floor(S.r()*4)], L.plain); } S.F.bx(S.G, a - 1.6, S.y0 + 2.4, b - 0.9, a + 1.6, S.y0 + 2.5, b + 0.9, { c: [0xd83a2a, 0x2a7a4a, 0xf0e0c0][Math.floor(S.r()*3)], l: L.stripe }); } S.spots.push({ k: 'clerk', at: S.F.at(S.mid, S.b0 + 3) }); },
     home(S) { /* a home's inside is the player's own: the game builds it (see THE HOMES) */ S.spots.push({ k: 'home', at: S.F.at(S.mid, (S.b0 + S.b1)/2), home: S.B.home }); },
   };
   // ---- the pavements: lamps, trees, benches, hydrants, bins, newspaper boxes and the lights at the corners ----
-  function streetProps(G, C, b, r, spots) {
+  function streetProps(G, C, b, r, spots, GL) {
     const e = BH - 1.1;   // a strip a metre in from the kerb
     for (const [ax, s] of [[0, -1], [0, 1], [1, -1], [1, 1]]) {
       for (let t = -BH + 4; t <= BH - 4; t += 2) {
@@ -511,6 +514,8 @@ function CITYGEN(WORKER) {
         if (holes.some(h => x > h.x0 - 1 && x < h.x1 + 1 && z > h.z0 - 1 && z < h.z1 + 1)) continue;
         if (b.d === 'park' && (t + 100) % 12 !== 4) continue;
         const k = ((t + BH) % 24 + 24) % 24, h0 = hash(Math.round(x), Math.round(z), 3);
+        const LB = (u0, y0, v0, u1, y1, v1, o, col, gm = G) => { const X0 = ax ? x + s*v0 : x + u0, X1 = ax ? x + s*v1 : x + u1, Z0 = ax ? z + u0 : z + s*v0, Z1 = ax ? z + u1 : z + s*v1;
+          const a = [Math.min(X0, X1), y0, Math.min(Z0, Z1), Math.max(X0, X1), y1, Math.max(Z0, Z1)]; if (o) box(gm, a[0], a[1], a[2], a[3], a[4], a[5], o); if (col) sb(C, a[0], a[1], a[2], a[3], a[4], a[5]); };
         if (k === 4) {   // a street lamp: a curved arm over the road. Its pool of light is drawn by the ground itself
           const ox = ax ? s*0.6 : 0, oz = ax ? 0 : s*0.6;
           prim(G, 'cyl', x, 0.15, z, 0.09, 6.2, 0.09, 0, 0x2a3034, L.metal); prim(G, 'cyl', x, 0.15, z, 0.16, 0.6, 0.16, 0, 0x2a3034, L.metal);
@@ -524,11 +529,23 @@ function CITYGEN(WORKER) {
           const t2 = Math.floor(h0*7);
           if (t2 === 0) { prim(G, 'cyl', x, 0.15, z, 0.18, 0.6, 0.18, 0, 0xd8a020, L.metal); prim(G, 'ball', x, 0.75, z, 0.18, 0.14, 0.18, 0, 0xd8a020, L.metal); sb(C, x - 0.2, 0, z - 0.2, x + 0.2, 0.85, z + 0.2); }   // hydrant
           else if (t2 === 1) { box(G, x - 0.3, 0.15, z - 0.3, x + 0.3, 1.05, z + 0.3, { c: 0x2a5a3a, l: L.metal }); sb(C, x - 0.3, 0, z - 0.3, x + 0.3, 1.05, z + 0.3); }   // a bin
-          else if (t2 === 2) { const bx2 = ax ? 0.5 : 1.0, bz2 = ax ? 1.0 : 0.5; box(G, x - bx2*0.9, 0.55, z - bz2*0.9, x + bx2*0.9, 0.62, z + bz2*0.9, { c: 0x6a4a2a, l: L.wood }); box(G, x - bx2*0.9 + (ax ? s*0.35 : 0), 0.62, z - bz2*0.9 + (ax ? 0 : s*0.35), x + bx2*0.9 + (ax ? s*0.45 : 0), 1.1, z + bz2*0.9 + (ax ? 0 : s*0.45), { c: 0x6a4a2a, l: L.wood }); for (const q of [-1, 1]) box(G, x - (ax ? 0.3 : bx2*0.85*q*-1 + 0.04) , 0.15, z - 0.04, x + 0.04, 0.55, z + 0.04, { c: 0x1a1a1a, l: L.metal }); sb(C, x - bx2, 0, z - bz2, x + bx2, 0.62, z + bz2); }   // a bench
+          else if (t2 === 2) {   // a bench, facing the road: slatted seat and back on two iron frames
+            const wd = { c: 0x6a4a2a, l: L.wood }, ir = { c: 0x1c1c1e, l: L.metal };
+            for (const v of [-0.4, -0.2, 0.0, 0.2]) LB(-0.9, 0.5, v, 0.9, 0.55, v + 0.17, wd);
+            for (const y of [0.66, 0.84]) LB(-0.9, y, -0.46, 0.9, y + 0.14, -0.4, wd);
+            for (const u of [-0.76, 0.71]) { LB(u, 0.15, -0.42, u + 0.05, 0.5, 0.36, ir); LB(u, 0.5, -0.48, u + 0.05, 1.0, -0.42, ir); }
+            LB(-0.9, 0, -0.46, 0.9, 0.55, 0.37, null, true); LB(-0.9, 0.55, -0.48, 0.9, 1.0, -0.38, null, true); }
           else if (t2 === 3) { box(G, x - 0.25, 0.15, z - 0.22, x + 0.25, 1.15, z + 0.22, { c: [0xd83a2a, 0x2a5ad8, 0xe8c030][Math.floor(h0*30) % 3], l: L.metal }); box(G, x - 0.2, 0.9, z - 0.23, x + 0.2, 1.1, z + 0.23, { c: 0xe8e8e0, l: L.plain }); sb(C, x - 0.25, 0, z - 0.22, x + 0.25, 1.15, z + 0.22); spots.push({ k: 'paper', at: [x, z] }); }   // a newspaper box
           else if (t2 === 4) { prim(G, 'cyl', x, 0.15, z, 0.04, 1.2, 0.04, 0, 0x3a3a3a, L.metal); box(G, x - 0.1, 1.2, z - 0.08, x + 0.1, 1.5, z + 0.08, { c: 0x5a5a5a, l: L.metal }); sb(C, x - 0.1, 0, z - 0.1, x + 0.1, 1.5, z + 0.1); }   // a parking meter
           else if (t2 === 5) { box(G, x - 0.25, 0.15, z - 0.25, x + 0.25, 1.1, z + 0.25, { c: 0x2a4a8a, l: L.metal }); box(G, x - 0.28, 1.1, z - 0.28, x + 0.28, 1.25, z + 0.28, { c: 0x2a4a8a, l: L.metal }); sb(C, x - 0.25, 0, z - 0.25, x + 0.25, 1.25, z + 0.25); }   // a mailbox
-          else { const bx2 = ax ? 1.0 : 1.6, bz2 = ax ? 1.6 : 1.0; box(G, x - bx2, 0.15, z - bz2, x + bx2, 2.4, z + bz2, { c: 0x2a3a3a, l: L.metal, skip: 0 }); box(G, x - bx2 + 0.1, 2.4, z - bz2 + 0.1, x + bx2 - 0.1, 2.5, z + bz2 - 0.1, { c: 0x4a5a5a, l: L.metal }); spots.push({ k: 'stop', at: [x, z] }); sb(C, x - bx2, 2.3, z - bz2, x + bx2, 2.5, z + bz2); }   // a bus shelter's roof
+          else {   // a bus shelter: a roof on four posts, frosted panes behind and at the ends, a lit advert, a bench inside. Open to the road
+            const fr = { c: 0x2a3034, l: L.metal }, pane = { c: 0xc8dce4 };
+            LB(-1.6, 2.3, -1.0, 1.6, 2.42, 1.0, { c: 0x2a3a3a, l: L.metal, top: { c: 0x4a5a5a, l: L.metal } }, true);
+            LB(-1.52, 0.25, -1.0, 1.52, 2.3, -0.96, pane, true, GL); LB(-1.6, 0.25, -0.94, -1.56, 2.3, 0.35, pane, true, GL); LB(1.56, 0.25, -0.94, 1.6, 2.3, 0.35, pane, true, GL);
+            for (const u of [-1.6, 1.54]) for (const v of [-1.0, 0.94]) LB(u, 0.15, v, u + 0.06, 2.3, v + 0.06, fr);
+            LB(1.55, 0.7, -0.85, 1.555, 1.95, 0.2, { c: 0xf0e4c8, l: L.plain, e: 150 });
+            LB(-1.2, 0.45, -0.92, 1.2, 0.5, -0.55, fr); LB(-1.2, 0, -0.92, 1.2, 0.5, -0.55, null, true);
+            spots.push({ k: 'stop', at: [x, z] }); }
         }
       }
     }
@@ -601,7 +618,7 @@ function CITYGEN(WORKER) {
     const hl = len/2; for (const [a, b2, n] of [[[-hw, -hw], [-hw, hw], [-1, 0, 0]], [[hw, hw], [hw, -hw], [1, 0, 0]], [[-hw, hw], [hw, hw], [0, ca, -sa]], [[hw, -hw], [-hw, -hw], [0, -ca, sa]]]) quad(G, P2(a[0], -hl, a[1]), P2(b2[0], -hl, b2[1]), P2(b2[0], hl, b2[1]), P2(a[0], hl, a[1]), n, c, [L.metal, 0, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
   }
   function yard(G, C, b, r) {   // the yards of the works: tanks, pipes, pallets
-    for (let i = 0; i < 3; i++) { const x = b.cx + 14 + r()*14, z = b.cz - 20 + i*14, s = 3 + r()*2; prim(G, 'cyl', x, 0.15, z, s, 6 + r()*6, s, 0, [0xd8d8d0, 0xb8c0c8, 0xc8b8a0][Math.floor(r()*3)], L.metal); sb(C, x - s, 0, z - s, x + s, 12, z + s); }
+    for (let i = 0; i < 3; i++) { const x = b.cx + 14 + r()*14, z = b.cz - 20 + i*14, s = 3 + r()*2, th = 6 + r()*6; prim(G, 'cyl', x, 0.15, z, s, th, s, 0, [0xd8d8d0, 0xb8c0c8, 0xc8b8a0][Math.floor(r()*3)], L.metal); sbCyl(C, x, 0, z, s, th + 0.15); }
     box(G, b.cx - 30, 4, b.cz + 28, b.cx + 30, 4.6, b.cz + 28.6, { c: 0x8a8a88, l: L.metal }); sb(C, b.cx - 30, 4, b.cz + 28, b.cx + 30, 4.6, b.cz + 28.6);
   }
   // ---- stairs down to the subway, under their own little roof ----
@@ -662,7 +679,7 @@ function CITYGEN(WORKER) {
       landmarks.push({ n: 'KESTREL BRIDGE', x, z: (za + zb)/2, y: 80 }); }
     // round the city: a low wooded ridge, so the edge of the world is hills, not nothing
     const r = rng(99);
-    for (let i = 0; i < 90; i++) { const a = i/90*Math.PI*2, R = 900 + r()*260, x = Math.cos(a)*R*1.05, z = Math.sin(a)*R - 60; if (z > SEA_Z - 30) continue; const s = 90 + r()*130; prim(G, 'ball', x, -s*0.55, z, s*1.4, s, s*1.2, r()*6, [0x5a7a4a, 0x4e6e42, 0x66804e][i % 3], L.grass, 0, 0, 200); }
+    for (let i = 0; i < 90; i++) { const a = i/90*Math.PI*2, R = 900 + r()*260, x = Math.cos(a)*R*1.05, z = Math.sin(a)*R - 60; if (z > SEA_Z - 30) continue; const s = 90 + r()*130; prim(G, 'ball', x, -s*0.55, z, s*1.4, s, s*1.2, r()*6, [0x3e5634, 0x4a5c38, 0x55603e, 0x46583a][i % 4], L.grass, 0, 0, 200); }
     return { g: pack(G, false), boxes: new Float32Array(C) };
   }
   // the coarse solid shapes of the whole city, for everything you can bump into before its block has loaded
