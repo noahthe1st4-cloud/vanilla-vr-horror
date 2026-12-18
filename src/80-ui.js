@@ -112,8 +112,10 @@ function drawPhone() {
     pText(P, H0.name, 30, y0 + 30, 50, H0.col, 'left', W - 60, '{s}px Bangers, Impact, sans-serif'); pText(P, H0.power + ' · ' + H0.suits[suitOf(ME.hero)].n, 30, y0 + 74, 24, '#cfd8ff', 'left', W - 60);
     pText(P, 'RENOWN LEVEL ' + L, 30, y0 + 118, 30, '#fff'); X.fillStyle = '#2a3050'; X.fillRect(30, y0 + 140, W - 60, 18); X.fillStyle = '#ffd040'; X.fillRect(30, y0 + 140, (W - 60)*clamp(into/need, 0, 1), 18);
     pText(P, 'PEOPLE SAVED: ' + ME.saves, 30, y0 + 186, 24, '#cfd8ff');
-    const n = wrapText(P, H0.blurb, 30, y0 + 230, W - 60, 22, '#e8ecff', 1.3, 8);
-    wrapText(P, 'SUIT UP: grip both hands at your chest, then pull them apart (like tearing your shirt open). Change at home or out of sight, or people work out who you are. Pick heroes and suits in the pods at home.', 30, y0 + 250 + n*29, W - 60, 20, '#9aa6d0', 1.3, 8);
+    pText(P, 'HOW TO USE YOUR POWERS', 30, y0 + 226, 26, H0.col, 'left', W - 60, '{s}px Bangers, Impact, sans-serif'); let y = y0 + 250;
+    for (const [doIt, get] of H0.how || []) { X.fillStyle = '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, 78, 14); X.fill(); pText(P, doIt, 34, y + 24, 19, '#cfd8ff', 'left', W - 68); pText(P, '→ ' + get, 34, y + 56, 23, '#fff', 'left', W - 68); y += 86; }
+    wrapText(P, 'SUIT UP: grip both hands at your chest, then pull them apart. Change out of sight, or people work out who you are.', 30, y + 14, W - 60, 18, '#9aa6d0', 1.25, 3);
+    pBtn(P, 20, H - 84, W - 40, 64, 'SHOW THE GUIDE IN FRONT OF ME', () => showGuide(true), { bg: '#3a4a8a', size: 24, r: 16 });
   }
   if (app === 'NEWS') {
     pText(P, 'CALLOWAY 9 NEWS', 30, y0 + 24, 34, '#ff5a4a', 'left', 0, '{s}px Bangers, Impact, sans-serif'); let y = y0 + 70;
@@ -187,6 +189,29 @@ function phoneTick(dt) {
   if (PHONE.open) panelTick(PHONE, dt, PHONE.held === 0 ? 1 : 0); else if (PHONE.dot) PHONE.dot.visible = false;
 }
 onTick(61, phoneTick);   // (after your arms are posed, so it never lags behind your hand)
+// ----- the POWER GUIDE: a card that floats in front of you when you become a hero or suit up (the first few times), and on your phone -----
+const GUIDE = makePanel(0.56, 0.5, 700); GUIDE.t = 0; GUIDE.hero = null;
+function drawGuide() {
+  const P = GUIDE, X = P.x, W = P.W, Hh = HERO_BY[ME.hero]; P.dirty = false; P.spots = [];
+  X.fillStyle = '#0d1018ee'; X.fillRect(0, 0, W, P.H); X.fillStyle = Hh.col; X.fillRect(0, 0, W, 14);
+  pText(P, Hh.name, 30, 62, 58, Hh.col, 'left', W - 260, '{s}px Bangers, Impact, sans-serif'); pText(P, 'POWER GUIDE', W - 30, 62, 30, '#9aa6d0', 'right', 220, '{s}px Bangers, Impact, sans-serif');
+  const L = Hh.how || [], rh = Math.min(104, (P.H - 150)/Math.max(1, L.length)); let y = 108;
+  for (const [doIt, get] of L) { X.fillStyle = '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, rh - 10, 16); X.fill(); pText(P, doIt, 40, y + rh*0.3, 26, '#cfd8ff', 'left', W - 80); pText(P, '→ ' + get, 40, y + rh*0.66, 32, '#fff', 'left', W - 80, '900 {s}px Nunito, sans-serif'); y += rh; }
+  pText(P, 'It\'s in your phone too (HERO app) · grab your phone from your right hip', W/2, P.H - 22, 20, '#7a86b0', 'center', W - 40);
+}
+function showGuide(force) {
+  const k = 'cc_guide_' + ME.hero, n = +(stored(k) || 0); if (!force && n >= 3) return; store(k, String(n + 1));
+  GUIDE.t = 14; GUIDE.hero = null; GUIDE.place = true;
+}
+onTick(62, (dt) => {
+  if (GUIDE.t <= 0) { GUIDE.g.visible = false; return; } GUIDE.t -= dt;
+  if (GUIDE.hero !== ME.hero) { GUIDE.hero = ME.hero; drawGuide(); }
+  // floats a little below eye level, about an arm and a half ahead; it drifts to stay in front of you as you turn
+  headWorld(_hp); lookDir(_hf); _hf.y = 0; if (_hf.lengthSq() < 1e-4) _hf.set(0, 0, -1); _hf.normalize();
+  _hd.copy(_hp).addScaledVector(_hf, 0.95).setY(_hp.y - 0.12);
+  if (GUIDE.place) { GUIDE.g.position.copy(_hd); GUIDE.place = false; } else GUIDE.g.position.lerp(_hd, 1 - Math.exp(-2*dt));
+  GUIDE.g.lookAt(_hp); GUIDE.g.visible = !ME.ko; GUIDE.face.material.opacity = 1;
+});
 // your phone buzzes when something comes in
 onNotify = m => { phoneDirty = true; if (started) { pulse(hands[PHONE.held >= 0 ? PHONE.held : 1], m.k === 'em' || m.k === 'bad' ? 0.9 : 0.4, m.k === 'em' ? 160 : 60); if (m.k !== 'xp') sfx('buzz', null, 0.6); } };
 // ----- the way to an emergency: a column of light in the world, not an arrow on your face -----

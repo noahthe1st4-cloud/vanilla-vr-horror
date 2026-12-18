@@ -150,7 +150,7 @@ function stepVR(dt) {
   storeVelocities(dt);
   if (col[0] || col[1]) {
     const s = velAvg.length();
-    if (s > VEL_LIMIT) { const jm = JUMP_MULT*BODY.jumpK, mj = BODY.maxJump; if (s*jm > mj) vel.copy(velAvg).setLength(mj); else vel.copy(velAvg).multiplyScalar(jm); }
+    if (s > VEL_LIMIT) { const jm = JUMP_MULT*BODY.jumpK, mj = BODY.maxJump; if (s*jm > mj) vel.copy(velAvg).setLength(mj); else vel.copy(velAvg).multiplyScalar(jm); if (BODY.maxUp && vel.y > BODY.maxUp) vel.y = BODY.maxUp; }
   }
   noHandT = col[0] || col[1] ? 0 : noHandT + dt;
   if (grounded && noHandT > 0.4) { const f = Math.exp(-14*dt); vel.x *= f; vel.z *= f; if (vel.x*vel.x + vel.z*vel.z < 0.0004) vel.x = vel.z = 0; }

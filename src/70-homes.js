@@ -72,6 +72,17 @@ function furnish(H) {
   // (no front door: an open doorway, so it can never stick shut on you)
   scene.add(g); H.g = g; H.F = F;
 }
+// ----- what a mirror leaves out: anything whose bounds are all further than MIR_R from it (looked again every 1.5 s) -----
+const MIR_HIDE = [], MIR_R = 14, _mw = new V3(), _ms = new THREE.Sphere(); let mirT = 0, mirOf = null;
+function mirrorCull(mir) {
+  const now = performance.now(); if (mirOf === mir && now - mirT < 1500) return; mirT = now; mirOf = mir; MIR_HIDE.length = 0; mir.getWorldPosition(_mw);
+  const far = o => {
+    if (o.isSkinnedMesh) return false;   // (arms and hands: their bounds don't follow them)
+    if (o.isMesh) { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); _ms.copy(o.isInstancedMesh && o.boundingSphere ? o.boundingSphere : g.boundingSphere).applyMatrix4(o.matrixWorld); return _ms.radius < 400 && _ms.center.distanceTo(_mw) - _ms.radius > MIR_R; }
+    if (o === SELF?.root) return false; o.getWorldPosition(_ms.center); return o.children.length && _ms.center.distanceTo(_mw) > MIR_R + 3;
+  };
+  for (const o of scene.children) { if (!o.visible || o === mir) continue; if (o === cityRoot) { for (const c of o.children) if (c.visible && far(c)) MIR_HIDE.push(c); } else if (far(o)) MIR_HIDE.push(o); }
+}
 // ----- your own home's controls: the wardrobe, the suit pods, the board, the bed, the TV, the mirror -----
 let HOME_UI = null;
 // each wall station is one touch screen (one draw call), not a pile of separate buttons
@@ -98,7 +109,8 @@ function buildHomeUI(H) {
   });
   // THE MIRROR, beside it
   { const mir = new Reflector(new THREE.PlaneGeometry(0.9, 1.9), { textureWidth: 512, textureHeight: 1024, color: 0x9a9a9a, clipBias: 0.003 }); place(mir, a0 + 0.06, y0 + 1.1, 4.4, side); H.mirror = mir;
-    const ob = mir.onBeforeRender; mir.onBeforeRender = function (...a) { if (!SELF) return ob.apply(this, a); const v = SELF.root.visible, cv = SELF.cape?.mesh.visible; SELF.root.visible = true; if (SELF.cape) SELF.cape.mesh.visible = !!(SELF.look?.suit && SELF.look.cape); ob.apply(this, a); SELF.root.visible = v; if (SELF.cape) SELF.cape.mesh.visible = cv; };
+    // (the mirror only draws what's near it: the room, you, the pods. The rest of the city is left out of the reflection, which halves its cost)
+    const ob = mir.onBeforeRender; mir.onBeforeRender = function (...a) { if (!SELF) return ob.apply(this, a); mirrorCull(mir); for (const o of MIR_HIDE) o.visible = false; const v = SELF.root.visible, cv = SELF.cape?.mesh.visible; SELF.root.visible = true; if (SELF.cape) SELF.cape.mesh.visible = !!(SELF.look?.suit && SELF.look.cape); ob.apply(this, a); SELF.root.visible = v; if (SELF.cape) SELF.cape.mesh.visible = cv; for (const o of MIR_HIDE) o.visible = true; };
     const fr = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.0, 1.0), new THREE.MeshLambertMaterial({ color: '#c8a040' })); place(fr, a0 + 0.03, y0 + 1.1, 4.4, 0); }
   // THE SUIT PODS (along the back wall): one glass pod per hero, wearing your chosen suit. One long screen under them all
   const podMat = new THREE.MeshLambertMaterial({ color: '#a8d8ff', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }), baseMat = new THREE.MeshLambertMaterial({ color: '#2a2e34' });

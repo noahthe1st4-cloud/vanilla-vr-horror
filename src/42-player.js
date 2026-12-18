@@ -411,8 +411,10 @@ const ACC = (() => {
   const fin0 = (() => { const s = new THREE.Shape(); [[0, -0.02], [0.062, 0.0], [0.056, 0.016], [0.15, 0.062], [0.04, 0.034], [0.046, 0.02], [0, 0.016]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 }).translate(0, 0, -0.003); })();
   const wing = (() => { const s = new THREE.Shape(); [[0, 0], [0.05, 0.02], [0.11, 0.09], [0.07, 0.07], [0.09, 0.11], [0.04, 0.07], [0.05, 0.1], [0.0, 0.05]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: false }).translate(0, 0, -0.003); })();
   const ear = (() => { const s = new THREE.Shape(); [[0, 0], [0.04, 0.0], [0.11, 0.12], [0.02, 0.05]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: false }).translate(0, 0, -0.006); })();
-  const blade = new THREE.BoxGeometry(0.006, 0.17, 0.014).translate(0, -0.085, 0); { const P = blade.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) < -0.16) { P.setZ(i, P.getZ(i)*0.1); } }
-  const claws = mergeGeometries([-0.02, 0, 0.02].map(z => blade.clone().translate(0, -0.12, z)));
+  // FERALBLADE's claws: three long blades that come straight out from between the knuckles (the hand's knuckles are at y -0.034, fingers run down -y)
+  const blade = new THREE.BoxGeometry(0.009, 0.3, 0.02, 1, 4, 1).translate(0, -0.15, 0); { const P = blade.attributes.position; for (let i = 0; i < P.count; i++) { const t = clamp(-P.getY(i)/0.3, 0, 1); P.setZ(i, P.getZ(i)*(1 - t*0.85)); P.setX(i, P.getX(i)*(1 - t*0.5)); } }
+  const socket = new THREE.CylinderGeometry(0.009, 0.011, 0.016, 8).translate(0, -0.008, 0);
+  const claws = mergeGeometries([-0.026, 0, 0.026].flatMap(z => [blade.clone().translate(0, -0.03, z).toNonIndexed(), socket.clone().translate(0, -0.022, z).toNonIndexed()]));
   return { claws,
     goggles: mergeGeometries([-1, 1].map(s => new THREE.CylinderGeometry(0.027, 0.03, 0.02, 16).rotateX(Math.PI/2).translate(s*0.047, 0, 0).toNonIndexed())),
     crest: new THREE.BoxGeometry(0.02, 0.035, 0.24).toNonIndexed(), gem: new THREE.OctahedronGeometry(0.014).scale(1, 1.6, 1),
@@ -436,7 +438,7 @@ function makePlayer(opts = {}) {
     arms: [makeArm(fur), makeArm(fur)], hands: [makeHand(fur, -1, fine), makeHand(fur, 1, fine)], claws: [], hammer: null, cape: null,
     wp: [], wq: [], wind: null, limbs: true, shown: true, P: null };
   G.wp[BI.chest] = new V3(); G.wq[BI.chest] = new Q4(); G.wq[BI.hips] = new Q4();
-  for (const i of [0, 1]) { const c = new THREE.Mesh(ACC.claws, CLAW_MAT); c.position.x = (i ? 1 : -1)*0.02; c.visible = false; G.hands[i].add(c); G.claws.push(c); }
+  for (const i of [0, 1]) { const c = new THREE.Mesh(ACC.claws, CLAW_MAT); c.position.x = (i ? 1 : -1)*0.012; c.visible = false; G.hands[i].add(c); G.claws.push(c); }
   PLAYERS.add(G); buildBody(G); return G;
 }
 function disposePlayer(G) {

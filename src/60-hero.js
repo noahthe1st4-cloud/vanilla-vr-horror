@@ -47,7 +47,7 @@ function suitToggle(force) {
   ME.suited = want; dressSelf(); sfx(want ? 'suitup' : 'suitdown');
   const H = HERO_BY[ME.hero]; headWorld(tA); for (let i = 0; i < 40; i++) { const a = i/40*Math.PI*2; spark(_fxw.set(tA.x + Math.cos(a)*0.5, tA.y - 1.2 + i/40*1.4, tA.z + Math.sin(a)*0.5), _fxv.set(Math.cos(a), 1.2, Math.sin(a)), H.col, 0.07, 0.9, 0, 1); }
   flashAt(tA, H.col, 0.25); fxOut('suit', { on: want ? 1 : 0 });
-  onSuitChange?.(want);
+  onSuitChange?.(want); if (want) showGuide(false);
 }
 let onSuitChange = null;
 function suitGesture(dt) {

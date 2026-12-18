@@ -19,8 +19,8 @@ function deskHands() {
 // ----- movement strength: Gorilla Tag's speed boost, sized by hero and level -----
 function bodyTick() {
   const suited = ME.suited, k = powerK();
-  BODY.jumpK = 1; BODY.maxJump = MAX_JUMP; BODY.grav = 1; BODY.deskK = 1;
-  if (ME.hero === 'ms') { BODY.jumpK = suited ? 1.45 : 1.25; BODY.maxJump = (suited ? 13 : 9)*k; BODY.deskK = suited ? 3.5*k : 2; }   // the speedster: flings like nobody else
+  BODY.jumpK = 1; BODY.maxJump = MAX_JUMP; BODY.grav = 1; BODY.deskK = 1; BODY.maxUp = 0;
+  if (ME.hero === 'ms') { BODY.jumpK = suited ? 1.45 : 1.25; BODY.maxJump = (suited ? 13 : 9)*k; BODY.deskK = suited ? 3.5*k : 2; BODY.maxUp = 7.5; }   // the speedster: flings like nobody else (fast along the ground, not up into the sky)
   else if (ME.hero === 'cs') { BODY.jumpK = 1.2; BODY.maxJump = 8.5*k; }                                                           // strength: big pushes
   else if (ME.hero === 'fb') { BODY.jumpK = 1.15; BODY.maxJump = 8; }                                                             // the feral one: a big pounce
   else { BODY.jumpK = 1.08; BODY.maxJump = 7.2; }
@@ -32,9 +32,12 @@ function msTick(dt) {
   const sp = vel.length();
   if (sp > 9 && ME.suited) { PW.trail += dt; if (PW.trail > 0.016) { PW.trail = 0; headWorld(tA); spark(tA.addScaledVector(Y_UP, -0.6 + Math.random()*0.8), _fxv.set(0, 0, 0), HERO_BY.ms.col, 0.12, 0.35); spark(tA, _fxv.set(0, 0, 0), '#fff2a0', 0.05, 0.25); } if (sp > 12) reveal('power'); }
   PW.dashCool -= dt;
-  lookDir(headFwd); const dashVR = mode === 'vr' && hands[0].grip > 0.5 && hands[1].grip > 0.5 && hands[0].vel.dot(headFwd) > 3.2 && hands[1].vel.dot(headFwd) > 3.2;
+  lookDir(headFwd); headWorld(tA);
+  // DASH: both fists punched forward TOGETHER, side by side in front of you (running with your fists closed swings them one at a time, so it never dashes)
+  const [h0, h1] = hands, inFront = h => _v.copy(h.pos).sub(tA).dot(headFwd) > 0.3;
+  const dashVR = mode === 'vr' && h0.grip > 0.5 && h1.grip > 0.5 && h0.vel.dot(headFwd) > 3.4 && h1.vel.dot(headFwd) > 3.4 && h0.vel.dot(h1.vel) > 0.7*h0.vel.length()*h1.vel.length() && Math.abs(h0.pos.y - h1.pos.y) < 0.22 && h0.pos.distanceTo(h1.pos) < 0.7 && inFront(h0) && inFront(h1);
   if ((dashVR || deskPress('KeyE')) && PW.dashCool <= 0) {
-    PW.dashCool = 1.1; const d = headFwd.clone(); d.y = Math.max(d.y, 0.05); vel.copy(d.normalize()).multiplyScalar(24*powerK()); vel.y += 2.5; xrHold = 0;
+    PW.dashCool = 1.4; const d = headFwd.clone(); d.y = clamp(d.y, 0.03, 0.18); vel.copy(d.normalize()).multiplyScalar(24*powerK()); vel.y += 2.5; xrHold = 0;
     sfx('dash'); rumble(0.7, 80); reveal('power'); fxOut('dash', {}); PW.dashT = 0.35;
   }
   if (PW.dashT > 0) { PW.dashT -= dt; headWorld(tA); hurtArea(tA.addScaledVector(Y_UP, -0.5), 1.2, 30*powerK(), 12, 'dash'); }
@@ -47,32 +50,54 @@ const lineMesh = [makeBeam('#eaf6ff', 0.012, false), makeBeam('#eaf6ff', 0.012, 
 function tjFire(i, dir, from) {
   const h = hands[i], o = from || h.pos.clone(), r = rayCast(o, dir, 90*powerK());
   if (!r) { sfx('miss', o); return false; }
-  PW.line[i] = { a: r.p.clone(), len: Math.max(1.5, r.d), box: r.box }; h.wasTouch = false; sfx('thwip', o); reveal('power'); fxOut('line', { i, a: [r.p.x, r.p.y, r.p.z] }); return true;
+  PW.line[i] = { a: r.p.clone(), len: Math.max(1.5, r.d*0.97), box: r.box, hp: null }; h.wasTouch = false; sfx('thwip', o); reveal('power'); fxOut('line', { i, a: [r.p.x, r.p.y, r.p.z] }); return true;
 }
-function tjRelease(i) { if (!PW.line[i]) return; PW.line[i] = null; fxOut('line', { i, a: null }); if (!PW.line[1 - i]) { vel.multiplyScalar(1.08); vel.y += 1.2; sfx('release'); } }
+function tjRelease(i) { if (!PW.line[i]) return; PW.line[i] = null; PW.tjRelT = performance.now(); fxOut('line', { i, a: null }); if (!PW.line[1 - i]) { vel.multiplyScalar(1.08); vel.y += 1.2; sfx('release'); } }
+// the line is a real rope: slack until it goes tight, then it stretches a little and springs back (a pendulum you can pump);
+// gravity and air drag act on you all the time. Grip: reel in. Yank the line hand back towards you: pull yourself along it.
+const _tjH = [new V3(), new V3()], _tjD = new V3();
 function tjSwing(dt) {
-  // in the air on a line: gravity, then the rope won't stretch
-  vel.y -= GRAVITY*dt; grounded = false;
-  lookDir(headFwd); headFwd.y = 0; headFwd.normalize(); vel.addScaledVector(headFwd, 3*dt);   // (a little steering with your body)
-  for (const [i, L] of PW.line.entries()) if (L && (hands[i].grip > 0.6 || DESK.keys.has('KeyQ'))) L.len = Math.max(1.5, L.len - 16*dt);
-  moveBody(svA.copy(vel).multiplyScalar(dt));
+  const K = powerK(); vel.y -= GRAVITY*dt; grounded = false;
+  vel.multiplyScalar(Math.exp(-0.06*dt));                                                                                   // (air drag)
+  lookDir(headFwd); headFwd.y = 0; headFwd.normalize(); vel.addScaledVector(headFwd, 2.5*dt);                                // (a little steering with your body)
   headWorld(tA);
-  for (const L of PW.line) { if (!L) continue; tB.copy(tA).sub(L.a); const d = tB.length(); if (d > L.len) { tB.multiplyScalar(1/d); rig.position.addScaledVector(tB, L.len - d); const out = vel.dot(tB); if (out > 0) vel.addScaledVector(tB, -out*1.0); vel.multiplyScalar(1.002); } }
+  for (const [i, L] of PW.line.entries()) { if (!L) continue; const h = hands[i];
+    _tjD.copy(L.a).sub(tA); const d = Math.max(_tjD.length(), 1e-3); _tjD.multiplyScalar(1/d);                                // (towards the anchor)
+    // your hand, relative to your head: pulling it back from the anchor hauls you along the rope
+    _v.copy(h.pos).sub(tA); if (L.hp) { const rv = _v2.copy(_v).sub(L.hp).multiplyScalar(1/Math.max(dt, 1e-3)), pull = -rv.dot(_tjD); if (pull > 1.4 && d > L.len*0.95) { vel.addScaledVector(_tjD, Math.min(pull - 1.4, 5)*7*K*dt); L.len = Math.max(1.5, Math.min(L.len, d)); } } else L.hp = new V3(); L.hp.copy(_v);
+    if (h.grip > 0.6 || (mode === 'desk' && DESK.keys.has('KeyQ'))) { L.len = Math.max(1.5, Math.min(L.len, d) - 9*dt); const inn = vel.dot(_tjD); if (inn < 13*K) vel.addScaledVector(_tjD, Math.min(10*K*dt, 13*K - inn)); L.reel = 1; } else L.reel = 0;   // reel in (up to a steady 13 m/s)
+    const stretch = d - L.len;
+    if (stretch > 0) {   // tight: a stiff spring, damped only while it's stretching out
+      const out = -vel.dot(_tjD), inn = vel.dot(_tjD); if (!(L.reel && inn > 13*K)) vel.addScaledVector(_tjD, (stretch*90 + Math.max(0, out)*7)*dt);
+      if (stretch > 0.45) { rig.position.addScaledVector(_tjD, stretch - 0.45); const o2 = -vel.dot(_tjD); if (o2 > 0) vel.addScaledVector(_tjD, o2); }   // (it never stretches further than this)
+    }
+  }
+  const sp = vel.length(), top = 38*K; if (sp > top) vel.multiplyScalar(top/sp);
+  moveBody(svA.copy(vel).multiplyScalar(dt));
+  if (grounded) { const f = Math.exp(-4*dt); vel.x *= f; vel.z *= f; if (vel.y < 0) vel.y = 0; }                             // (dragging along the ground)
   rig.updateMatrixWorld(true); pushHead(); pushBody();
   storeVelocities(dt); for (const h of hands) { h.wasTouch = false; if (h.ctrl) curHand(h, h.last); }
   return true;
 }
 function tjTick(dt) {
   for (const i of [0, 1]) { const h = hands[i]; if (mode !== 'vr') continue;
-    if (pressed(h, 'trig')) tjFire(i, handAim(h, tA).clone());
+    if (pressed(h, 'trig') && !tjTogether()) tjFire(i, handAim(h, tA).clone());
     if (PW.line[i] && h.trig < 0.3) tjRelease(i); }
   // net: both open palms flicked forward
   lookDir(headFwd); PW.netCool = (PW.netCool || 0) - dt;
-  if (PW.netCool <= 0 && ((mode === 'vr' && hands[0].trig < 0.2 && hands[1].trig < 0.2 && hands[0].grip < 0.2 && hands[1].grip < 0.2 && hands[0].vel.dot(headFwd) > 3.5 && hands[1].vel.dot(headFwd) > 3.5) || deskPress('KeyE'))) {
+  // (only with no line out, not just after letting go of one, and only with your wrists together: swinging and flinging never throws one)
+  const netOk = !PW.line[0] && !PW.line[1] && performance.now() - (PW.tjRelT || 0) > 1200;
+  if (PW.netCool <= 0 && netOk && ((mode === 'vr' && tjTogether() && hands[0].trig < 0.2 && hands[1].trig < 0.2 && hands[0].grip < 0.2 && hands[1].grip < 0.2 && hands[0].vel.dot(headFwd) > 3.5 && hands[1].vel.dot(headFwd) > 3.5) || deskPress('KeyE'))) {
     PW.netCool = 1.5; const o = mode === 'vr' ? tA.lerpVectors(hands[0].pos, hands[1].pos, 0.5).clone() : headWorld(tA).clone(); shoot({ kind: 'net', o, v: headFwd.clone().multiplyScalar(26), col: '#eaf6ff', size: 0.3, dmg: 0, stun: 8, grav: 3 }); sfx('thwip', o); reveal('power');
   }
-  for (const i of [0, 1]) { const L = PW.line[i]; if (L) setBeam(lineMesh[i], mode === 'vr' ? hands[i].pos : _v.copy(hands[i].pos), L.a); else lineMesh[i].visible = false; }
+  // the rope: straight when it's tight, sagging when it's slack
+  for (const i of [0, 1]) { const L = PW.line[i]; if (!L) { lineMesh[i].visible = lineSag[i].visible = false; continue; }
+    const a = hands[i].pos, d = a.distanceTo(L.a), sag = Math.sqrt(Math.max(0, L.len*L.len - d*d))*0.5;
+    if (sag < 0.05) { setBeam(lineMesh[i], a, L.a); lineSag[i].visible = false; }
+    else { _v.lerpVectors(a, L.a, 0.5); _v.y -= sag; setBeam(lineMesh[i], a, _v); setBeam(lineSag[i], _v, L.a); } }
 }
+const lineSag = [makeBeam('#eaf6ff', 0.012, false), makeBeam('#eaf6ff', 0.012, false)];
+function tjTogether() { return mode === 'vr' && hands[0].pos.distanceTo(hands[1].pos) < 0.28; }
 // =====================================================================================================================
 // HIGHNOON: hold BOTH triggers and push your fists the way you want to fly (further out = faster; hands in = hover).
 // Grips squeezed with your hands down at your sides: HEAT VISION where you look. Hands cupped at your mouth: FREEZE BREATH. Clap: FLASH.
@@ -332,9 +357,9 @@ function swTick(dt) {
     if (letGo) { if (sp > 3 || mode === 'desk') { const v = mode === 'vr' ? h.vel.clone().normalize() : lookDir(new V3()); PW.ham = 'fly'; PW.hamP = HAMMER.position.clone(); PW.hamV = v.multiplyScalar(42*K); PW.hamT = 0; sfx('throw', h.pos); fxOut('shot', { kk: 'hammer', o: [PW.hamP.x, PW.hamP.y, PW.hamP.z], v: [PW.hamV.x, PW.hamV.y, PW.hamV.z], c: '#9aa0a8', z: 0.2, g: 0, l: 1.2 }); reveal('power'); }
       else { PW.ham = 'away'; burst(h.pos, '#cfe8ff', 8, 2, 0.04, 0.3, 0); } }
     // LIGHTNING: held up over your head, trigger
-    if (((mode === 'vr' && h.pos.y > tD.y + 0.12 && pressed(h, 'trig')) || deskPress('KeyR')) && PW.boltCool <= 0) { PW.boltCool = 1.4; const r = rayCast(tD.clone(), lookDir(tB).clone(), 140); const at = r ? r.p.clone() : tD.clone().addScaledVector(tB, 60); lightningAt(at, false); }
-    // FLIGHT: held out in front, trigger held
-    PW.swFly = (mode === 'vr' && h.trig > 0.6 && h.pos.y <= tD.y + 0.12 && h.pos.distanceTo(tD) > 0.45) || (mode === 'desk' && DESK.fly);
+    if (((mode === 'vr' && hands[0].pos.y > tD.y + 0.05 && pressed(hands[0], 'trig')) || deskPress('KeyR')) && PW.boltCool <= 0) { PW.boltCool = 1.4; const r = rayCast(tD.clone(), lookDir(tB).clone(), 140); const at = r ? r.p.clone() : tD.clone().addScaledVector(tB, 60); lightningAt(at, false); }
+    // FLIGHT: the right trigger held with your arm out: you fly the way your arm points (straight up, down, anywhere)
+    PW.swFly = (mode === 'vr' && h.trig > 0.6 && h.pos.distanceTo(chestPt) > 0.38) || (mode === 'desk' && DESK.fly);
   } else { PW.swFly = false; if (PW.ham === 'away') HAMMER.visible = false; }
   if (PW.ham === 'fly' || PW.ham === 'back') {
     HAMMER.visible = true; PW.hamT += dt;
@@ -347,8 +372,10 @@ function swTick(dt) {
   }
 }
 function swFly(dt) {
-  const h = hands[1], d = mode === 'vr' ? handAim(h, tB) : lookDir(tB), want = 32*powerK();
-  vel.lerp(tC.copy(d).multiplyScalar(want), 1 - Math.exp(-2.2*dt)); grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
+  const h = hands[1], K = powerK();
+  let ext = 1; if (mode === 'vr') { tB.copy(h.pos).sub(chestPt); ext = clamp((tB.length() - 0.3)/0.3, 0.35, 1); tB.normalize(); } else lookDir(tB);
+  if (grounded && tB.y < 0.2) { tB.y = 0.2; tB.normalize(); }   // (off the ground, never into it)
+  vel.lerp(tC.copy(tB).multiplyScalar(34*K*ext), 1 - Math.exp(-2.6*dt)); grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
   storeVelocities(dt); for (const q of hands) { q.wasTouch = false; if (q.ctrl) curHand(q, q.last); }
   if (Math.random() < 0.5) spark(HAMMER.position, _fxv.copy(vel).multiplyScalar(-0.1), '#cfe8ff', 0.05, 0.3); reveal('power'); return true;
 }
@@ -510,7 +537,7 @@ onTick(99, () => DPRESS.clear());   // (last: every system has seen this frame's
 // switching hero drops whatever the old one was doing
 function setHero(id) {
   if (!HERO_BY[id] || id === ME.hero) return; for (const i of [0, 1]) { tjRelease(i); if (PW.held[i]) { PROPS.release(PW.held[i], new V3()); PW.held[i] = null; } }
-  PW.fly = PW.glide = PW.swFly = PW.claws = false; PW.clawsH = [false, false]; PW.zip = null; PW.berserk = 0; PW.rep = null; beamOff(); PW.ham = 'away'; HAMMER.visible = false;
+  PW.fly = PW.glide = PW.swFly = PW.claws = false; for (const m of lineSag) m.visible = false; PW.clawsH = [false, false]; PW.zip = null; PW.berserk = 0; PW.rep = null; beamOff(); PW.ham = 'away'; HAMMER.visible = false;
   for (const i of [0, 1]) { chainTick(CHAIN[i], null, 0, false); if (PW.chainOn?.[i]) { PW.chainOn[i] = 0; fxOut('chain', { i, on: 0 }); } if (PW.fireOn?.[i]) { PW.fireOn[i] = 0; fxOut('fire', { i, on: 0 }); } }
-  ME.hero = id; store('cc_hero', id); dressSelf(); notify('You are ' + HERO_BY[id].name + '. ' + HERO_BY[id].blurb, 'hero');
+  ME.hero = id; store('cc_hero', id); dressSelf(); notify('You are ' + HERO_BY[id].name + '. ' + HERO_BY[id].blurb, 'hero'); showGuide(true);
 }

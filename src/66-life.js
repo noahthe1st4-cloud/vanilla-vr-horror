@@ -45,7 +45,7 @@ onTick(13, (dt, at) => TRAFFIC.tick(dt, at));
 // full player models (arms, hands, clothes, hats, glasses) knuckle-walking along; everyone further off is one cheap instanced crowd
 // of the same shape, so the pavements stay busy without costing the headset much -----
 const PEOPLE = (() => {
-  const N = 150, NEAR = 8, NEAR_R = 32;
+  const N = 130, NEAR = 6, NEAR_R = 28;   // (fewer full-detail people up close: lighter on the headset)
   // the far crowd: a hunched body in a top, a furry head, long arms reaching down to the knuckles (aL: which limb, aM: which colour)
   const parts = [], add = (g, limb, mat) => { g = g.toNonIndexed(); g.deleteAttribute('uv'); const n = g.attributes.position.count; g.setAttribute('aL', new THREE.BufferAttribute(new Float32Array(n).fill(limb), 1)); g.setAttribute('aM', new THREE.BufferAttribute(new Float32Array(n).fill(mat), 1)); parts.push(g); };
   add(new THREE.CapsuleGeometry(0.2, 0.22, 2, 8).scale(1, 1, 0.8).rotateX(-0.25).translate(0, 0.74, 0.04), 0, 1);             // the body, in its top
