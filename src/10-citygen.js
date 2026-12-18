@@ -340,8 +340,9 @@ function CITYGEN(WORKER) {
         F.bx(G, 0, y0, -0.02, mid - dw/2, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, mid + dw/2, y0, -0.02, W, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, mid - dw/2, dh, -0.02, mid + dw/2, top, t, { c: B.col, l: S.l, s: B.seed });
         for (const a of [W*0.18, W*0.82]) { F.bx(G, a - 0.6, 0.9, -0.06, a + 0.6, 2.9, 0.0, { c: 0xe8e0d0, l: L.wood }); F.bx(GL, a - 0.5, 1.0, -0.08, a + 0.5, 2.8, -0.06, { c: 0xc8dce4 }); }
         F.bx(G, mid - dw/2 - 0.2, y0, -0.1, mid + dw/2 + 0.2, dh + 0.4, 0.02, { c: 0x2a2220, l: L.wood });
-        for (let i = 0; i < 4; i++) F.bx(G, mid - 1.4, -0.6 + i*0.19, -2.4 + i*0.42, mid + 1.4, -0.6 + (i + 1)*0.19 + 0.15, -0.0, { c: 0x9a8070, l: L.ashlar });
-        for (let i = 0; i < 4; i++) F.col(C, mid - 1.4, -0.6, -2.4 + i*0.42, mid + 1.4, -0.45 + (i + 1)*0.19, -2.4 + (i + 1)*0.42);
+        // the stoop: a flat landing level with the floor inside, and one low step down to the pavement (nothing to trip on in the doorway)
+        F.bx(G, mid - 1.4, -0.3, -2.4, mid + 1.4, 0.15, 0, { c: 0x9a8070, l: L.ashlar }); F.bx(G, mid - 1.4, -0.3, -2.8, mid + 1.4, 0.075, -2.4, { c: 0x9a8070, l: L.ashlar });
+        F.col(C, mid - 1.4, -0.3, -2.8, mid + 1.4, 0.075, -2.4);
         for (const s of [-1, 1]) { F.bx(G, mid + s*1.45 - 0.08, y0, -2.4, mid + s*1.45 + 0.08, 1.2, 0, { c: 0x1a1a1a, l: L.metal }); }
         F.bx(G, mid - 0.9, 2.62, -0.25, mid + 0.9, 2.72, 0.0, { c: 0x1a1a1a, l: L.metal });
         SG.push({ t: 'NO. ' + (B.home + 1), a: 0, at: F.at(mid, -0.05), y: 3.0, w: 0.9, h: 0.3, ry: F.rot, bg: '#1a1a1a', fg: '#e8d8a8' });
@@ -350,13 +351,13 @@ function CITYGEN(WORKER) {
       F.bx(G, 0, y0, -0.02, ra, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, W - ra, y0, -0.02, W, top, t, { c: B.col, l: S.l, s: B.seed });
       // the shop front: a dark frame, plate glass either side of the door, a sign band, an awning
       F.bx(G, ra - 0.15, y0, -0.12, ra + 0.25, top, t, { c: fc, l: L.wood }); F.bx(G, W - ra - 0.25, y0, -0.12, W - ra + 0.15, top, t, { c: fc, l: L.wood });
-      F.bx(G, ra, y0, -0.08, W - ra, 0.75, t, { c: fc, l: L.wood });   // the stall riser under the windows
+      for (const [p, q] of [[ra, mid - dw/2], [mid + dw/2, W - ra]]) F.bx(G, p, y0, -0.08, q, 0.75, t, { c: fc, l: L.wood });   // the stall riser under the windows (not across the door)
       F.bx(G, ra, dh + 0.25, -0.1, W - ra, top, t, { c: fc, l: L.wood });   // over the windows
       F.bx(G, mid - dw/2 - 0.12, y0, -0.12, mid - dw/2, dh + 0.25, t, { c: fc, l: L.wood }); F.bx(G, mid + dw/2, y0, -0.12, mid + dw/2 + 0.12, dh + 0.25, t, { c: fc, l: L.wood });
       F.bx(GL, ra + 0.25, 0.75, 0.12, mid - dw/2 - 0.12, dh + 0.25, 0.16, { c: 0xb8d0d8, l: L.plain }); F.bx(GL, mid + dw/2 + 0.12, 0.75, 0.12, W - ra - 0.25, dh + 0.25, 0.16, { c: 0xb8d0d8, l: L.plain });
       SG.push({ t: B.shop ? names[B.name] : ({ police: 'POLICE PRECINCT 9', fire: 'ENGINE COMPANY 4', bank: 'FIRST CALLOWAY BANK', museum: 'MUSEUM OF NATURAL HISTORY', cinema: 'THE ORPHEUM', hospital: 'ST. BRIGID HOSPITAL', school: 'CALLOWAY HIGH', tower: 'LOBBY', hotel: 'THE GRAND MERIDIAN', spire: 'MERIDIAN SPIRE', market: 'HARBOR MARKET' }[B.kind] || ''), at: F.at(mid, -0.14), y: dh + 0.9, w: Math.min(W - 2*ra - 0.6, 8), h: 0.9, ry: F.rot, bg: '#' + fc.toString(16).padStart(6, '0'), fg: ['#f0e0b0', '#ffffff', '#ffd040', '#9ae0ff', '#ff9a7a'][B.seed % 5], lit: 1 });
       if (B.shop && B.seed % 3 !== 0) { const aw = [0xc83a2a, 0x2a6a4a, 0x2a4a8a, 0xd8a020, 0x6a2a5a, 0xe8e0d0][B.seed % 6]; F.bx(G, ra, dh + 0.55, -1.6, W - ra, dh + 0.7, 0, { c: aw, l: L.stripe }); F.bx(G, ra, dh + 0.25, -1.6, W - ra, dh + 0.55, -1.5, { c: aw, l: L.stripe }); }
-      F.col(C, ra, 0, -0.02, W - ra, 0.75, t); F.col(C, ra + 0.25, 0.75, 0.1, mid - dw/2, dh + 0.25, 0.2); F.col(C, mid + dw/2, 0.75, 0.1, W - ra - 0.25, dh + 0.25, 0.2);
+      F.col(C, ra, 0, -0.02, mid - dw/2, 0.75, t); F.col(C, mid + dw/2, 0, -0.02, W - ra, 0.75, t); F.col(C, ra + 0.25, 0.75, 0.1, mid - dw/2, dh + 0.25, 0.2); F.col(C, mid + dw/2, 0.75, 0.1, W - ra - 0.25, dh + 0.25, 0.2);
     }
     // the side or alley wall of an old building: a fire escape you can climb
     if ((B.sty === 'brick' || B.sty === 'brownstone') && B.h > 12 && B.kind === 'lot') {
@@ -394,7 +395,7 @@ function CITYGEN(WORKER) {
       hardware: [L.conc, 0xb0aca4, L.panel, 0xc8a878], jewelry: [L.marble, 0xf0ece4, L.damask, 0x3a2a4a], bakery: [L.ctile, 0xf0e0d0, L.tile, 0xf8f0e0], tailor: [L.parquet, 0x9a6a48, L.stripe, 0xd8c8a8], toys: [L.carpet, 0xd85a5a, L.painted, 0xf0e8a0], pawn: [L.lino, 0xa8a090, L.panel, 0xa88a60], noodles: [L.tile, 0xc83a2a, L.painted, 0xf0e0c0], bank: [L.marble, 0xe8e0d0, L.ashlar, 0xe0d8c0],
       police: [L.lino, 0xb8bcb0, L.painted, 0xc8d0d8], fire: [L.epoxy, 0x8a2a24, L.brick, 0xb07050], museum: [L.marble, 0xe0d8c8, L.ashlar, 0xe8e0d0], cinema: [L.carpet, 0x7a1a2a, L.damask, 0x6a1a24], hospital: [L.lino, 0xe0e8e8, L.painted, 0xe8f0f0], school: [L.lino, 0xc8c0a8, L.painted, 0xe0d8a8], tower: [L.marble, 0xe0dcd4, L.marble, 0xd8d0c0], hotel: [L.marble, 0xe8dcc8, L.damask, 0xa87048], spire: [L.marble, 0xd8dce0, L.metal, 0xc0c8d0], market: [L.cobble, 0xa8a098, L.brick, 0xb87050], home: [L.parquet, 0xb08058, L.painted, 0xe6d8c0] }[kind] || [L.tile, 0xd8d0c0, L.painted, 0xe8e0d0];
     // floor, ceiling, the inside faces of the walls
-    F.bx(G, a0, 0.12, b0, a1, y0, b1, { c: FL[1], l: FL[0], skip: 4, top: { c: FL[1], l: FL[0] } });
+    F.bx(G, a0, 0.12, b0, a1, y0 + 0.008, b1, { c: FL[1], l: FL[0], skip: 4, top: { c: FL[1], l: FL[0] } });   // (8 mm proud of the pavement under it, so the two never flicker)
     F.bx(G, a0, h - 0.05, b0, a1, h, b1, { c: 0xe8e4dc, l: L.plain, skip: 8, bot: { c: 0xe8e4dc, l: kind === 'home' ? L.plain : L.panel } });
     for (const [p0, q0, p1, q1] of [[a0 - 0.01, b0, a0, b1], [a1, b0, a1 + 0.01, b1], [a0, b1, a1, b1 + 0.01]]) F.bx(G, p0, y0, q0, p1, h, q1, { c: FL[3], l: FL[2], s: B.seed });
     // the front wall from inside has the door and windows cut in it: (we leave it out, the shell's front pieces do the job)

@@ -166,9 +166,9 @@ function homeTick(dt, at) {
   // build the homes once you're near the row
   for (const H of HOMES) if (!H.built && Math.hypot(H.B.x0 - at.x, H.B.z0 - at.z) < 150) furnish(H);
   for (const H of HOMES) { if (!H.built) continue;
-    // a door opens for its owner standing in front of it (or anyone, if its owner is right there)
+    // a door opens for its owner standing in front of it (or anyone, if its owner is right there), and for anyone inside who wants out
     const [dx, dz] = H.F.at(H.F.mid, 0); let open = false;
-    const who = H.n === ME.home ? at : null; if (who && Math.hypot(who.x - dx, who.z - dz) < 2.6) open = true;
+    const who = H.n === ME.home || homeAt(at) === H ? at : null; if (who && Math.hypot(who.x - dx, who.z - dz) < 2.6) open = true;
     for (const p of peers.values()) if (p.home === H.n && p.has && Math.hypot(p.head.x - dx, p.head.z - dz) < 2.6) open = true;
     if (open && Math.hypot(at.x - dx, at.z - dz) < 4) open = true;
     H.doorOpen = clamp(H.doorOpen + (open ? dt : -dt)*2.5, 0, 1); H.leaf.rotation.y = -H.doorOpen*1.6; H.doorBox.off = H.doorOpen > 0.6;
@@ -188,7 +188,9 @@ onTick(25, homeTick);
 function claimHome() {
   const taken = new Set(); for (const p of peers.values()) if (p.home >= 0 && (p.joinT < MY_JOIN || (p.joinT === MY_JOIN && p.id < selfId))) taken.add(p.home);
   let n = 0; while (taken.has(n) && n < HOMES.length - 1) n++;
-  if (n !== ME.home) { const first = ME.home < 0; ME.home = n; if (!first) notify('You moved into No. ' + (n + 1) + ' Calloway Row.', 'home'); netProfile?.(); homeBoards(); }
+  if (n !== ME.home) { const first = ME.home < 0, inOld = !first && started && homeAt(headWorld(_v))?.n === ME.home; ME.home = n;
+    if (!first) notify('You moved into No. ' + (n + 1) + ' Calloway Row' + (inOld ? ' (someone was here first). Your suits came with you.' : '.'), 'home'); netProfile?.(); homeBoards();
+    if (inOld) goHome(); }   // (standing in the home you just lost: you go with your things to the new one)
 }
 const MY_JOIN = Date.now();
 function goHome() {   // (standing just inside the front door, looking into the room)

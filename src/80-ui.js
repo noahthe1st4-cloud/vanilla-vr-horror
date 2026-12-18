@@ -148,12 +148,28 @@ function phoneTick(dt) {
 }
 onTick(32, phoneTick);
 // =====================================================================================================================
-// THE WATCH: always on your left wrist. Health, renown, how much the city suspects you, and a light when your phone has news
+// THE WATCH: always on your left wrist, like a real one: on the back of your forearm just above the hand, strapped round the arm, so you
+// read it the way you'd read a watch (raise your arm, back of the wrist towards you). Health, renown, how much the city suspects you,
+// and a light when your phone has news
 // =====================================================================================================================
-const WATCH = makePanel(0.05, 0.05, 192);
-WATCH.g.children[0].geometry = new THREE.CylinderGeometry(0.03, 0.03, 0.012, 24).rotateX(Math.PI/2).translate(0, 0, -0.006);
-WATCH.face.geometry = new THREE.CircleGeometry(0.025, 24);
-const strap = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.008, 6, 20), new THREE.MeshLambertMaterial({ color: '#2a2a30' })); strap.scale.set(1, 0.8, 1); WATCH.strap = strap; scene.add(strap);
+const WATCH = makePanel(0.046, 0.046, 192);
+WATCH.g.children[0].geometry = mergeGeometries([new THREE.CylinderGeometry(0.0235, 0.0245, 0.009, 28).rotateX(Math.PI/2).translate(0, 0, -0.0045),   // the case
+  new THREE.BoxGeometry(0.004, 0.003, 0.004).translate(0.0255, 0, -0.002)]);                                                                    // the crown
+WATCH.g.children[0].material.color.set('#8a8e96');
+WATCH.face.geometry = new THREE.CircleGeometry(0.0205, 28);
+const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.021, 0.0018, 6, 28), new THREE.MeshLambertMaterial({ color: '#c8ccd4' })); bezel.position.z = 0.0005; WATCH.g.add(bezel);
+const strap = new THREE.Mesh(new THREE.TorusGeometry(1, 0.17, 6, 28), new THREE.MeshLambertMaterial({ color: '#1e1e24' })); WATCH.strap = strap; scene.add(strap);
+const _wA = new V3(), _wB = new V3(), _wN = new V3(), _wX = new V3(), _wM = new THREE.Matrix4();
+// where it sits: 12% of the way up the forearm from the wrist, on the side the back of your hand faces
+function placeWatch() {
+  const arm = SELF.arms[0], fore = arm.fore, hand = SELF.hands[0]; fore.updateMatrixWorld();
+  fore.localToWorld(_wA.set(0, 0.88, 0)); fore.localToWorld(_wB.set(0, 1, 0)); const ax = _wB.sub(_wA).normalize();   // (along the arm, towards the hand)
+  _wN.set(-1, 0, 0).applyQuaternion(hand.quaternion); _wN.addScaledVector(ax, -_wN.dot(ax)); if (_wN.lengthSq() < 1e-6) _wN.set(0, 1, 0); _wN.normalize();
+  const r = 0.033*arm.thick;   // (the forearm's radius there, fur and all)
+  WATCH.g.position.copy(_wA).addScaledVector(_wN, r + 0.009);
+  _wX.crossVectors(ax, _wN); _wM.makeBasis(_wX, ax, _wN); WATCH.g.quaternion.setFromRotationMatrix(_wM);   // (12 o'clock towards your fingers)
+  strap.position.copy(_wA); strap.quaternion.setFromRotationMatrix(_wM.makeBasis(_wX, _wN, ax)); strap.scale.set(r + 0.004, r + 0.004, 0.07);   // (a band 2 cm wide)
+}
 function drawWatch() {
   const X = WATCH.x, S = 192, c = S/2; X.fillStyle = '#0a0c12'; X.fillRect(0, 0, S, S);
   const ring = (r, f, col, w = 12) => { X.lineWidth = w; X.strokeStyle = '#ffffff18'; X.beginPath(); X.arc(c, c, r, 0, 7); X.stroke(); X.strokeStyle = col; X.beginPath(); X.arc(c, c, r, -Math.PI/2, -Math.PI/2 + Math.PI*2*clamp(f, 0, 1)); X.stroke(); };
@@ -166,12 +182,9 @@ function drawWatch() {
   WATCH.tex.needsUpdate = true;
 }
 let watchT = 0;
-onTick(33, dt => {
-  const on = mode === 'vr' && !!hands[0].ctrl; WATCH.g.visible = strap.visible = on;
-  if (!on) return; const h = hands[0], q = h.ctrl.getWorldQuaternion(_q);
-  // on the back of the wrist, a little up the arm from the controller
-  WATCH.g.position.copy(h.pos).add(_v.set(0.035, 0.0, 0.09).applyQuaternion(q)); WATCH.g.quaternion.copy(q).multiply(_q2.setFromAxisAngle(Y_UP, Math.PI/2));
-  strap.position.copy(WATCH.g.position).addScaledVector(_v.set(-1, 0, 0).applyQuaternion(q), 0.03); strap.quaternion.copy(q).multiply(_q2.setFromAxisAngle(Y_UP, Math.PI/2));
+onTick(61, dt => {   // (after your arms are posed, so it never lags behind them)
+  const on = mode === 'vr' && !!hands[0].ctrl && !!SELF; WATCH.g.visible = strap.visible = on;
+  if (!on) return; placeWatch();
   watchT -= dt; if (watchDirty || watchT <= 0) { watchDirty = false; watchT = 5; drawWatch(); }
 });
 // your phone buzzes when something comes in: in your left hand, and a light on the watch
