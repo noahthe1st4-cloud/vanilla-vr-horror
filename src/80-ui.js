@@ -1,5 +1,5 @@
 // =====================================================================================================================
-// ---------- no pop-ups, no HUD. You've got a phone in a holster on your right hip: grab it (squeeze the grip by your hip) and it's in
+// ---------- no HUD. Messages pop up low in front of you for a moment; everything else is on the computer in your room at home (it was
 // your hand. Tap it with your other forefinger. On a computer: TAB takes the phone out, click to tap ----------
 // =====================================================================================================================
 const INBOX = [];
@@ -56,7 +56,7 @@ function wrapText(P, t, x, y, w, size, col, lh = 1.25, maxL = 6) { const X = P.x
 // =====================================================================================================================
 const PHONE = makePanel(0.13, 0.24, 520);
 PHONE.app = 'HOME'; PHONE.zoom = 0; PHONE.open = false; PHONE.t = 0; PHONE.scroll = 0; PHONE.code = '';
-const APPS = [['DISPATCH', '#d83a2a', '🚨'], ['MAP', '#2a8a5a', '🗺'], ['HERO', '#2a5ad8', '🦸'], ['NEWS', '#c8a020', '📰'], ['MESSAGES', '#7a3ad8', '💬'], ['ROOM', '#2a9ab8', '👥'], ['SETTINGS', '#5a5a6a', '⚙'], ['HOME', '#8a5a3a', '🏠'], ['MISSIONS', '#c86a2a', '⭐']];
+const APPS = [['DISPATCH', '#d83a2a', '🚨'], ['MAP', '#2a8a5a', '🗺'], ['HERO', '#2a5ad8', '🦸'], ['NEWS', '#c8a020', '📰'], ['MESSAGES', '#7a3ad8', '💬'], ['ROOM', '#2a9ab8', '👥'], ['SETTINGS', '#5a5a6a', '⚙'], ['MISSIONS', '#c86a2a', '⭐'], ['LEADERBOARD', '#b8902a', '🏆']];
 let WAYPOINT = null;
 function drawPhone() {
   const P = PHONE, X = P.x, W = P.W, H = P.H; P.spots = []; P.dirty = false;
@@ -75,9 +75,9 @@ function drawPhone() {
     pText(P, (ME.suited ? 'ON DUTY' : 'OFF DUTY · ' + H0.name) + ' · LV ' + myLevel(), 44, y0 + 96, 24, '#ffffffcc', 'left', W - 90);
     pText(P, 'IDENTITY: ' + (ME.known ? 'EXPOSED' : ME.heat > 60 ? 'IN DANGER' : ME.heat > 25 ? 'RUMOURS' : 'SECRET'), 44, y0 + 128, 22, ME.known || ME.heat > 60 ? '#ffb0a0' : '#c0ffd0');
     APPS.forEach(([n, c, ic], i) => { const cx = 30 + (i % 3)*158, cy = y0 + 180 + Math.floor(i/3)*170; const unread = n === 'MESSAGES' ? INBOX.filter(m => !m.read).length : n === 'DISPATCH' ? EMS.list.filter(e => !e.done).length : 0;
-      pBtn(P, cx, cy, 140, 120, ic, () => { P.app = n === 'HOME' ? (goHomeAsk(), 'HOME') : n; P.scroll = 0; if (n === 'MESSAGES') for (const m of INBOX) m.read = true; }, { bg: c, size: 64, font: '{s}px sans-serif', r: 30 });
+      pBtn(P, cx, cy, 140, 120, ic, () => { P.app = n; P.scroll = 0; if (n === 'MESSAGES') for (const m of INBOX) m.read = true; }, { bg: c, size: 64, font: '{s}px sans-serif', r: 30 });
       pText(P, n, cx + 70, cy + 140, 20, '#dfe6ff', 'center', 150); if (unread) { X.fillStyle = '#ff3a2a'; X.beginPath(); X.arc(cx + 130, cy + 8, 20, 0, 7); X.fill(); pText(P, String(unread), cx + 130, cy + 9, 24, '#fff', 'center'); } });
-    pBtn(P, 20, H - 120, W - 40, 96, ME.suited ? 'SUIT OFF' : 'SUIT UP', () => suitToggle(), { bg: ME.suited ? '#3a3f55' : HERO_BY[ME.hero].col, size: 44, font: '{s}px Bangers, Impact, sans-serif' });
+    wrapText(P, 'Your suits are in the closet behind you: grab one and hold it to your chest. Aunt Odette\'s suspicion: ' + Math.round(AUNT.sus) + '%', 30, H - 100, W - 60, 22, '#9aa6d0', 1.25, 3);
   }
   if (app === 'DISPATCH') {
     const L = EMS.list.filter(e => !e.done).sort((a, b) => a.p.distanceTo(HEAD) - b.p.distanceTo(HEAD));
@@ -87,6 +87,11 @@ function drawPhone() {
       pText(P, e.title, 40, y + 32, 34, '#ff7a6a', 'left', W - 200, '{s}px Bangers, Impact, sans-serif'); pText(P, d + ' m', W - 40, y + 32, 26, '#fff', 'right');
       pText(P, e.where, 40, y + 72, 22, '#cfd8ff', 'left', W - 80);
       pBtn(P, 40, y + 92, W - 80, 36, on ? 'GUIDING YOU THERE ✓' : 'SHOW ME THE WAY', () => { WAYPOINT = on ? null : e; }, { bg: on ? '#2a8a4a' : '#3a4a8a', size: 22, r: 14 }); });
+  }
+  if (app === 'LEADERBOARD') {
+    pText(P, 'EVERYONE IN ' + (roomName || 'THIS LOBBY'), 30, y0 + 20, 22, '#9aa6d0', 'left', W - 60);
+    leaders().slice(0, 10).forEach((e, i) => { const y = y0 + 50 + i*72, Hh = HERO_BY[e.hero] || HEROES[0]; X.fillStyle = e.me ? '#2a2a14' : '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, 62, 14); X.fill();
+      pText(P, '#' + (i + 1), 40, y + 31, 30, i < 3 ? ['#ffd447', '#d8d8e0', '#d8925a'][i] : '#8a94b8', 'left', 0, '{s}px Bangers, Impact, sans-serif'); pText(P, Hh.name + (e.me ? ' (you)' : ''), 100, y + 31, 28, Hh.col, 'left', W - 240, '{s}px Bangers, Impact, sans-serif'); pText(P, 'LV ' + e.lv, W - 40, y + 31, 28, '#fff', 'right'); });
   }
   if (app === 'MISSIONS') {
     pText(P, 'Finish one for renown; a new one takes its place.', 30, y0 + 20, 22, '#9aa6d0', 'left', W - 60);
@@ -147,48 +152,38 @@ function drawPhone() {
     row('VOLUME', Math.round((master?.gain.value ?? 0.9)*100) + '%', () => { if (!master) return; let v = master.gain.value + 0.2; if (v > 1.05) v = 0.2; master.gain.value = v; store('cc_vol', String(v)); });
     row('TIME OF DAY', timeMode.toUpperCase(), () => { timeMode = timeMode === 'live' ? 'day' : timeMode === 'day' ? 'night' : 'live'; store('cc_time', timeMode); forceShadow(); });
     row('NAME', myName, () => { myName = NAMES[(NAMES.indexOf(myName) + 1) % NAMES.length] || NAMES[0]; store('cc_name', myName); netProfile?.(); });
-    row('GO HOME', 'TOUCH TWICE', () => goHomeAsk());
     pText(P, 'METAHUMAN ' + BUILD, W/2, H - 30, 20, '#6a7090', 'center');
   }
   P.tex.needsUpdate = true;
 }
 // going home is two taps (so you don't by accident)
 let homeArm = 0; function goHomeAsk() { if (performance.now() < homeArm) { homeArm = 0; goHome(); notify('You went home.', 'home'); } else { homeArm = performance.now() + 2500; notify('Touch GO HOME again to go home.', 'home'); } }
-// ----- the phone lives in a holster on your right hip. Reach down and squeeze the grip by your hip (either hand) to pull it out; it stays
-// in that hand wherever it goes. Tap it with your other hand's forefinger. Let go of the grip and it goes back on your hip.
-// (While a hand holds the phone, that hand's grip and trigger do nothing else: no powers go off by accident) -----
-const _hp = new V3(), _hd = new V3(), HIP = new V3(), _hf = new V3(), _hr = new V3(), _hm = new THREE.Matrix4();
-PHONE.held = -1; PHONE.rawPrev = [0, 0];
-const PHONE_HIP_K = 0.55, PHONE_HAND_K = 0.8;   // (smaller in the holster, phone-sized in your hand)
-function hipSpot(out) {   // your right hip, from where your head is and which way you face
-  headWorld(_hp); lookDir(_hf); _hf.y = 0; if (_hf.lengthSq() < 1e-4) _hf.set(0, 0, -1); _hf.normalize(); _hr.set(-_hf.z, 0, _hf.x);
-  return out.copy(_hp).setY(_hp.y - 0.62).addScaledVector(_hr, 0.2).addScaledVector(_hf, 0.03);
-}
-onTick(5, () => {   // (before the powers look at your hands)
-  if (mode !== 'vr') { PHONE.held = -1; return; }
-  hipSpot(HIP);
-  for (const h of hands) { const raw = h.grip || 0, was = PHONE.rawPrev[h.i]; PHONE.rawPrev[h.i] = raw;
-    if (PHONE.held === h.i) { if (!h.ctrl || raw < 0.3) { PHONE.held = -1; sfx('off'); pulse(h, 0.3, 30); } else { h.grip = 0; h.trig = 0; h.pGrip = 0; h.pTrig = 0; } continue; }
-    if (PHONE.held < 0 && h.ctrl && raw > 0.6 && was <= 0.6 && h.pos.distanceTo(HIP) < 0.25 && !ME.ko) { PHONE.held = h.i; PHONE.dirty = true; sfx('select'); pulse(h, 0.6, 40); h.grip = 0; h.trig = 0; h.pGrip = 0; h.pTrig = 0; }
-  }
-});
+// ----- THE COMPUTER: the old phone's screen, now a tall monitor on the desk in your room (see the house). Touch it with either forefinger -----
+const _hp = new V3(), _hd = new V3(), _hf = new V3(), _hr = new V3();
+PHONE.held = -1;
 function phoneTick(dt) {
-  if (mode === 'vr') {
-    PHONE.open = PHONE.held >= 0; PHONE.g.visible = !ME.ko;
-    if (PHONE.open) {   // in your hand, screen turned towards your eyes
-      const h = hands[PHONE.held]; headWorld(_hp); h.ctrl.getWorldQuaternion(_q);
-      PHONE.g.position.copy(h.last || h.pos).add(_hd.set(0, 0.05, -0.07).applyQuaternion(_q)); PHONE.g.scale.setScalar(PHONE_HAND_K); PHONE.g.lookAt(_hp);
-    } else {   // on your hip: standing up, screen facing out to the side
-      _hd.crossVectors(Y_UP, _hr); _hm.makeBasis(_hd, Y_UP, _hr); PHONE.g.position.copy(HIP); PHONE.g.quaternion.setFromRotationMatrix(_hm); PHONE.g.scale.setScalar(PHONE_HIP_K);
-    }
-  } else { PHONE.open = mode === 'desk' && PHONE.deskOpen; PHONE.g.visible = PHONE.open; PHONE.g.scale.setScalar(1);
-    if (PHONE.open) { PHONE.g.position.set(0, -0.02, -0.38).applyMatrix4(camera.matrixWorld); PHONE.g.quaternion.copy(camera.getWorldQuaternion(_q)); } }
-  if (!PHONE.g.visible) return;
+  const on = !!HOME_UI?.g.visible && PHONE.g.parent === HOME_UI.g; PHONE.open = on; PHONE.g.visible = on; if (!on) { if (PHONE.dot) PHONE.dot.visible = false; return; }
+  headWorld(_hp); PHONE.g.getWorldPosition(_hd); const near = _hp.distanceTo(_hd) < 4;
   PHONE.redrawT = (PHONE.redrawT || 0) - dt;
-  if (PHONE.dirty || (PHONE.open && phoneDirty) || PHONE.redrawT <= 0) { phoneDirty = false; PHONE.redrawT = !PHONE.open ? 3 : PHONE.app === 'MAP' ? 0.15 : 1; drawPhone(); }
-  if (PHONE.open) panelTick(PHONE, dt, PHONE.held === 0 ? 1 : 0); else if (PHONE.dot) PHONE.dot.visible = false;
+  if (PHONE.dirty || (near && phoneDirty) || (near && PHONE.redrawT <= 0)) { phoneDirty = false; PHONE.redrawT = PHONE.app === 'MAP' ? 0.2 : 1; drawPhone(); }
+  // (whichever forefinger is nearer the screen does the touching)
+  const ti = mode === 'vr' && tipW[0].distanceTo(_hd) < tipW[1].distanceTo(_hd) ? 0 : 1;
+  if (near) panelTick(PHONE, dt, ti); else if (PHONE.dot) PHONE.dot.visible = false;
 }
-onTick(61, phoneTick);   // (after your arms are posed, so it never lags behind your hand)
+onTick(61, phoneTick);
+// ----- MESSAGES as they come in: a small card that pops up low in front of you for a few seconds (out in the city there's no screen) -----
+const TOAST = makePanel(0.46, 0.15, 920); TOAST.t = 0;
+function showToast(m) {
+  const P = TOAST, X = P.x, W = P.W, H = P.H, col = { em: '#ff7a6a', id: '#ffb0d0', level: '#ffd040', xp: '#ffd040', bad: '#ff8a7a', home: '#9ae8ff', hero: '#9ae8ff', net: '#9aa6d0' }[m.k] || '#ffffff';
+  X.clearRect(0, 0, W, H); X.fillStyle = '#0d1018e0'; X.beginPath(); X.roundRect(0, 0, W, H, 30); X.fill(); X.fillStyle = col; X.fillRect(0, 0, 14, H);
+  wrapText(P, m.t, 34, 38, W - 60, 27, '#ffffff', 1.2, 6); P.tex.needsUpdate = true; P.t = Math.min(9, 3.5 + m.t.length/40); P.place = true;
+}
+onTick(63, dt => {
+  const P = TOAST; if (P.t <= 0) { P.g.visible = false; return; } P.t -= dt;
+  headWorld(_hp); lookDir(_hf); _hf.y = 0; if (_hf.lengthSq() < 1e-4) _hf.set(0, 0, -1); _hf.normalize();
+  _hd.copy(_hp).addScaledVector(_hf, 0.8).setY(_hp.y - 0.32); if (P.place) { P.g.position.copy(_hd); P.place = false; } else P.g.position.lerp(_hd, 1 - Math.exp(-4*dt));
+  P.g.lookAt(_hp); P.g.visible = !ME.ko;
+});
 // ----- the POWER GUIDE: a card that floats in front of you when you become a hero or suit up (the first few times), and on your phone -----
 const GUIDE = makePanel(0.56, 0.5, 700); GUIDE.t = 0; GUIDE.hero = null;
 function drawGuide() {
@@ -197,7 +192,7 @@ function drawGuide() {
   pText(P, Hh.name, 30, 62, 58, Hh.col, 'left', W - 260, '{s}px Bangers, Impact, sans-serif'); pText(P, 'POWER GUIDE', W - 30, 62, 30, '#9aa6d0', 'right', 220, '{s}px Bangers, Impact, sans-serif');
   const L = Hh.how || [], rh = Math.min(104, (P.H - 150)/Math.max(1, L.length)); let y = 108;
   for (const [doIt, get] of L) { X.fillStyle = '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, rh - 10, 16); X.fill(); pText(P, doIt, 40, y + rh*0.3, 26, '#cfd8ff', 'left', W - 80); pText(P, '→ ' + get, 40, y + rh*0.66, 32, '#fff', 'left', W - 80, '900 {s}px Nunito, sans-serif'); y += rh; }
-  pText(P, 'It\'s in your phone too (HERO app) · grab your phone from your right hip', W/2, P.H - 22, 20, '#7a86b0', 'center', W - 40);
+  pText(P, 'It\'s on the computer in your room too (the HERO app)', W/2, P.H - 22, 20, '#7a86b0', 'center', W - 40); P.tex.needsUpdate = true;
 }
 function showGuide(force) {
   const k = 'cc_guide_' + ME.hero, n = +(stored(k) || 0); if (!force && n >= 3) return; store(k, String(n + 1));
@@ -213,11 +208,12 @@ onTick(62, (dt) => {
   GUIDE.g.lookAt(_hp); GUIDE.g.visible = !ME.ko; GUIDE.face.material.opacity = 1;
 });
 // your phone buzzes when something comes in
-onNotify = m => { phoneDirty = true; if (started) { pulse(hands[PHONE.held >= 0 ? PHONE.held : 1], m.k === 'em' || m.k === 'bad' ? 0.9 : 0.4, m.k === 'em' ? 160 : 60); if (m.k !== 'xp') sfx('buzz', null, 0.6); } };
+onNotify = m => { phoneDirty = true; if (started) { showToast(m); pulse(hands[1], m.k === 'em' || m.k === 'bad' ? 0.9 : 0.4, m.k === 'em' ? 160 : 60); if (m.k !== 'xp') sfx('buzz', null, 0.6); } };
 // ----- the way to an emergency: a column of light in the world, not an arrow on your face -----
 const BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 BEACON.visible = false; scene.add(BEACON);
-onTick(34, (dt, at) => { if (WAYPOINT && (WAYPOINT.done || !EMS.list.includes(WAYPOINT))) WAYPOINT = null; BEACON.visible = !!WAYPOINT && WAYPOINT.p.distanceTo(at) > 12; if (WAYPOINT) { BEACON.position.copy(WAYPOINT.p).setY(0); BEACON.material.opacity = 0.16 + Math.sin(performance.now()/300)*0.06; } });
+// (with no screen out in the city, the nearest emergency always has its column of light, unless you picked one on the computer)
+onTick(34, (dt, at) => { if (WAYPOINT && (WAYPOINT.done || !EMS.list.includes(WAYPOINT))) WAYPOINT = null; let WP = WAYPOINT; if (!WP) { let bd = 1e9; for (const e of EMS.list) if (!e.done) { const d = e.p.distanceTo(at); if (d < bd) { bd = d; WP = e; } } } BEACON.visible = !!WP && WP.p.distanceTo(at) > 12; if (WP) { BEACON.position.copy(WP.p).setY(0); BEACON.material.opacity = 0.16 + Math.sin(performance.now()/300)*0.06; } });
 // ----- you, in your own body. In first person you see your own arms and hands, exactly where your controllers are (your hands stop
 // at walls, like they do for everyone else); your head and body would only get in your eyes, so they're drawn just in the mirror -----
 const SELF_P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], grip: [0, 0], trig: [0, 0], vel: new V3(), fly: 0, claws: false };
@@ -225,7 +221,7 @@ onTick(60, (dt, at) => {
   if (!SELF) return; const P = SELF_P; P.head.copy(at); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.fly = PW.fly ? 1 : 0; P.claws = !!PW.claws;
   for (const i of [0, 1]) { const h = hands[i], live = mode === 'vr' && h.ctrl && !h.lost;
     P.hand[i].copy(live ? h.last : h.pos); if (live) h.ctrl.getWorldQuaternion(P.handQ[i]); else P.handQ[i].copy(P.hq);
-    P.grip[i] = mode === 'vr' ? (PHONE.held === i ? 0.75 : h.grip || 0) : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
+    P.grip[i] = mode === 'vr' ? h.grip || 0 : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
   posePlayer(SELF, P, dt);
   showPlayer(SELF, false, !!mode && !ME.ko);
 });

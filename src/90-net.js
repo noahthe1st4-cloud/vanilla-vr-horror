@@ -204,7 +204,7 @@ async function goRoomNow(key, shown) {
   roomName = shown; joinedAt = Date.now();
   await connect(key);
   if (room) room.__key = key; else setTimeout(() => { if (!room && roomName === shown) goRoom(key, shown); }, 6000);
-  claimHome(); phoneDirty = true;
+  claimHome(); phoneDirty = true; if (started) goHome();   // (everyone in a lobby starts in the house)
 }
 const pubKey = i => 'pub-' + i, pubName = i => 'PUBLIC ' + i;
 function crowd() { let n = peers.size + 1; for (const p of peers.values()) n = Math.max(n, p.seen || 0); return n; }

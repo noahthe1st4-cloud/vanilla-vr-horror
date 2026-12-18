@@ -235,6 +235,13 @@ function emPose(o, dt) {
     if (o.hang) { P.hand[0].copy(P.head).setY(P.head.y + 0.55).addScaledVector(fwd, -0.25); P.hand[1].copy(P.hand[0]).addScaledVector(right, 0.2); }
   } else if (o.stun > 0) { dn = false;
     for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(P.head.y - 0.05).addScaledVector(right, (i ? 0.18 : -0.18)).addScaledVector(fwd, 0.15); P.handQ[i].copy(q); }
+  } else if (o.role === 'boss' && o.V) {   // a supervillain: floating a little off the ground, upright, both fists up and crackling with power
+    const up = o.slamT > 0 ? clamp(o.slamT/0.9, 0, 1) : 0, aim = o.aimT > 0; o.aimT = (o.aimT || 0) - dt; dn = false;
+    P.head.y += 0.3 + Math.sin(o.t*2)*0.07; P.hq.setFromEuler(_e.set(-0.12, o.yaw, 0, 'YXZ'));
+    for (const i of [0, 1]) { P.hand[i].copy(P.head).addScaledVector(right, (i ? 0.3 : -0.3)*s).addScaledVector(fwd, 0.28*s).setY(P.head.y - 0.42*s + up*0.75*s + Math.sin(o.t*3 + i)*0.03); P.handQ[i].copy(q); }
+    if (aim) { P.hand[1].copy(P.head).addScaledVector(fwd, 0.7*s).addScaledVector(right, 0.08).setY(P.head.y - 0.08); }
+    if (Math.random() < 0.5) spark(P.hand[Math.random() < 0.5 ? 0 : 1], _fxv.set(0, 0.6, 0), o.V.col, 0.05, 0.3);
+    if (Math.random() < 0.25) spark(_fxw.copy(o.feet).add(_r3().multiplyScalar(0.4)), _fxv.set(0, 1.5, 0), o.V.col, 0.07, 0.5);
   } else if (o.role === 'boss') {
     const up = o.slamT > 0 ? clamp(o.slamT/0.9, 0, 1) : 0;
     const aim = o.aimT > 0; o.aimT = (o.aimT || 0) - dt;

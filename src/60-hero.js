@@ -14,7 +14,7 @@ const ME = {
 };
 store('cc_civ', JSON.stringify(ME.civ));
 const myLevel = () => levelOf(ME.xp);
-const suitOf = h => clamp(ME.suits[h] | 0, 0, 2);
+const suitOf = h => 0;   // (one suit per hero)
 const suitUnlocked = (h, i) => myLevel() >= HERO_BY[h].suits[i].lv || isOwner || isAdmin;
 function myLook() { return ME.suited ? heroLook(ME.hero, suitOf(ME.hero)) : civLook(ME.civ); }
 let SELF = null;   // your own body (see 42-player.js): in first person you see only its arms and hands
@@ -25,7 +25,7 @@ function gainXP(n, why) {
   if (L1 > L0) { notify('RENOWN LEVEL ' + L1 + '! ' + levelPerk(L1), 'level'); sfx('level'); for (const H of HEROES) H.suits.forEach((s, i) => { if (s.lv > L0 && s.lv <= L1) notify('NEW SUIT UNLOCKED: ' + H.name + ' · ' + s.n + '. Try it on at home.', 'level'); }); netProfile?.(); }
   watchDirty = true;
 }
-const levelPerk = L => L % 4 === 0 ? 'A new suit for every hero is waiting in your suit pods.' : ['Your powers are stronger.', 'You recover faster.', 'Your powers reach further.'][L % 3];
+const levelPerk = L => ['Your powers are stronger.', 'You recover faster.', 'Your powers reach further.'][L % 3];
 const powerK = () => 1 + (myLevel() - 1)*0.045;   // everything a bit stronger every level
 // ----- getting hurt, and getting back up -----
 function hurtMe(n, from) {

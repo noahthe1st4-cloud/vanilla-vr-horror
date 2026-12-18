@@ -39,7 +39,7 @@ async function start() {
 // the first time in: sound on, dressed, at home, and into a lobby (or the room in the link: ?room=CODE)
 let onStart = () => {
   startAudio(); dressSelf(); if (firstStart) return; firstStart = true;
-  claimHome(); goHome(); notify('Welcome to METAHUMAN. This is your home in Cape Calloway: you are safe here, and nobody sees you change. Your phone is on your right hip: grab it to use it.', 'home');
+  claimHome(); goHome(); notify('Welcome to METAHUMAN. This is Calloway House, the safe house for everyone: nobody can hurt you here. Your room is upstairs: the suit closet, the computer (map, emergencies, leaderboard) and an open window. Your aunt lives downstairs, and she must never see you in a suit.', 'home');
   const code = new URLSearchParams(location.search).get('room'); if (code) switchRoom(code); else joinPublic();
   if (micWanted) enableMic();
 };

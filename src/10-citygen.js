@@ -7,6 +7,8 @@
 function CITYGEN(WORKER) {
   const P = 80, RD = 5, BH = 35, LOT = 32, SEA_Z = 475;      // grid pitch, half a road, half a block with its pavements, half the buildable part
   const BI0 = -7, BI1 = 6, BJ0 = -7, BJ1 = 5;
+  // CALLOWAY HOUSE: three floors (the top of each floor), and the open window on the first floor up (a across the front, y up)
+  const HOUSE_H = 10.8, HOUSE_F = [0.15, 3.75, 7.35], houseWin = W => [W*0.82 - 0.75, W*0.82 + 0.75, 4.35, 6.25];
   const hash = (a, b = 0, c = 0) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 1440662683)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0)/4294967296; };
   const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0)/4294967296; };
   // texture layers (see the city material for how big each one is)
@@ -129,10 +131,14 @@ function CITYGEN(WORKER) {
     }
     if (sp === 'homes') {   // CALLOWAY ROW: two blocks, each with a row of five brownstones along its north and south streets (twenty homes, one for
       // each player). Between the rows of each block is their shared garden, open to the side streets
-      const W = 12.8, D = 16;
+      // (one home for everybody now: CALLOWAY HOUSE, three brownstones wide and three floors tall, in the middle of the first row. The rest
+      // of the row are neighbours' houses you can't go into)
+      const W = 12.8, D = 16, first = !homes.length;
       for (const side of [0, 2]) for (let k = 0; k < 5; k++) {
+        if (first && side === 0 && (k === 2 || k === 3)) continue;
         const o = side === 0 ? { x0: x0 + k*W, x1: x0 + (k + 1)*W, z0: z0, z1: z0 + D, f: [0, -1] } : { x0: x1 - (k + 1)*W, x1: x1 - k*W, z0: z1 - D, z1: z1, f: [0, 1] };
-        const h = add({ ...o, h: 13 + Math.floor(r()*3), sty: 'brownstone', col: pick(r, STY.brownstone.c), kind: 'home', home: homes.length, enter: 1 }); homes.push({ n: homes.length, b: h }); }
+        if (first && side === 0 && k === 1) { const h = add({ ...o, x1: x0 + 4*W, h: 17, sty: 'brownstone', col: STY.brownstone.c[0], kind: 'home', home: 0, house: 1, enter: 1 }); homes.push({ n: 0, b: h }); continue; }
+        add({ ...o, h: 13 + Math.floor(r()*3), sty: 'brownstone', col: pick(r, STY.brownstone.c) }); }
       if (!landmarks.some(l => l.n === 'CALLOWAY ROW')) landmarks.push({ n: 'CALLOWAY ROW', x: b.cx, z: b.cz + P/2, y: 20 });
       return;
     }
@@ -183,7 +189,7 @@ function CITYGEN(WORKER) {
     const f = B.f || [0, -1]; B.f = f;
     if (B.kind === 'home' || B.shop || B.kind === 'police' || B.kind === 'fire' || B.kind === 'bank' || B.kind === 'museum' || B.kind === 'cinema' || B.kind === 'hospital' || B.kind === 'school' || B.kind === 'tower' || B.kind === 'hotel' || B.kind === 'spire' || B.kind === 'market') {
       const W = f[0] ? B.z1 - B.z0 : B.x1 - B.x0, Dp = f[0] ? B.x1 - B.x0 : B.z1 - B.z0, big = ['tower', 'hotel', 'spire', 'museum', 'market', 'hospital'].includes(B.kind);
-      B.room = { w: Math.min(W - 0.8, big ? 30 : 22), d: Math.min(Dp - 1.2, B.kind === 'home' ? 14 : big ? 22 : 13), h: big ? 6 : B.kind === 'home' ? 3.6 : 4.4 };
+      B.room = { w: Math.min(W - 0.8, big || B.house ? 30 : 22), d: Math.min(Dp - 1.2, B.kind === 'home' ? 14 : big ? 22 : 13), h: big ? 6 : B.house ? HOUSE_H : B.kind === 'home' ? 3.6 : 4.4 };
       if (B.shop || ['police', 'fire', 'bank', 'museum', 'cinema', 'hospital', 'school'].includes(B.kind)) shops.push(B);
     }
   }
@@ -212,7 +218,7 @@ function CITYGEN(WORKER) {
         const t = 0.35, ch = B.h > 40 ? 1.2 : 0.7;
         box(G, cx - ex - t, y1 - ch, cz - ez - t, cx + ex + t, y1 + 0.025, cz + ez + t, {   // (2.5 cm proud of the roof, so the two tops never flicker)
            c: shade(B.col, 0.92), l: S.l === L.metal ? L.conc : S.l, s, top: { c: top, l: L.roof } });
-        if (!i && B.h > 14 && S.w !== 4) box(G, cx - ex - 0.12, 4.4, cz - ez - 0.12, cx + ex + 0.12, 4.79, cz + ez + 0.12, { c: shade(B.col, 0.85), l: S.l, s });
+        if (!i && B.h > 14 && S.w !== 4 && !B.house) box(G, cx - ex - 0.12, 4.4, cz - ez - 0.12, cx + ex + 0.12, 4.79, cz + ez + 0.12, { c: shade(B.col, 0.85), l: S.l, s });
         // parapet round the roof
         if (i === tiers.length - 1) { const p = 0.3, ph = 1.0; for (const [a, b2, c2, d2] of [[-ex, -ez, ex, -ez + p], [-ex, ez - p, ex, ez], [-ex, -ez + p, -ex + p, ez - p], [ex - p, -ez + p, ex, ez - p]]) box(G, cx + a, y1, cz + b2, cx + c2, y1 + ph, cz + d2, { c: shade(B.col, 0.9), l: S.l === L.metal ? L.conc : S.l, s, skip: 4 }); }
       }
@@ -274,7 +280,8 @@ function CITYGEN(WORKER) {
       if (rb > 0.01) toW(0, R.d + t, W, Dp, 0, top);                // everything behind it
       toW(0, 0, ra, R.d + t, 0, top); toW(W - ra, 0, W, R.d + t, 0, top);   // the side walls
       toW(ra, R.d, W - ra, R.d + t, 0, top);                        // the back wall
-      toW(ra, 0, mid - dw/2, t, 0, top); toW(mid + dw/2, 0, W - ra, t, 0, top); toW(mid - dw/2, 0, mid + dw/2, t, dh, top);   // the front, round the doorway
+      if (B.house) { const [wa0, wa1, wy0, wy1] = houseWin(W); toW(ra, 0, mid - dw/2, t, 0, top); toW(mid + dw/2, 0, wa0, t, 0, top); toW(wa1, 0, W - ra, t, 0, top); toW(wa0, 0, wa1, t, 0, wy0); toW(wa0, 0, wa1, t, wy1, top); toW(mid - dw/2, 0, mid + dw/2, t, dh, top); toW(wa0 - 0.2, -0.45, wa1 + 0.2, 0, wy0 - 0.12, wy0); }
+      else { toW(ra, 0, mid - dw/2, t, 0, top); toW(mid + dw/2, 0, W - ra, t, 0, top); toW(mid - dw/2, 0, mid + dw/2, t, dh, top); }   // the front, round the doorway
       if (B.kind === 'home') toW(ra, -2.4, W - ra, -0.0001, -1, 0.15);   // (the stoop's landing)
     }
   }
@@ -355,7 +362,14 @@ function CITYGEN(WORKER) {
       const fc = B.shop ? [0x2a3a34, 0x5a2a24, 0x24304a, 0x3a2a1a, 0x1e1e22, 0x6a4a20][B.seed % 6] : 0x3a3430;
       if (B.kind === 'home') {
         // the front wall of the parlour floor, the door frame, the stoop up to it
-        F.bx(G, 0, y0, -0.02, mid - dw/2, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, mid + dw/2, y0, -0.02, W, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, mid - dw/2, dh, -0.02, mid + dw/2, top, t, { c: B.col, l: S.l, s: B.seed });
+        if (B.house) {   // CALLOWAY HOUSE: the front wall with the doorway, and a window on the first floor up that's always open (the way in nobody sees)
+          const [wa0, wa1, wy0, wy1] = houseWin(W), wc = { c: B.col, l: S.l, s: B.seed };
+          F.bx(G, 0, y0, -0.02, mid - dw/2, top, t, wc); F.bx(G, mid + dw/2, y0, -0.02, wa0, top, t, wc); F.bx(G, wa1, y0, -0.02, W, top, t, wc); F.bx(G, wa0, y0, -0.02, wa1, wy0, t, wc); F.bx(G, wa0, wy1, -0.02, wa1, top, t, wc); F.bx(G, mid - dw/2, dh, -0.02, mid + dw/2, top, t, wc);
+          F.bx(G, wa0 - 0.12, wy0 - 0.12, -0.45, wa1 + 0.12, wy0, 0.0, { c: 0xe8e0d0, l: L.wood }); for (const a of [wa0 - 0.1, wa1]) F.bx(G, a, wy0, -0.08, a + 0.1, wy1, 0.0, { c: 0xe8e0d0, l: L.wood }); F.bx(G, wa0 - 0.1, wy1, -0.08, wa1 + 0.1, wy1 + 0.12, 0.0, { c: 0xe8e0d0, l: L.wood });
+          // (a drainpipe up beside it: something to climb)
+          F.bx(G, wa0 - 0.5, 0, -0.16, wa0 - 0.36, top, -0.02, { c: 0x2a2a2a, l: L.metal }); F.col(C, wa0 - 0.5, 0, -0.16, wa0 - 0.36, top, -0.02);
+          for (const yy of [HOUSE_F[1] + 0.9, HOUSE_F[2] + 0.9]) for (const a of [W*0.12, W*0.3, W*0.5, W*0.68, W*0.82, W*0.92]) { if (yy < 7 && a === W*0.82) continue; F.bx(G, a - 0.6, yy, -0.06, a + 0.6, yy + 1.9, 0.0, { c: 0xe8e0d0, l: L.wood }); F.bx(GL, a - 0.5, yy + 0.1, -0.08, a + 0.5, yy + 1.8, -0.06, { c: 0xc8dce4 }); }
+        } else { F.bx(G, 0, y0, -0.02, mid - dw/2, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, mid + dw/2, y0, -0.02, W, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, mid - dw/2, dh, -0.02, mid + dw/2, top, t, { c: B.col, l: S.l, s: B.seed }); }
         for (const a of [W*0.18, W*0.82]) { F.bx(G, a - 0.6, 0.9, -0.06, a + 0.6, 2.9, 0.0, { c: 0xe8e0d0, l: L.wood }); F.bx(GL, a - 0.5, 1.0, -0.08, a + 0.5, 2.8, -0.06, { c: 0xc8dce4 }); }
         F.bx(G, mid - dw/2 - 0.2, y0, -0.1, mid + dw/2 + 0.2, dh + 0.4, 0.02, { c: 0x2a2220, l: L.wood });
         // the stoop: a flat landing level with the floor inside, and one low step down to the pavement (nothing to trip on in the doorway)
@@ -363,7 +377,7 @@ function CITYGEN(WORKER) {
         F.col(C, mid - 1.4, -0.3, -2.8, mid + 1.4, 0.075, -2.4);
         for (const s of [-1, 1]) { F.bx(G, mid + s*1.45 - 0.08, y0, -2.4, mid + s*1.45 + 0.08, 1.2, 0, { c: 0x1a1a1a, l: L.metal }); }
         F.bx(G, mid - 0.9, 2.62, -0.25, mid + 0.9, 2.72, 0.0, { c: 0x1a1a1a, l: L.metal });
-        SG.push({ t: 'NO. ' + (B.home + 1), a: 0, at: F.at(mid, -0.05), y: 3.0, w: 0.9, h: 0.3, ry: F.rot, bg: '#1a1a1a', fg: '#e8d8a8' });
+        SG.push({ t: B.house ? 'CALLOWAY HOUSE' : 'NO. ' + (B.home + 1), a: 0, at: F.at(mid, -0.05), y: 3.0, w: B.house ? 2.6 : 0.9, h: B.house ? 0.42 : 0.3, ry: F.rot, bg: '#1a1a1a', fg: '#e8d8a8' });
         return;
       }
       F.bx(G, 0, y0, -0.02, ra, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, W - ra, y0, -0.02, W, top, t, { c: B.col, l: S.l, s: B.seed });
@@ -660,7 +674,7 @@ function CITYGEN(WORKER) {
     return new Float32Array(C);
   }
 
-  const API = { P, RD, BH, LOT, SEA_Z, BI0, BI1, BJ0, BJ1, L, blocks, buildings, shops, homes, landmarks, stations, holes, names, SUB, ground, inHole, farMesh, roads, nearChunk, subway, outskirts, coarseBoxes, hash, rng, STY, ON };
+  const API = { HOUSE_H, HOUSE_F, houseWin, P, RD, BH, LOT, SEA_Z, BI0, BI1, BJ0, BJ1, L, blocks, buildings, shops, homes, landmarks, stations, holes, names, SUB, ground, inHole, farMesh, roads, nearChunk, subway, outskirts, coarseBoxes, hash, rng, STY, ON };
   if (WORKER) WORKER.onmessage = e => { const c = nearChunk(e.data); const T = [c.boxes.buffer]; for (const g of [c.g, c.gl, c.gi]) T.push(g.p.buffer, g.q.buffer, g.c.buffer, g.m.buffer, g.u.buffer); WORKER.postMessage(c, T); };
   return API;
 }

@@ -49,7 +49,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 {
 
 // ===== 05-base.js =====
-const BUILD = 'b99';
+const BUILD = 'b100';
 let netProfile = null, phoneDirty = true, watchDirty = true;   // (set later: tell the room about you; redraw the phone; redraw the watch)
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, $ = s => document.getElementById(s);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a)*t, smooth = t => t*t*(3 - 2*t);
@@ -159,6 +159,8 @@ let forceShadow = true; const tA0 = new V3();
 function CITYGEN(WORKER) {
   const P = 80, RD = 5, BH = 35, LOT = 32, SEA_Z = 475;      // grid pitch, half a road, half a block with its pavements, half the buildable part
   const BI0 = -7, BI1 = 6, BJ0 = -7, BJ1 = 5;
+  // CALLOWAY HOUSE: three floors (the top of each floor), and the open window on the first floor up (a across the front, y up)
+  const HOUSE_H = 10.8, HOUSE_F = [0.15, 3.75, 7.35], houseWin = W => [W*0.82 - 0.75, W*0.82 + 0.75, 4.35, 6.25];
   const hash = (a, b = 0, c = 0) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 1440662683)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0)/4294967296; };
   const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0)/4294967296; };
   // texture layers (see the city material for how big each one is)
@@ -281,10 +283,14 @@ function CITYGEN(WORKER) {
     }
     if (sp === 'homes') {   // CALLOWAY ROW: two blocks, each with a row of five brownstones along its north and south streets (twenty homes, one for
       // each player). Between the rows of each block is their shared garden, open to the side streets
-      const W = 12.8, D = 16;
+      // (one home for everybody now: CALLOWAY HOUSE, three brownstones wide and three floors tall, in the middle of the first row. The rest
+      // of the row are neighbours' houses you can't go into)
+      const W = 12.8, D = 16, first = !homes.length;
       for (const side of [0, 2]) for (let k = 0; k < 5; k++) {
+        if (first && side === 0 && (k === 2 || k === 3)) continue;
         const o = side === 0 ? { x0: x0 + k*W, x1: x0 + (k + 1)*W, z0: z0, z1: z0 + D, f: [0, -1] } : { x0: x1 - (k + 1)*W, x1: x1 - k*W, z0: z1 - D, z1: z1, f: [0, 1] };
-        const h = add({ ...o, h: 13 + Math.floor(r()*3), sty: 'brownstone', col: pick(r, STY.brownstone.c), kind: 'home', home: homes.length, enter: 1 }); homes.push({ n: homes.length, b: h }); }
+        if (first && side === 0 && k === 1) { const h = add({ ...o, x1: x0 + 4*W, h: 17, sty: 'brownstone', col: STY.brownstone.c[0], kind: 'home', home: 0, house: 1, enter: 1 }); homes.push({ n: 0, b: h }); continue; }
+        add({ ...o, h: 13 + Math.floor(r()*3), sty: 'brownstone', col: pick(r, STY.brownstone.c) }); }
       if (!landmarks.some(l => l.n === 'CALLOWAY ROW')) landmarks.push({ n: 'CALLOWAY ROW', x: b.cx, z: b.cz + P/2, y: 20 });
       return;
     }
@@ -335,7 +341,7 @@ function CITYGEN(WORKER) {
     const f = B.f || [0, -1]; B.f = f;
     if (B.kind === 'home' || B.shop || B.kind === 'police' || B.kind === 'fire' || B.kind === 'bank' || B.kind === 'museum' || B.kind === 'cinema' || B.kind === 'hospital' || B.kind === 'school' || B.kind === 'tower' || B.kind === 'hotel' || B.kind === 'spire' || B.kind === 'market') {
       const W = f[0] ? B.z1 - B.z0 : B.x1 - B.x0, Dp = f[0] ? B.x1 - B.x0 : B.z1 - B.z0, big = ['tower', 'hotel', 'spire', 'museum', 'market', 'hospital'].includes(B.kind);
-      B.room = { w: Math.min(W - 0.8, big ? 30 : 22), d: Math.min(Dp - 1.2, B.kind === 'home' ? 14 : big ? 22 : 13), h: big ? 6 : B.kind === 'home' ? 3.6 : 4.4 };
+      B.room = { w: Math.min(W - 0.8, big || B.house ? 30 : 22), d: Math.min(Dp - 1.2, B.kind === 'home' ? 14 : big ? 22 : 13), h: big ? 6 : B.house ? HOUSE_H : B.kind === 'home' ? 3.6 : 4.4 };
       if (B.shop || ['police', 'fire', 'bank', 'museum', 'cinema', 'hospital', 'school'].includes(B.kind)) shops.push(B);
     }
   }
@@ -364,7 +370,7 @@ function CITYGEN(WORKER) {
         const t = 0.35, ch = B.h > 40 ? 1.2 : 0.7;
         box(G, cx - ex - t, y1 - ch, cz - ez - t, cx + ex + t, y1 + 0.025, cz + ez + t, {   // (2.5 cm proud of the roof, so the two tops never flicker)
            c: shade(B.col, 0.92), l: S.l === L.metal ? L.conc : S.l, s, top: { c: top, l: L.roof } });
-        if (!i && B.h > 14 && S.w !== 4) box(G, cx - ex - 0.12, 4.4, cz - ez - 0.12, cx + ex + 0.12, 4.79, cz + ez + 0.12, { c: shade(B.col, 0.85), l: S.l, s });
+        if (!i && B.h > 14 && S.w !== 4 && !B.house) box(G, cx - ex - 0.12, 4.4, cz - ez - 0.12, cx + ex + 0.12, 4.79, cz + ez + 0.12, { c: shade(B.col, 0.85), l: S.l, s });
         // parapet round the roof
         if (i === tiers.length - 1) { const p = 0.3, ph = 1.0; for (const [a, b2, c2, d2] of [[-ex, -ez, ex, -ez + p], [-ex, ez - p, ex, ez], [-ex, -ez + p, -ex + p, ez - p], [ex - p, -ez + p, ex, ez - p]]) box(G, cx + a, y1, cz + b2, cx + c2, y1 + ph, cz + d2, { c: shade(B.col, 0.9), l: S.l === L.metal ? L.conc : S.l, s, skip: 4 }); }
       }
@@ -426,7 +432,8 @@ function CITYGEN(WORKER) {
       if (rb > 0.01) toW(0, R.d + t, W, Dp, 0, top);                // everything behind it
       toW(0, 0, ra, R.d + t, 0, top); toW(W - ra, 0, W, R.d + t, 0, top);   // the side walls
       toW(ra, R.d, W - ra, R.d + t, 0, top);                        // the back wall
-      toW(ra, 0, mid - dw/2, t, 0, top); toW(mid + dw/2, 0, W - ra, t, 0, top); toW(mid - dw/2, 0, mid + dw/2, t, dh, top);   // the front, round the doorway
+      if (B.house) { const [wa0, wa1, wy0, wy1] = houseWin(W); toW(ra, 0, mid - dw/2, t, 0, top); toW(mid + dw/2, 0, wa0, t, 0, top); toW(wa1, 0, W - ra, t, 0, top); toW(wa0, 0, wa1, t, 0, wy0); toW(wa0, 0, wa1, t, wy1, top); toW(mid - dw/2, 0, mid + dw/2, t, dh, top); toW(wa0 - 0.2, -0.45, wa1 + 0.2, 0, wy0 - 0.12, wy0); }
+      else { toW(ra, 0, mid - dw/2, t, 0, top); toW(mid + dw/2, 0, W - ra, t, 0, top); toW(mid - dw/2, 0, mid + dw/2, t, dh, top); }   // the front, round the doorway
       if (B.kind === 'home') toW(ra, -2.4, W - ra, -0.0001, -1, 0.15);   // (the stoop's landing)
     }
   }
@@ -507,7 +514,14 @@ function CITYGEN(WORKER) {
       const fc = B.shop ? [0x2a3a34, 0x5a2a24, 0x24304a, 0x3a2a1a, 0x1e1e22, 0x6a4a20][B.seed % 6] : 0x3a3430;
       if (B.kind === 'home') {
         // the front wall of the parlour floor, the door frame, the stoop up to it
-        F.bx(G, 0, y0, -0.02, mid - dw/2, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, mid + dw/2, y0, -0.02, W, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, mid - dw/2, dh, -0.02, mid + dw/2, top, t, { c: B.col, l: S.l, s: B.seed });
+        if (B.house) {   // CALLOWAY HOUSE: the front wall with the doorway, and a window on the first floor up that's always open (the way in nobody sees)
+          const [wa0, wa1, wy0, wy1] = houseWin(W), wc = { c: B.col, l: S.l, s: B.seed };
+          F.bx(G, 0, y0, -0.02, mid - dw/2, top, t, wc); F.bx(G, mid + dw/2, y0, -0.02, wa0, top, t, wc); F.bx(G, wa1, y0, -0.02, W, top, t, wc); F.bx(G, wa0, y0, -0.02, wa1, wy0, t, wc); F.bx(G, wa0, wy1, -0.02, wa1, top, t, wc); F.bx(G, mid - dw/2, dh, -0.02, mid + dw/2, top, t, wc);
+          F.bx(G, wa0 - 0.12, wy0 - 0.12, -0.45, wa1 + 0.12, wy0, 0.0, { c: 0xe8e0d0, l: L.wood }); for (const a of [wa0 - 0.1, wa1]) F.bx(G, a, wy0, -0.08, a + 0.1, wy1, 0.0, { c: 0xe8e0d0, l: L.wood }); F.bx(G, wa0 - 0.1, wy1, -0.08, wa1 + 0.1, wy1 + 0.12, 0.0, { c: 0xe8e0d0, l: L.wood });
+          // (a drainpipe up beside it: something to climb)
+          F.bx(G, wa0 - 0.5, 0, -0.16, wa0 - 0.36, top, -0.02, { c: 0x2a2a2a, l: L.metal }); F.col(C, wa0 - 0.5, 0, -0.16, wa0 - 0.36, top, -0.02);
+          for (const yy of [HOUSE_F[1] + 0.9, HOUSE_F[2] + 0.9]) for (const a of [W*0.12, W*0.3, W*0.5, W*0.68, W*0.82, W*0.92]) { if (yy < 7 && a === W*0.82) continue; F.bx(G, a - 0.6, yy, -0.06, a + 0.6, yy + 1.9, 0.0, { c: 0xe8e0d0, l: L.wood }); F.bx(GL, a - 0.5, yy + 0.1, -0.08, a + 0.5, yy + 1.8, -0.06, { c: 0xc8dce4 }); }
+        } else { F.bx(G, 0, y0, -0.02, mid - dw/2, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, mid + dw/2, y0, -0.02, W, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, mid - dw/2, dh, -0.02, mid + dw/2, top, t, { c: B.col, l: S.l, s: B.seed }); }
         for (const a of [W*0.18, W*0.82]) { F.bx(G, a - 0.6, 0.9, -0.06, a + 0.6, 2.9, 0.0, { c: 0xe8e0d0, l: L.wood }); F.bx(GL, a - 0.5, 1.0, -0.08, a + 0.5, 2.8, -0.06, { c: 0xc8dce4 }); }
         F.bx(G, mid - dw/2 - 0.2, y0, -0.1, mid + dw/2 + 0.2, dh + 0.4, 0.02, { c: 0x2a2220, l: L.wood });
         // the stoop: a flat landing level with the floor inside, and one low step down to the pavement (nothing to trip on in the doorway)
@@ -515,7 +529,7 @@ function CITYGEN(WORKER) {
         F.col(C, mid - 1.4, -0.3, -2.8, mid + 1.4, 0.075, -2.4);
         for (const s of [-1, 1]) { F.bx(G, mid + s*1.45 - 0.08, y0, -2.4, mid + s*1.45 + 0.08, 1.2, 0, { c: 0x1a1a1a, l: L.metal }); }
         F.bx(G, mid - 0.9, 2.62, -0.25, mid + 0.9, 2.72, 0.0, { c: 0x1a1a1a, l: L.metal });
-        SG.push({ t: 'NO. ' + (B.home + 1), a: 0, at: F.at(mid, -0.05), y: 3.0, w: 0.9, h: 0.3, ry: F.rot, bg: '#1a1a1a', fg: '#e8d8a8' });
+        SG.push({ t: B.house ? 'CALLOWAY HOUSE' : 'NO. ' + (B.home + 1), a: 0, at: F.at(mid, -0.05), y: 3.0, w: B.house ? 2.6 : 0.9, h: B.house ? 0.42 : 0.3, ry: F.rot, bg: '#1a1a1a', fg: '#e8d8a8' });
         return;
       }
       F.bx(G, 0, y0, -0.02, ra, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, W - ra, y0, -0.02, W, top, t, { c: B.col, l: S.l, s: B.seed });
@@ -812,7 +826,7 @@ function CITYGEN(WORKER) {
     return new Float32Array(C);
   }
 
-  const API = { P, RD, BH, LOT, SEA_Z, BI0, BI1, BJ0, BJ1, L, blocks, buildings, shops, homes, landmarks, stations, holes, names, SUB, ground, inHole, farMesh, roads, nearChunk, subway, outskirts, coarseBoxes, hash, rng, STY, ON };
+  const API = { HOUSE_H, HOUSE_F, houseWin, P, RD, BH, LOT, SEA_Z, BI0, BI1, BJ0, BJ1, L, blocks, buildings, shops, homes, landmarks, stations, holes, names, SUB, ground, inHole, farMesh, roads, nearChunk, subway, outskirts, coarseBoxes, hash, rng, STY, ON };
   if (WORKER) WORKER.onmessage = e => { const c = nearChunk(e.data); const T = [c.boxes.buffer]; for (const g of [c.g, c.gl, c.gi]) T.push(g.p.buffer, g.q.buffer, g.c.buffer, g.m.buffer, g.u.buffer); WORKER.postMessage(c, T); };
   return API;
 }
@@ -2169,35 +2183,35 @@ function showPlayer(G, body, limbs) {
 // ===== 45-looks.js =====
 // =====================================================================================================================
 // ---------- the heroes of Cape Calloway, their suits, and everyone's street clothes ----------
-// Ten heroes, each with three suits (lv: the renown level that unlocks it). c1 the main colour, c2 the second, c3 trim, c4 what glows.
+// Ten heroes, each with one suit (in the closet at home). c1 the main colour, c2 the second, c3 trim, c4 what glows.
 // Each hero's first suit wears the classic colours of the kind of hero they are, in a shade of their own; the second turns them inside out.
 // how: the power guide (do this -> get that), shown on your phone, at the pods and when you suit up.
 // How each suit is painted onto the body is in 42-player.js (SUIT_PAINT).
 // =====================================================================================================================
 const HEROES = [
   { id: 'ms', name: 'MILLISECOND', power: 'SUPER SPEED', col: '#e8481c', blurb: 'Your arm pushes fling you further and faster than anyone: push off the ground and walls at a speed nobody can follow. Punch both fists forward together (grips held) to DASH.',
-    how: [['Push off the ground and walls with your arms', 'RUN at super speed'], ['Both fists (grips) punched forward together, side by side', 'DASH ahead'], ['Dash into crooks', 'knock them flat']],
-    suits: [{ n: 'AFTERBURN', lv: 1, c1: '#d8381c', c2: '#ffc22a', c3: '#fff0a8', c4: '#ffd23a' }, { n: 'GOLDRUSH', lv: 4, c1: '#f0b41e', c2: '#a81c18', c3: '#6a1010', c4: '#ff5a2a' }, { n: 'SUNSET', lv: 8, c1: '#e8642a', c2: '#2a1a3a', c3: '#ffd84a', c4: '#ffd84a' }] },
+    how: [['Push off the ground and walls with your arms', 'RUN at super speed'], ['Both fists (grips) punched forward together, side by side', 'DASH ahead'], ['Run flat out (over 60 km/h)', 'break the sound barrier: SONIC BOOM'], ['Dash into crooks', 'knock them flat']],
+    suits: [{ n: 'AFTERBURN', lv: 1, c1: '#d8381c', c2: '#ffc22a', c3: '#fff0a8', c4: '#ffd23a' }] },
   { id: 'tj', name: 'SKYTHREAD', power: 'SWING LINES', col: '#d02a40', blurb: 'Point a hand and pull the trigger to shoot a line. Hold it to swing; squeeze the grip as well to reel in, or yank your hand back to pull yourself along. Let go to fling. Wrists together, open hands flicked forward: a NET.',
-    how: [['Point a hand, pull its trigger (hold it)', 'shoot a LINE and SWING'], ['Squeeze that hand\'s grip as well', 'REEL in'], ['Yank the line hand back towards you', 'PULL yourself along it'], ['Let go of the trigger mid-swing', 'FLING off it'], ['Wrists together, open hands flicked forward', 'throw a NET']],
-    suits: [{ n: 'REDLINE', lv: 1, c1: '#b8202e', c2: '#1c3a94', c3: '#e8e8f2', c4: '#ff6a78' }, { n: 'UNDERTOW', lv: 4, c1: '#1c3a94', c2: '#b8202e', c3: '#ff5a5a', c4: '#ff5a5a' }, { n: 'REEF', lv: 8, c1: '#0e6a7a', c2: '#0a1a24', c3: '#ff7aa8', c4: '#ff7aa8' }] },
+    how: [['Point a hand: the white dot shows where it sticks', 'pull the trigger (hold it) to SWING'], ['Squeeze that hand\'s grip as well', 'REEL in'], ['Yank the line hand back towards you', 'PULL yourself along it'], ['Let go of the trigger mid-swing', 'FLING off it'], ['Wrists together, open hands flicked forward', 'throw a NET']],
+    suits: [{ n: 'REDLINE', lv: 1, c1: '#b8202e', c2: '#1c3a94', c3: '#e8e8f2', c4: '#ff6a78' }] },
   { id: 'hn', name: 'HIGHNOON', power: 'FLIGHT & HEAT VISION', col: '#3a7ae0', how: [['Hold both triggers, push your fists the way to go', 'FLY (further out = faster)'], ['Both grips, hands down at your sides', 'HEAT VISION where you look'], ['Both hands cupped at your mouth', 'FREEZE BREATH'], ['Clap your hands', 'a blinding FLASH']], blurb: 'Hold both triggers and push your fists the way you want to fly. Squeeze both grips with your hands down at your sides and look at something: HEAT VISION. Cup both hands at your mouth: FREEZE BREATH. Clap: a blinding FLASH.',
-    suits: [{ n: 'MERIDIAN', lv: 1, c1: '#3a7ad8', c2: '#d8342a', c3: '#ffd23a', c4: '#ff5a2a', cape: '#c82e26', capeIn: '#8a1a14' }, { n: 'RED GIANT', lv: 4, c1: '#c02c26', c2: '#2a5ac8', c3: '#ffd23a', c4: '#ff7a2a', cape: '#1e3a8a', capeIn: '#12245a' }, { n: 'HIGH DESERT', lv: 8, c1: '#d8b888', c2: '#2a6a6a', c3: '#3a2418', c4: '#ff5a2a', cape: '#2a6a6a', capeIn: '#1a4444' }] },
-  { id: 'bp', name: 'LUMEN', power: 'LIGHT CONSTRUCTS', col: '#2ad86a', how: [['Hold the trigger and draw in the air, then let go', 'build it from solid LIGHT'], ['A straight line / an upward stroke / a downward stroke', 'BRIDGE / PLATFORM / WALL'], ['A circle / a zigzag / a quick jab', 'SHIELD / HAMMER / flying FIST']], blurb: 'Hold the trigger and draw in the air: let go and it is built from solid light. A straight line is a BRIDGE, an upward stroke a rising PLATFORM, a downward stroke a WALL, a circle a SHIELD, a zigzag a HAMMER, a quick jab a flying FIST.',
-    suits: [{ n: 'EMERALD', lv: 1, c1: '#16a058', c2: '#0a120e', c3: '#e8f0e8', c4: '#7aff9a', g: '#4aff7a' }, { n: 'NEGATIVE', lv: 4, c1: '#0e1610', c2: '#36e07a', c3: '#36e07a', c4: '#c8ffd8', g: '#b8ffcc' }, { n: 'GLACIER', lv: 8, c1: '#e8eef4', c2: '#3a4a5a', c3: '#d8d0c0', c4: '#8af0ff', g: '#4ad8ff' }] },
-  { id: 'cs', name: 'BRUTEFORCE', power: 'SUPER STRENGTH', col: '#5ab03a', how: [['Squeeze the grip on a car, dumpster or girder', 'LIFT it; swing and let go to THROW'], ['Both fists up high, then bring them down hard', 'SLAM the ground'], ['Crouch down, then spring up', 'SUPER LEAP'], ['Clap your hands', 'THUNDERCLAP'], ['Punch', 'three times as hard as anyone']], blurb: 'Squeeze the grip on anything heavy (a car, a dumpster, a girder) to lift it, and throw it. Raise both fists and bring them down to SLAM the ground. Crouch and spring up for a SUPER LEAP. Clap for a THUNDERCLAP.',
-    suits: [{ n: 'JADE', lv: 1, c1: '#4a8a36', c2: '#5a2a7e', c3: '#2a1a3a', c4: '#c8ff5a' }, { n: 'AMETHYST', lv: 4, c1: '#6a3a9e', c2: '#3a7a2a', c3: '#1a2a14', c4: '#9aff5a' }, { n: 'QUARTZ', lv: 8, c1: '#d8ccd8', c2: '#3a2a4a', c3: '#2a2030', c4: '#ff5ad0' }] },
+    suits: [{ n: 'MERIDIAN', lv: 1, c1: '#3a7ad8', c2: '#d8342a', c3: '#ffd23a', c4: '#ff5a2a', cape: '#c82e26', capeIn: '#8a1a14' }] },
+  { id: 'bp', name: 'LUMEN', power: 'LIGHT CONSTRUCTS', col: '#2ad86a', how: [['Hold the trigger and draw in the air, then let go', 'build it from solid LIGHT'], ['A straight line / an upward stroke / a downward stroke', 'BRIDGE / PLATFORM / WALL'], ['A circle / a zigzag / a quick jab', 'SHIELD / HAMMER / flying FIST'], ['Press A or X', 'a BUBBLE: right hand out from your chest flies it']], blurb: 'Hold the trigger and draw in the air: let go and it is built from solid light. A straight line is a BRIDGE, an upward stroke a rising PLATFORM, a downward stroke a WALL, a circle a SHIELD, a zigzag a HAMMER, a quick jab a flying FIST.',
+    suits: [{ n: 'EMERALD', lv: 1, c1: '#16a058', c2: '#0a120e', c3: '#e8f0e8', c4: '#7aff9a', g: '#4aff7a' }] },
+  { id: 'cs', name: 'BRUTEFORCE', power: 'SUPER STRENGTH', col: '#5ab03a', how: [['Squeeze the grip on a car, dumpster or girder', 'LIFT it; swing and let go to THROW'], ['Both fists up high, then bring them down hard', 'SLAM the ground'], ['Hold A or X, then let go', 'charged SUPER JUMP (longer hold, higher)'], ['Crouch down, then spring up', 'a quick LEAP'], ['Clap your hands', 'THUNDERCLAP'], ['Punch', 'three times as hard as anyone']], blurb: 'Squeeze the grip on anything heavy (a car, a dumpster, a girder) to lift it, and throw it. Raise both fists and bring them down to SLAM the ground. Crouch and spring up for a SUPER LEAP. Clap for a THUNDERCLAP.',
+    suits: [{ n: 'JADE', lv: 1, c1: '#4a8a36', c2: '#5a2a7e', c3: '#2a1a3a', c4: '#c8ff5a' }] },
   { id: 'rx', name: 'REACTOR', power: 'ARMOUR & REPULSORS', col: '#c8342a', how: [['Hold both triggers, palms facing the ground', 'FLY on your thrusters'], ['Turn your palms back (or to a side)', 'fly the other way'], ['One open hand out, pull its trigger', 'REPULSOR blast'], ['Both grips, fists at your chest', 'CHEST BEAM (it overheats)']], blurb: 'Hold both triggers and push your hands the way you want to fly on your thrusters. Hold one open hand out and pull its trigger: a REPULSOR blast from your palm. Squeeze both grips with your fists at your chest: CHEST BEAM.',
-    suits: [{ n: 'CRIMSON MK I', lv: 1, c1: '#b0302a', c2: '#e0b040', c3: '#3a2620', c4: '#a8f0ff' }, { n: 'GILT MK II', lv: 4, c1: '#d8a838', c2: '#8e1c1c', c3: '#3a2620', c4: '#a8f0ff' }, { n: 'PEARL MK III', lv: 8, c1: '#e8e4dc', c2: '#6a4a8a', c3: '#c8c0b0', c4: '#c8a0ff' }] },
+    suits: [{ n: 'CRIMSON MK I', lv: 1, c1: '#b0302a', c2: '#e0b040', c3: '#3a2620', c4: '#a8f0ff' }] },
   { id: 'sw', name: 'STORMWARDEN', power: 'HAMMER & LIGHTNING', col: '#7a9ad8', blurb: 'Squeeze the right grip to call your HAMMER to your hand. Swing hard and let go to THROW it; squeeze again and it flies back. Hold the right trigger with your arm out and the hammer flies you the way your arm points. Raise your LEFT hand above your head and pull its trigger: LIGHTNING where you look.',
     how: [['Squeeze the RIGHT grip', 'your HAMMER flies to your hand'], ['Swing hard and let go', 'THROW it (grip again: it comes back)'], ['Hold the RIGHT trigger, arm out the way to go', 'FLY (point up to climb)'], ['LEFT hand above your head, pull its trigger', 'LIGHTNING where you look']],
-    suits: [{ n: 'THUNDERHEAD', lv: 1, c1: '#26324a', c2: '#d0d8e8', c3: '#a8b0c0', c4: '#cfe8ff', cape: '#b0242c', capeIn: '#6a1418' }, { n: 'STEEL SKY', lv: 4, c1: '#c8ccd6', c2: '#1e2a4a', c3: '#5a6070', c4: '#8ab8ff', cape: '#1e2a4a', capeIn: '#121a30' }, { n: 'HAILSTONE', lv: 8, c1: '#e4e8ee', c2: '#5a3ab8', c3: '#8a90a0', c4: '#d8c8ff', cape: '#5a3ab8', capeIn: '#3a2478' }] },
-  { id: 'cx', name: 'CINDERSKULL', power: 'HELLFIRE', col: '#ff6a1a', how: [['Hold a trigger and swing that arm', 'a flaming CHAIN lashes out'], ['An open hand held out, squeeze its grip', 'pour out HELLFIRE']], blurb: 'Your head burns with hellfire. Pull a trigger and swing that arm to lash out with a flaming CHAIN. Hold an open hand out and squeeze its grip to pour out HELLFIRE.',
-    suits: [{ n: 'EMBER', lv: 1, c1: '#1e1a1a', c2: '#3a2418', c3: '#b0b0b0', c4: '#ff6a1a' }, { n: 'ASHEN', lv: 4, c1: '#e8642a', c2: '#1e1a1a', c3: '#2a2a2a', c4: '#ffd23a' }, { n: 'VERDIGRIS', lv: 8, c1: '#1a2a24', c2: '#2a4a3a', c3: '#a8b890', c4: '#7aff5a' }] },
-  { id: 'fb', name: 'FERALBLADE', power: 'CLAWS & HEALING', col: '#e0a020', how: [['Hold a hand\'s TRIGGER and GRIP together', 'CLAWS out (slashes hit 3x as hard)'], ['Both clawed fists raised above your head', 'ROAR: stuns everyone near you'], ['Take a hit and keep going', 'you HEAL faster than anyone']], blurb: 'Hold a hand\'s TRIGGER and GRIP together and its CLAWS come out: punches slash for three times the damage. You HEAL faster than anyone. Raise both clawed fists above your head and ROAR: everyone near you is stunned, and you hit twice as hard for a while.',
-    suits: [{ n: 'AMBER', lv: 1, c1: '#d8981a', c2: '#24306a', c3: '#141418' }, { n: 'MIDNIGHT', lv: 4, c1: '#24306a', c2: '#e8b020', c3: '#141418' }, { n: 'TUNDRA', lv: 8, c1: '#c8ccd0', c2: '#2a3038', c3: '#4ac8e8' }] },
-  { id: 'sl', name: 'SIGHTLINE', power: 'OPTIC BLASTS', col: '#e8303a', how: [['Touch the side of your goggles, pull that trigger', 'OPTIC BLAST (bounces once)'], ['Both hands at your goggles, both triggers', 'WIDE BLAST'], ['Blast the ground under you', 'LAUNCH yourself up']], blurb: 'Touch the side of your goggles with a hand and pull that trigger: an OPTIC BLAST shoots where you look and bounces off what it hits. Both hands at your visor and both triggers: a WIDE BLAST. Blast the ground under you to launch yourself up.',
-    suits: [{ n: 'RUBYSIGHT', lv: 1, c1: '#24346a', c2: '#e8c040', c3: '#e82a3a', c4: '#ff3a3a' }, { n: 'GOLDLENS', lv: 4, c1: '#e8c040', c2: '#24346a', c3: '#e82a3a', c4: '#ff3a3a' }, { n: 'MARIGOLD', lv: 8, c1: '#f0d8a0', c2: '#3a2a20', c3: '#d8501a', c4: '#ffa020' }] },
+    suits: [{ n: 'THUNDERHEAD', lv: 1, c1: '#26324a', c2: '#d0d8e8', c3: '#a8b0c0', c4: '#cfe8ff', cape: '#b0242c', capeIn: '#6a1418' }] },
+  { id: 'cx', name: 'CINDERSKULL', power: 'HELLFIRE', col: '#ff6a1a', how: [['Hold a trigger and swing that arm', 'a flaming CHAIN lashes out'], ['An open hand held out, squeeze its grip', 'pour out HELLFIRE'], ['Press A or X', 'your HELLCYCLE (press again: gone)'], ['On it: right trigger / left trigger', 'GO / BRAKE; twist the handlebars to steer']], blurb: 'Your head burns with hellfire. Pull a trigger and swing that arm to lash out with a flaming CHAIN. Hold an open hand out and squeeze its grip to pour out HELLFIRE.',
+    suits: [{ n: 'EMBER', lv: 1, c1: '#1e1a1a', c2: '#3a2418', c3: '#b0b0b0', c4: '#ff6a1a' }] },
+  { id: 'fb', name: 'FERALBLADE', power: 'CLAWS & HEALING', col: '#e0a020', how: [['Hold a hand\'s TRIGGER and GRIP together', 'CLAWS out (slashes hit 3x as hard)'], ['Press A or X (or punch both clawed fists forward)', 'POUNCE where you look'], ['Both clawed fists raised above your head', 'ROAR: stuns everyone near you'], ['Take a hit and keep going', 'you HEAL faster than anyone']], blurb: 'Hold a hand\'s TRIGGER and GRIP together and its CLAWS come out: punches slash for three times the damage. You HEAL faster than anyone. Raise both clawed fists above your head and ROAR: everyone near you is stunned, and you hit twice as hard for a while.',
+    suits: [{ n: 'AMBER', lv: 1, c1: '#d8981a', c2: '#24306a', c3: '#141418' }] },
+  { id: 'sl', name: 'SIGHTLINE', power: 'OPTIC BLASTS', col: '#e8303a', how: [['Touch the side of your goggles, pull that trigger', 'OPTIC BLAST (bounces once)'], ['Both hands at your goggles, both triggers', 'WIDE BLAST'], ['Keep blasting the ground below you', 'FLY on your blasts (stop: you drop)']], blurb: 'Touch the side of your goggles with a hand and pull that trigger: an OPTIC BLAST shoots where you look and bounces off what it hits. Both hands at your visor and both triggers: a WIDE BLAST. Blast the ground under you to launch yourself up.',
+    suits: [{ n: 'RUBYSIGHT', lv: 1, c1: '#24346a', c2: '#e8c040', c3: '#e82a3a', c4: '#ff3a3a' }] },
 ];
 const HERO_BY = Object.fromEntries(HEROES.map(h => [h.id, h]));
 // ----- street clothes: put together at the wardrobe, piece by piece. A top over your fur, a hat, glasses, and the colour of your fur -----
@@ -2334,7 +2348,7 @@ const ME = {
 };
 store('cc_civ', JSON.stringify(ME.civ));
 const myLevel = () => levelOf(ME.xp);
-const suitOf = h => clamp(ME.suits[h] | 0, 0, 2);
+const suitOf = h => 0;   // (one suit per hero)
 const suitUnlocked = (h, i) => myLevel() >= HERO_BY[h].suits[i].lv || isOwner || isAdmin;
 function myLook() { return ME.suited ? heroLook(ME.hero, suitOf(ME.hero)) : civLook(ME.civ); }
 let SELF = null;   // your own body (see 42-player.js): in first person you see only its arms and hands
@@ -2345,7 +2359,7 @@ function gainXP(n, why) {
   if (L1 > L0) { notify('RENOWN LEVEL ' + L1 + '! ' + levelPerk(L1), 'level'); sfx('level'); for (const H of HEROES) H.suits.forEach((s, i) => { if (s.lv > L0 && s.lv <= L1) notify('NEW SUIT UNLOCKED: ' + H.name + ' · ' + s.n + '. Try it on at home.', 'level'); }); netProfile?.(); }
   watchDirty = true;
 }
-const levelPerk = L => L % 4 === 0 ? 'A new suit for every hero is waiting in your suit pods.' : ['Your powers are stronger.', 'You recover faster.', 'Your powers reach further.'][L % 3];
+const levelPerk = L => ['Your powers are stronger.', 'You recover faster.', 'Your powers reach further.'][L % 3];
 const powerK = () => 1 + (myLevel() - 1)*0.045;   // everything a bit stronger every level
 // ----- getting hurt, and getting back up -----
 function hurtMe(n, from) {
@@ -2411,6 +2425,8 @@ let fxOut = () => {};   // (set by the network: tells everyone else what your po
 // which way your hand points (the controller's aiming ray)
 const aimQ = new Q4();
 function handAim(h, out) { if (!h.ctrl) return out.set(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(aimQ)); return out.set(0, 0, -1).applyQuaternion(h.ctrl.getWorldQuaternion(aimQ)); }
+const facePressed = () => mode === 'vr' ? hands.some(h => pressed(h, 'a')) : deskPress('KeyG');
+const faceHeld = () => mode === 'vr' ? hands.some(h => h.a) : DESK.keys.has('KeyG');
 function lookDir(out) { return camera.getWorldDirection(out); }
 // using a power in plain clothes, or in front of people, gives you away (see SECRET IDENTITY)
 let reveal = () => {};
@@ -2423,7 +2439,7 @@ function deskHands() {
 function bodyTick() {
   const suited = ME.suited, k = powerK();
   BODY.jumpK = 1; BODY.maxJump = MAX_JUMP; BODY.grav = 1; BODY.deskK = 1; BODY.maxUp = 0;
-  if (ME.hero === 'ms') { BODY.jumpK = suited ? 1.45 : 1.25; BODY.maxJump = (suited ? 13 : 9)*k; BODY.deskK = suited ? 3.5*k : 2; BODY.maxUp = 7.5; }   // the speedster: flings like nobody else (fast along the ground, not up into the sky)
+  if (ME.hero === 'ms') { BODY.jumpK = suited ? 1.9 : 1.25; BODY.maxJump = (suited ? 22 : 9)*k; BODY.deskK = suited ? 3.5*k : 2; BODY.maxUp = 7.5; }   // the speedster: flings like nobody else (fast along the ground, not up into the sky)
   else if (ME.hero === 'cs') { BODY.jumpK = 1.2; BODY.maxJump = 8.5*k; }                                                           // strength: big pushes
   else if (ME.hero === 'fb') { BODY.jumpK = 1.15; BODY.maxJump = 8; }                                                             // the feral one: a big pounce
   else { BODY.jumpK = 1.08; BODY.maxJump = 7.2; }
@@ -2432,7 +2448,10 @@ function bodyTick() {
 // MILLISECOND: the fastest flinger in the city. Fling hard enough and you leave a streak of light; punch both fists forward to DASH
 // =====================================================================================================================
 function msTick(dt) {
-  const sp = vel.length();
+  const sp = vel.length(), hs = Math.hypot(vel.x, vel.z); PW.boomCool = (PW.boomCool || 0) - dt;
+  if (ME.suited && hs > 17 && (PW.lastHs || 0) <= 17 && PW.boomCool <= 0) sonicBoom();
+  PW.lastHs = hs;
+  if (ME.suited && hs > 12) { headWorld(tA); for (let k = 0; k < 3; k++) spark(_fxw.copy(tA).add(_r3().multiplyScalar(0.5)).addScaledVector(Y_UP, -0.7), _fxv.copy(vel).multiplyScalar(-0.15).add(_r3().multiplyScalar(2)), k ? '#ffe04a' : '#ffffff', 0.04, 0.25); }
   if (sp > 9 && ME.suited) { PW.trail += dt; if (PW.trail > 0.016) { PW.trail = 0; headWorld(tA); spark(tA.addScaledVector(Y_UP, -0.6 + Math.random()*0.8), _fxv.set(0, 0, 0), HERO_BY.ms.col, 0.12, 0.35); spark(tA, _fxv.set(0, 0, 0), '#fff2a0', 0.05, 0.25); } if (sp > 12) reveal('power'); }
   PW.dashCool -= dt;
   lookDir(headFwd); headWorld(tA);
@@ -2445,13 +2464,27 @@ function msTick(dt) {
   }
   if (PW.dashT > 0) { PW.dashT -= dt; headWorld(tA); hurtArea(tA.addScaledVector(Y_UP, -0.5), 1.2, 30*powerK(), 12, 'dash'); }
 }
+// the sound barrier: a white ring blasting out round you, a bang, and everyone near knocked off their feet
+const BOOMS = [], BOOM_GEO = new THREE.TorusGeometry(1, 0.06, 6, 32).rotateX(Math.PI/2);
+function sonicBoom() {
+  PW.boomCool = 1.2; headWorld(tA); const m = new THREE.Mesh(BOOM_GEO, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false })); m.position.copy(tA).addScaledVector(Y_UP, -0.5);
+  _v.copy(vel).normalize(); m.quaternion.setFromUnitVectors(Y_UP, _v); scene.add(m); BOOMS.push({ m, t: 0 });
+  sfx('slam', tA); rumble(0.9, 120); flashAt(tA, '#ffffff', 0.25); hurtArea(tA, 6, 8, 14, 'dash'); PEOPLE.scare?.(tA, 14, 2); fxOut('boom', {}); reveal('power');
+}
+onTick(64, dt => { for (let i = BOOMS.length - 1; i >= 0; i--) { const b = BOOMS[i]; b.t += dt; b.m.scale.setScalar(1 + b.t*30); b.m.material.opacity = Math.max(0, 0.9 - b.t*1.8); if (b.t > 0.5) { scene.remove(b.m); b.m.material.dispose(); BOOMS.splice(i, 1); } } });
 // =====================================================================================================================
 // TETHERJACK: point and pull the trigger to fire a line. Hold it to swing. Squeeze the grip to reel in. Let go to fling.
 // Your other hand can still grab walls like normal.
 // =====================================================================================================================
 const lineMesh = [makeBeam('#eaf6ff', 0.012, false), makeBeam('#eaf6ff', 0.012, false)];
+function tjAim(o, dir) {   // where a line shot this way would stick (straight on, or the nearest of a few tries tilted up and to the sides)
+  const R = 90*powerK(); let r = rayCast(o, dir, R); if (r) return r;
+  for (const [u, s] of [[0.08, 0], [0.16, 0], [0.08, 0.1], [0.08, -0.1], [0.25, 0], [0.16, 0.18], [0.16, -0.18]]) { _v3.copy(dir).applyAxisAngle(Y_UP, s); _v3.y += u; _v3.normalize(); r = rayCast(o, _v3, R); if (r) return r; }
+  return null;
+}
+const AIM_DOT = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshBasicMaterial({ color: '#eaf6ff', toneMapped: false, depthTest: false, transparent: true, opacity: 0.85 })); m.renderOrder = 9; m.visible = false; scene.add(m); return m; });
 function tjFire(i, dir, from) {
-  const h = hands[i], o = from || h.pos.clone(), r = rayCast(o, dir, 90*powerK());
+  const h = hands[i], o = from || h.pos.clone(), r = tjAim(o, dir);
   if (!r) { sfx('miss', o); return false; }
   PW.line[i] = { a: r.p.clone(), len: Math.max(1.5, r.d*0.97), box: r.box, hp: null }; h.wasTouch = false; sfx('thwip', o); reveal('power'); fxOut('line', { i, a: [r.p.x, r.p.y, r.p.z] }); return true;
 }
@@ -2493,6 +2526,9 @@ function tjTick(dt) {
   if (PW.netCool <= 0 && netOk && ((mode === 'vr' && tjTogether() && hands[0].trig < 0.2 && hands[1].trig < 0.2 && hands[0].grip < 0.2 && hands[1].grip < 0.2 && hands[0].vel.dot(headFwd) > 3.5 && hands[1].vel.dot(headFwd) > 3.5) || deskPress('KeyE'))) {
     PW.netCool = 1.5; const o = mode === 'vr' ? tA.lerpVectors(hands[0].pos, hands[1].pos, 0.5).clone() : headWorld(tA).clone(); shoot({ kind: 'net', o, v: headFwd.clone().multiplyScalar(26), col: '#eaf6ff', size: 0.3, dmg: 0, stun: 8, grav: 3 }); sfx('thwip', o); reveal('power');
   }
+  // the aim dots (every other frame, for each hand with no line out)
+  for (const i of [0, 1]) { const m = AIM_DOT[i]; if (mode !== 'vr' || PW.line[i] || !hands[i].ctrl) { m.visible = false; continue; }
+    if ((frameN + i) % 2) continue; const r = tjAim(hands[i].pos, handAim(hands[i], tA).clone()); m.visible = !!r; if (r) { m.position.copy(r.p); m.scale.setScalar(clamp(r.d/12, 0.5, 4)); m.material.color.set(i ? '#eaf6ff' : '#cfe0ff'); } }
   // the rope: straight when it's tight, sagging when it's slack
   for (const i of [0, 1]) { const L = PW.line[i]; if (!L) { lineMesh[i].visible = lineSag[i].visible = false; continue; }
     const a = hands[i].pos, d = a.distanceTo(L.a), sag = Math.sqrt(Math.max(0, L.len*L.len - d*d))*0.5;
@@ -2641,8 +2677,21 @@ function classify(pts) {
   if (D.y < -dl*0.65) return 'wall';
   return 'bridge';
 }
+// LUMEN's BUBBLE: the face button wraps you in a ball of light. Push your right hand out from your chest the way you want to go
+// (further out = faster); bring it in to hover. The face button again pops it
+const BUBBLE = new THREE.Mesh(new THREE.SphereGeometry(1.05, 24, 16), new THREE.MeshBasicMaterial({ color: '#4aff7a', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }));
+BUBBLE.visible = false; scene.add(BUBBLE);
+function bubbleFly(dt) {
+  const K = powerK(); let ext = 0;
+  if (mode === 'vr') { tB.copy(hands[1].pos).sub(chestPt); ext = clamp((tB.length() - 0.25)/0.35, 0, 1); tB.normalize(); } else { lookDir(tB); ext = DESK.keys.has('KeyW') ? 1 : 0; }
+  vel.lerp(tC.copy(tB).multiplyScalar(ext*22*K), 1 - Math.exp(-2.5*dt)); grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
+  storeVelocities(dt); for (const h of hands) { h.wasTouch = false; if (h.ctrl) curHand(h, h.last); } reveal('power'); return true;
+}
 function bpTick(dt) {
   CON.mat.uniforms.uT.value = performance.now()/1000;
+  if (facePressed() && ME.suited) { PW.bubble = !PW.bubble; sfx(PW.bubble ? 'takeoff' : 'off'); fxOut('bubble', { on: PW.bubble ? 1 : 0 }); if (!PW.bubble) vel.multiplyScalar(0.5); }
+  if (!ME.suited) PW.bubble = false;
+  BUBBLE.visible = !!PW.bubble; if (PW.bubble) { headWorld(tA); BUBBLE.position.copy(tA).addScaledVector(Y_UP, -0.45); BUBBLE.material.color.set(heroGlow()); BUBBLE.material.opacity = 0.13 + Math.sin(performance.now()/200)*0.03; return; }
   if (mode === 'vr') for (const i of [0, 1]) {
     const h = hands[i];
     if (h.trig > 0.6) { const D = PW.draw[i] || (PW.draw[i] = []); if (!D.length || D[D.length - 1].distanceTo(h.pos) > 0.03) { D.push(h.pos.clone()); spark(h.pos, _fxv.set(0, 0, 0), heroGlow(), 0.05, 1.2); } }
@@ -2684,7 +2733,9 @@ function csTick(dt) {
   const standH = ME.stand, low = tA.y - rig.position.y < standH - 0.38;
   if (mode === 'vr') { if (low && grounded) PW.crouchT = 0.6; else PW.crouchT -= dt; }
   const headVy = (tA.y - (PW.lastHeadY ?? tA.y))/dt; PW.lastHeadY = tA.y;
-  if ((PW.crouchT > 0 && headVy > 1.3 && !low) || deskPress('KeyR')) { PW.crouchT = 0; vel.set(headFwd.x*8, 17*powerK(), headFwd.z*8); dustRing(rig.position, 2); sfx('leap'); reveal('power'); xrHold = 0; for (const h of hands) h.wasTouch = false; }
+  if (faceHeld()) { PW.jumpCharge = Math.min(1, (PW.jumpCharge || 0) + dt*1.2); if (Math.random() < 0.5) dustRing(rig.position, 0.6 + PW.jumpCharge, 4); for (const h of hands) pulse(h, 0.2 + PW.jumpCharge*0.5, 20); }
+  else if (PW.jumpCharge > 0) { const c = PW.jumpCharge; PW.jumpCharge = 0; if (grounded || airT < 0.3) { vel.set(headFwd.x*(6 + c*10), (14 + c*16)*powerK(), headFwd.z*(6 + c*10)); dustRing(rig.position, 2 + c*4, 24); burst(rig.position, '#ffcf80', 20, 6); sfx('slam', rig.position); rumble(0.8, 100); reveal('power'); xrHold = 0; for (const h of hands) h.wasTouch = false; } }
+  if ((PW.crouchT > 0 && headVy > 1.3 && !low) || deskPress('KeyR')) { PW.crouchT = 0; vel.set(headFwd.x*10, 24*powerK(), headFwd.z*10); dustRing(rig.position, 2); sfx('leap'); reveal('power'); xrHold = 0; for (const h of hands) h.wasTouch = false; }
   // the clap
   if (clapped(dt)) { hurtArea(tA.clone().addScaledVector(headFwd, 4), 6, 20, 22, 'clap'); flashAt(tA, '#ffffff', 0.6); for (let k = 0; k < 30; k++) puff(tA.clone().addScaledVector(headFwd, 1), _fxv.copy(headFwd).multiplyScalar(14).add(_r3().multiplyScalar(3)), '#d8d0c0', 0.6, 1, 0.35, 3); sfx('thunder'); reveal('power'); fxOut('clap', {}); }
 }
@@ -2811,8 +2862,42 @@ function chainTick(C, hand, dt, on, col) {
   return tipSp;
 }
 const CHAIN = [makeChain('#ff8a30'), makeChain('#ff8a30')];
+// CINDERSKULL's HELLCYCLE: the face button calls it up under you (and sends it back). Hold it by the handlebars: right trigger to go,
+// left trigger to brake, twist the handlebars to steer. It burns through anyone in its way
+const BIKE = (() => {
+  const g = new THREE.Group(), dark = new THREE.MeshLambertMaterial({ color: '#1a1a1e' }), chrome = new THREE.MeshLambertMaterial({ color: '#9aa0a8', emissive: '#202428' }), flame = new THREE.MeshBasicMaterial({ color: '#ff6a1a', toneMapped: false });
+  for (const z of [-0.75, 0.72]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.09, 8, 22).rotateY(Math.PI/2), dark); w.position.set(0, 0.36, z); g.add(w); const f = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.03, 4, 22).rotateY(Math.PI/2), flame); f.position.copy(w.position); g.add(f); }
+  const add = (geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; g.add(o); return o; };
+  add(new THREE.BoxGeometry(0.22, 0.28, 1.1), dark, 0, 0.62, 0); add(new THREE.BoxGeometry(0.3, 0.22, 0.45), chrome, 0, 0.82, -0.25); add(new THREE.BoxGeometry(0.28, 0.1, 0.55), dark, 0, 0.82, 0.3);
+  add(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 6), chrome, 0, 0.62, -0.62, -0.45); add(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6).rotateZ(Math.PI/2), chrome, 0, 1.02, -0.78);
+  add(new THREE.CylinderGeometry(0.05, 0.08, 0.5, 6).rotateX(Math.PI/2), chrome, 0.16, 0.42, 0.55); add(new THREE.SphereGeometry(0.08, 8, 6), flame, 0, 0.88, -0.86);
+  g.visible = false; scene.add(g); return { g, yaw: 0, sp: 0 };
+})();
+function bikeRide(dt) {
+  const K = powerK(); let thr = 0, brk = 0, turn = 0;
+  if (mode === 'vr') { thr = hands[1].trig || 0; brk = hands[0].trig || 0; const r = tB.copy(hands[1].pos).sub(hands[0].pos).setY(0); if (r.lengthSq() > 0.01) { const want = Math.atan2(-r.z, r.x); let d = want - BIKE.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); turn = clamp(d*2.2, -1.8, 1.8); } }
+  else { thr = DESK.keys.has('KeyW') ? 1 : 0; brk = DESK.keys.has('KeyS') ? 1 : 0; turn = (DESK.keys.has('KeyA') ? 1.6 : 0) - (DESK.keys.has('KeyD') ? 1.6 : 0); }
+  BIKE.sp += (thr*18 - brk*26*Math.sign(BIKE.sp || 1))*dt; if (brk > 0.5 && Math.abs(BIKE.sp) < 1) BIKE.sp -= brk*6*dt; BIKE.sp = clamp(BIKE.sp*Math.exp(-0.3*dt), -6, 36*K);
+  const dy = turn*Math.min(1, Math.abs(BIKE.sp)/3)*dt; BIKE.yaw += dy; if (mode === 'vr') turnBy(dy); else DESK.yaw += dy;
+  const fx = -Math.sin(BIKE.yaw), fz = -Math.cos(BIKE.yaw); vel.x = fx*BIKE.sp; vel.z = fz*BIKE.sp; vel.y -= GRAVITY*dt;
+  const p0 = tC.copy(rig.position); moveBody(svA.copy(vel).multiplyScalar(dt)); if (grounded && vel.y < 0) vel.y = 0;
+  const moved = Math.hypot(rig.position.x - p0.x, rig.position.z - p0.z), want = Math.abs(BIKE.sp)*dt; if (want > 0.05 && moved < want*0.4) { if (Math.abs(BIKE.sp) > 12) { sfx('crash0', p0); rumble(0.8, 120); } BIKE.sp *= 0.3; }
+  storeVelocities(dt); for (const h of hands) { h.wasTouch = false; if (h.ctrl) curHand(h, h.last); }
+  // (it runs down whoever's in front of it)
+  if (Math.abs(BIKE.sp) > 6) { headWorld(tA); _v.set(tA.x + fx*1.2, rig.position.y + 0.6, tA.z + fz*1.2); for (const T of TARGETS) if (T.alive && T.p.distanceTo(_v) < T.r + 0.8 && !(hitCool.get(T) > performance.now())) { hitCool.set(T, performance.now() + 500); T.onHit(Math.abs(BIKE.sp)*3*K, new V3(fx, 0.4, fz).multiplyScalar(Math.abs(BIKE.sp)), 'fire'); sfx('smash', _v); } }
+  if (Math.abs(BIKE.sp) > 3) reveal('power'); return true;
+}
+function bikeTick(dt) {
+  if (facePressed() && ME.suited) { PW.bike = !PW.bike; headWorld(tA); if (PW.bike) { lookDir(tB); BIKE.yaw = Math.atan2(-tB.x, -tB.z); BIKE.sp = 0; burst(tA.clone().setY(rig.position.y + 0.4), heroGlow(), 30, 4, 0.08, 0.6); sfx('takeoff'); } else { sfx('off'); vel.multiplyScalar(0.5); } fxOut('bike', { on: PW.bike ? 1 : 0 }); }
+  if (!ME.suited || ME.ko) PW.bike = false;
+  BIKE.g.visible = !!PW.bike; if (!PW.bike) return false;
+  headWorld(tA); BIKE.g.position.set(tA.x, rig.position.y, tA.z).addScaledVector(_v.set(-Math.sin(BIKE.yaw), 0, -Math.cos(BIKE.yaw)), 0.1); BIKE.g.rotation.y = BIKE.yaw;
+  if (Math.random() < 0.7) for (const z of [-0.75, 0.72]) spark(_fxw.set(0, 0.36, z).applyAxisAngle(Y_UP, BIKE.yaw).add(BIKE.g.position).add(_r3().multiplyScalar(0.2)), _fxv.set(0, 1.2, 0), Math.random() < 0.5 ? '#ffd23a' : heroGlow(), 0.06, 0.3);
+  return true;
+}
 function cxTick(dt) {
   const K = powerK(), fire = heroGlow(); headWorld(tD); PW.chainTip ||= [new V3(), new V3()]; PW.chainOn ||= [0, 0]; PW.fireOn ||= [0, 0];
+  if (bikeTick(dt)) { for (const i of [0, 1]) { if (PW.chainOn[i]) { PW.chainOn[i] = 0; fxOut('chain', { i, on: 0 }); chainTick(CHAIN[i], null, 0, false); } if (PW.fireOn[i]) { PW.fireOn[i] = 0; fxOut('fire', { i, on: 0 }); } } return; }
   for (const i of [0, 1]) { const h = hands[i];
     // the chain
     const on = (mode === 'vr' && h.trig > 0.6) || (mode === 'desk' && i === 1 && DESK.keys.has('KeyE'));
@@ -2840,7 +2925,10 @@ function fbTick(dt) {
   headWorld(tD); PW.clawsH = PW.clawsH || [false, false];
   for (const h of hands) { const on = ME.suited && (mode !== 'vr' || h.grip > 0.5 && h.trig > 0.5); if (on && !PW.clawsH[h.i] && mode === 'vr') { sfx('block', h.pos); pulse(h, 0.7, 60); } PW.clawsH[h.i] = on; }
   PW.claws = PW.clawsH[0] || PW.clawsH[1];
-  PW.berserk = Math.max(0, (PW.berserk || 0) - dt); PW.roarCool = (PW.roarCool || 0) - dt;
+  PW.berserk = Math.max(0, (PW.berserk || 0) - dt); PW.roarCool = (PW.roarCool || 0) - dt; PW.pounceCool = (PW.pounceCool || 0) - dt;
+  lookDir(headFwd); const both = mode === 'vr' && PW.clawsH[0] && PW.clawsH[1] && hands.every(h => h.vel.dot(headFwd) > 3.2) && hands[0].pos.distanceTo(hands[1].pos) < 0.7;
+  if ((facePressed() || both) && PW.pounceCool <= 0 && ME.suited) { PW.pounceCool = 1.0; const d = headFwd.clone(); d.y = clamp(d.y, 0.05, 0.5); vel.copy(d.normalize()).multiplyScalar(19*powerK()); vel.y += 3; xrHold = 0; for (const h of hands) h.wasTouch = false; PW.pounceT = 0.4; sfx('dash'); rumble(0.6, 70); reveal('power'); }
+  if (PW.pounceT > 0) { PW.pounceT -= dt; hurtArea(_v.copy(tD).addScaledVector(Y_UP, -0.5), 1.4, 28*powerK()*(PW.berserk > 0 ? 2 : 1), 10, 'slash'); if (Math.random() < 0.6) spark(_v, _fxv.set(0, 0, 0), '#d8dde4', 0.05, 0.3); }
   const up = mode === 'vr' && hands.every(h => PW.clawsH[h.i] && h.pos.y > tD.y + 0.15);
   if ((up || deskPress('KeyR')) && PW.roarCool <= 0) { PW.roarCool = 10; PW.berserk = 6; roarFx(tD.clone(), false); }
   if (PW.berserk > 0 && Math.random() < 0.3) spark(_fxw.copy(tD).add(_r3().multiplyScalar(0.4)).addScaledVector(Y_UP, -0.4), _fxv.set(0, 1, 0), '#ff4020', 0.05, 0.4);
@@ -2862,7 +2950,7 @@ function slTick(dt) {
     const r = beamFire(o, d, glow, w, (wide ? 24 : 14)*powerK(), 0, true, dt); beamOn('eyes', glow, w, true);
     if (wide) for (const T of TARGETS) if (T.alive) { _v.copy(T.p).sub(o); const t = _v.dot(d); if (t > 0 && t < 40 && _v.addScaledVector(d, -t).length() < T.r + 1) T.onHit(0.5, d.clone().multiplyScalar(18), 'blast'); }
     // aimed at the ground right under you: it throws you up
-    if (r && r.d < 4.5 && d.y < -0.45) { vel.addScaledVector(d, -(wide ? 70 : 38)*dt); xrHold = 0; for (const h of hands) h.wasTouch = false; }
+    if (r && r.d < 40 && d.y < -0.35) { const k = wide ? 1.35 : 1; vel.y += (GRAVITY + (vel.y < 5*k ? 10*k : 0))*dt; vel.x -= d.x*12*k*dt; vel.z -= d.z*12*k*dt; const hs = Math.hypot(vel.x, vel.z), top = 14*k; if (hs > top) { vel.x *= top/hs; vel.z *= top/hs; } xrHold = 0; for (const h of hands) h.wasTouch = false; PW.slFly = 1; } else PW.slFly = 0;
     for (const h of hands) if (near(h)) pulse(h, 0.3, 25);
   } else beamOff();
 }
@@ -2914,7 +3002,7 @@ function shotTick(dt) {
   for (const s of SMOKES) s.t -= dt; while (SMOKES.length && SMOKES[0].t <= 0) SMOKES.shift();
 }
 // ----- on a computer: keys pressed this frame -----
-const DPRESS = new Set(); deskKey = c => { if (mode !== 'desk') return; DPRESS.add(c); if (c === 'KeyT') suitToggle(); if (c === 'Tab') { PHONE.deskOpen = !PHONE.deskOpen; } if (/^Digit[0-9]$/.test(c) && window.__dev) setHero(HEROES[(+c.slice(5) + 9) % 10].id); };
+const DPRESS = new Set(); deskKey = c => { if (mode !== 'desk') return; DPRESS.add(c); if (c === 'KeyT') suitToggle(); if (/^Digit[0-9]$/.test(c) && window.__dev) setHero(HEROES[(+c.slice(5) + 9) % 10].id); };
 addEventListener('keydown', e => { if (e.code === 'Tab' && started) e.preventDefault(); });
 const deskPress = c => DPRESS.has(c);
 deskClick = () => { if (mode !== 'desk' || !DESK.locked) return; if (panelClick(PHONE) || deskButtonClick() || deskPunch()) return; if (ME.hero === 'tj') { if (PW.line[1]) tjRelease(1); else tjFire(1, lookDir(tA).clone(), headWorld(tB).clone()); } };
@@ -2925,6 +3013,8 @@ MOVE.override = dt => {
   if (ME.hero === 'hn' && PW.fly) return hnFly(dt);
   if (ME.hero === 'rx' && PW.fly) return rxFly(dt);
   if (ME.hero === 'sw' && PW.swFly) return swFly(dt);
+  if (ME.hero === 'cx' && PW.bike) return bikeRide(dt);
+  if (ME.hero === 'bp' && PW.bubble) return bubbleFly(dt);
   return false;
 };
 onTick(10, dt => {
@@ -2940,7 +3030,7 @@ onTick(99, () => DPRESS.clear());   // (last: every system has seen this frame's
 // switching hero drops whatever the old one was doing
 function setHero(id) {
   if (!HERO_BY[id] || id === ME.hero) return; for (const i of [0, 1]) { tjRelease(i); if (PW.held[i]) { PROPS.release(PW.held[i], new V3()); PW.held[i] = null; } }
-  PW.fly = PW.glide = PW.swFly = PW.claws = false; for (const m of lineSag) m.visible = false; PW.clawsH = [false, false]; PW.zip = null; PW.berserk = 0; PW.rep = null; beamOff(); PW.ham = 'away'; HAMMER.visible = false;
+  PW.fly = PW.glide = PW.swFly = PW.claws = PW.bike = PW.bubble = false; BIKE.g.visible = BUBBLE.visible = false; for (const m of AIM_DOT) m.visible = false; for (const m of lineSag) m.visible = false; PW.clawsH = [false, false]; PW.zip = null; PW.berserk = 0; PW.rep = null; beamOff(); PW.ham = 'away'; HAMMER.visible = false;
   for (const i of [0, 1]) { chainTick(CHAIN[i], null, 0, false); if (PW.chainOn?.[i]) { PW.chainOn[i] = 0; fxOut('chain', { i, on: 0 }); } if (PW.fireOn?.[i]) { PW.fireOn[i] = 0; fxOut('fire', { i, on: 0 }); } }
   ME.hero = id; store('cc_hero', id); dressSelf(); notify('You are ' + HERO_BY[id].name + '. ' + HERO_BY[id].blurb, 'hero'); showGuide(true);
 }
@@ -3260,8 +3350,8 @@ function deskButtonClick() {
 onTick(30, buttonTick);
 
 // =====================================================================================================================
-// ---------- your home: Calloway Row. Twenty brownstones, one for each player in the room. Home is safe: nobody can hurt you there,
-// and nobody sees you change ----------
+// ---------- home: CALLOWAY HOUSE, the one safe house on Calloway Row, shared by everyone in the lobby (and everyone starts there).
+// Nobody can hurt you in it, and nobody outside sees you change. But your aunt lives downstairs ----------
 // =====================================================================================================================
 const HOMES = CITY.homes.map(h => ({ n: h.n, B: h.b, owner: null, built: false, g: null }));
 function homeFrame(B) {   // (the same frame the city generator uses: a across the front, b in from it)
@@ -3271,33 +3361,59 @@ function homeFrame(B) {   // (the same frame the city generator uses: a across t
   return { W, R, a0: ra + 0.3, a1: W - ra - 0.3, b0: 0.3, b1: R.d, h: R.h, mid: W/2, at, rot, out: new V3(f[0], 0, f[1]) };
 }
 // is a point inside a home's room?
-function homeAt(p) { for (const H of HOMES) { const F = homeFrame(H.B); const [x0, z0] = F.at(F.a0, F.b0), [x1, z1] = F.at(F.a1, F.b1); if (p.x > Math.min(x0, x1) && p.x < Math.max(x0, x1) && p.z > Math.min(z0, z1) && p.z < Math.max(z0, z1) && p.y < 4) return H; } return null; }
+function homeAt(p) { for (const H of HOMES) { const F = homeFrame(H.B); const [x0, z0] = F.at(F.a0, F.b0), [x1, z1] = F.at(F.a1, F.b1); if (p.x > Math.min(x0, x1) && p.x < Math.max(x0, x1) && p.z > Math.min(z0, z1) && p.z < Math.max(z0, z1) && p.y < CITY.HOUSE_H + 0.5) return H; } return null; }
+const AUNT = { A: null, P: null, feet: new V3(), yaw: 0, t: 0, wait: 2, goal: null, sus: clamp(+(stored('cc_aunt') || 0), 0, 100), cool: 0, look: 0, stare: 0, said: 0, F: null };
 const myHome = () => HOMES[ME.home] || null;
 const atHome = p => { const H = homeAt(p); return !!H && H.n === ME.home; };
-// furnish every home (furniture you can sit on, lean on and climb), and the controls in your own
-const furnMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+// furnish CALLOWAY HOUSE: three floors joined by a switchback staircase along the left wall. Downstairs: the living room and the kitchen
+// (your aunt's floor). The first floor up: your room (the suit closet, the wardrobe, the mirror, the computer, the bed) and the window
+// that's always open. The top floor: the hero floor (the case board and the leaderboard). Everything you can see, you bump into
+const furnMat = new THREE.MeshLambertMaterial({ vertexColors: true }), lampMat = new THREE.MeshBasicMaterial({ color: '#fff4dc', toneMapped: false });
+const HF = CITY.HOUSE_F, ST = { w: 1.4, b0: 2.9, run: 0.3, rise: 0.2, n: 18 };
 function furnish(H) {
-  if (H.built) return; H.built = true; const F = homeFrame(H.B), g = new THREE.Group(), parts = [], Cx = [];
-  const put = (a, y, b, w, hh, d, col, solid = true) => { const [x, z] = F.at(a, b); const gg = new THREE.BoxGeometry(w, hh, d).rotateY(F.rot).translate(x, y + hh/2, z); const c = new THREE.Color(col); const n = gg.attributes.position.count, cc = new Float32Array(n*3); for (let i = 0; i < n; i++) c.toArray(cc, i*3); gg.setAttribute('color', new THREE.BufferAttribute(cc, 3)); parts.push(gg);
+  if (H.built) return; H.built = true; const F = homeFrame(H.B), g = new THREE.Group(), parts = [], lamps = [], Cx = [];
+  const put = (a, y, b, w, hh, d, col, solid = true, into = parts) => { if (w < 0.005 || hh < 0.005 || d < 0.005) return; const [x, z] = F.at(a, b); const gg = new THREE.BoxGeometry(w, hh, d).rotateY(F.rot).translate(x, y + hh/2, z); const c = new THREE.Color(col); const n = gg.attributes.position.count, cc = new Float32Array(n*3); for (let i = 0; i < n; i++) c.toArray(cc, i*3); gg.setAttribute('color', new THREE.BufferAttribute(cc, 3)); into.push(gg);
     if (solid) { const s = Math.abs(Math.sin(F.rot)) > 0.5, hw = (s ? d : w)/2, hd = (s ? w : d)/2; Cx.push([x - hw, y, z - hd, x + hw, y + hh, z + hd]); } };
-  const { a0, a1, b0, b1, mid } = F, y0 = 0.15;
-  // the bed (back right), with a nightstand and lamp
-  put(a1 - 1.1, y0, b1 - 1.4, 1.8, 0.45, 2.3, '#5a3a2a'); put(a1 - 1.1, y0 + 0.45, b1 - 1.4, 1.7, 0.18, 2.2, '#e8e4dc', false); put(a1 - 1.1, y0 + 0.63, b1 - 0.55, 1.4, 0.14, 0.4, '#f4f2ee', false); put(a1 - 1.1, y0 + 0.62, b1 - 1.8, 1.72, 0.06, 1.3, H.n % 2 ? '#3a5a8a' : '#8a3a3a', false); put(a1 - 1.1, y0, b1 - 0.08, 1.9, 1.1, 0.12, '#4a2e20');
-  put(a1 - 2.4, y0, b1 - 0.4, 0.5, 0.55, 0.45, '#6a4a32');
-  // the sofa and coffee table, facing the TV
-  put(a0 + 3.4, y0, 5.6, 2.4, 0.42, 0.9, '#5a6a7a'); put(a0 + 3.4, y0, 6.0, 2.4, 0.9, 0.22, '#4a5a6a'); for (const s of [-1, 1]) put(a0 + 3.4 + s*1.15, y0, 5.6, 0.2, 0.62, 0.9, '#4a5a6a');
-  put(a0 + 3.4, y0, 4.2, 1.2, 0.4, 0.6, '#6a4a32'); put(a0 + 3.4, y0 + 0.4, 4.2, 1.26, 0.04, 0.66, '#3a2a20', false);
-  put(a0 + 3.4, y0, 3.6, 3.4, 0.012, 3.6, H.n % 3 ? '#8a6a4a' : '#5a4a6a', false);
-  // the kitchen: along the back left
-  put(a0 + 1.6, y0, b1 - 0.35, 3.0, 0.9, 0.6, '#d8d0c0'); put(a0 + 1.6, y0 + 0.9, b1 - 0.35, 3.04, 0.05, 0.64, '#2a2a2a', false); put(a0 + 0.4, y0, b1 - 0.4, 0.7, 1.9, 0.7, '#e8ecee'); put(a0 + 1.6, y0 + 1.5, b1 - 0.2, 2.8, 0.7, 0.35, '#c8c0b0', false);
-  put(a0 + 1.9, y0, b1 - 2.0, 1.0, 0.74, 0.8, '#7a5a3a'); for (const s of [-1, 1]) put(a0 + 1.9 + s*0.75, y0, b1 - 2.0, 0.4, 0.45, 0.4, '#3a2a20');
-  // a bookshelf and plants
-  put(a1 - 0.25, y0, 3.2, 0.35, 2.0, 1.4, '#5a3a24'); for (let k = 0; k < 4; k++) put(a1 - 0.3, y0 + 0.3 + k*0.45, 3.2, 0.25, 0.3, 1.3, ['#8a2a2a', '#2a4a6a', '#3a6a3a', '#c8a040'][(k + H.n) % 4], false);
-  put(a0 + 0.4, y0, 1.0, 0.4, 0.4, 0.4, '#a85a3a'); put(a0 + 0.4, y0 + 0.4, 1.0, 0.5, 0.7, 0.5, '#3a7a3a', false);
-  const geo = mergeGeometries(parts.map(p => { p.deleteAttribute('uv'); return p.index ? p.toNonIndexed() : p; })); const m = new THREE.Mesh(geo, furnMat); m.castShadow = m.receiveShadow = true; g.add(m);
-  for (const b of Cx) { const bx = b; bx.tag = 'home'; addBox(bx); }
-  put(mid, 3.45, 6, 0.8, 0.08, 0.8, '#fff4d8', false); put(mid, 3.35, 6, 0.5, 0.1, 0.5, '#fffaf0', false);   // (the ceiling lamp)
-  // (no front door: an open doorway, so it can never stick shut on you)
+  const bx = (p0, p1, y0, y1, q0, q1, col, solid = true) => put((p0 + p1)/2, y0, (q0 + q1)/2, p1 - p0, y1 - y0, q1 - q0, col, solid);
+  const { a0, a1, b0, b1, mid } = F, y0 = HF[0], Y2 = HF[1], Y3 = HF[2];
+  // the floors above, each with a hole over its flight of stairs
+  const h1 = [a0, a0 + 1.5, ST.b0, ST.b0 + ST.run*ST.n], h2 = [a0 + 1.5, a0 + 3.1, ST.b0, ST.b0 + ST.run*ST.n];
+  const slab = (y, [p0, p1, q0, q1], col) => { const t = y - 0.15; bx(a0, p0, t, y, b0, b1, col); bx(p1, a1, t, y, b0, b1, col); bx(p0, p1, t, y, b0, q0, col); bx(p0, p1, t, y, q1, b1, col); };
+  slab(Y2, h1, '#8a6448'); slab(Y3, h2, '#7a5a44');
+  // the stairs: up from the hall to your floor, then back the other way up to the top
+  for (let k = 0; k < ST.n; k++) { bx(a0, a0 + ST.w, y0, y0 + ST.rise*(k + 1), ST.b0 + ST.run*k, ST.b0 + ST.run*(k + 1), k % 2 ? '#6a4a32' : '#74523a');
+    bx(a0 + 1.6, a0 + 1.6 + ST.w, Y2, Y2 + ST.rise*(k + 1), h1[3] - ST.run*(k + 1), h1[3] - ST.run*k, k % 2 ? '#6a4a32' : '#74523a'); }
+  // rails round the holes (so nobody walks off the edge)
+  const rail = (p0, p1, y, q0, q1) => { bx(p0, p1, y + 0.95, y + 1.0, q0, q1, '#2a2220'); const L = Math.max(p1 - p0, q1 - q0), n = Math.ceil(L/0.6); for (let i = 0; i <= n; i++) { const f = i/n; bx(p0 + (p1 - p0)*f - 0.025, p0 + (p1 - p0)*f + 0.025, y, y + 0.95, q0 + (q1 - q0)*f - 0.025, q0 + (q1 - q0)*f + 0.025, '#2a2220', false); } Cx.push(null); Cx.pop(); };
+  const railC = (p0, p1, y, q0, q1) => { rail(p0, p1, y, q0, q1); bx(p0, p1, y, y + 1.0, q0, q1, '#2a2220', true); parts.pop(); };
+  railC(a0 + 1.47, a0 + 1.53, Y2, h1[2], h1[3]); railC(a0, a0 + 1.5, Y2, h1[2] - 0.06, h1[2]);
+  railC(a0 + 3.1, a0 + 3.16, Y3, h2[2], h2[3]); railC(a0 + 1.47, a0 + 1.53, Y3, h2[2], h2[3]); railC(a0 + 1.5, a0 + 3.16, Y3, h2[3], h2[3] + 0.06);
+  // ceiling lamps on every floor
+  for (const [yc] of [[Y2 - 0.16], [Y3 - 0.16], [CITY.HOUSE_H - 0.06]]) for (let a = a0 + 6; a < a1 - 2; a += 7) for (const b of [4, 10]) put(a, yc - 0.05, b, 1.0, 0.05, 0.5, '#fff', false, lamps);
+  // ---- DOWNSTAIRS: the living room (sofa, armchair, coffee table, TV) and the kitchen at the back
+  const L0 = mid - 4;
+  put(L0, y0, 3.9, 4.2, 0.012, 3.8, '#8a5a4a', false);
+  put(L0, y0, 6.4, 2.6, 0.42, 0.9, '#5a6a7a'); put(L0, y0, 6.8, 2.6, 0.9, 0.22, '#4a5a6a'); for (const s of [-1, 1]) put(L0 + s*1.25, y0, 6.4, 0.2, 0.62, 0.9, '#4a5a6a');
+  put(L0 - 2.8, y0, 4.6, 0.9, 0.45, 0.9, '#8a4a5a'); put(L0 - 2.8, y0, 5.0, 0.9, 1.0, 0.2, '#7a3a4a');
+  put(L0, y0, 4.4, 1.3, 0.4, 0.65, '#6a4a32'); put(L0, y0 + 0.4, 4.4, 1.36, 0.04, 0.7, '#3a2a20', false);
+  put(a0 + 4.5, y0, b1 - 0.35, 5.0, 0.9, 0.6, '#d8d0c0'); put(a0 + 4.5, y0 + 0.9, b1 - 0.35, 5.04, 0.05, 0.64, '#2a2a2a', false); put(a0 + 1.6, y0, b1 - 0.4, 0.8, 1.9, 0.7, '#e8ecee'); put(a0 + 4.5, y0 + 1.5, b1 - 0.2, 4.8, 0.7, 0.35, '#c8c0b0', false);
+  put(a0 + 6, y0, b1 - 3.2, 1.4, 0.74, 0.9, '#7a5a3a'); for (const s of [-1, 1]) put(a0 + 6 + s*0.95, y0, b1 - 3.2, 0.42, 0.45, 0.42, '#3a2a20');
+  put(a1 - 0.25, y0, 3.2, 0.35, 2.0, 1.4, '#5a3a24'); for (let k = 0; k < 4; k++) put(a1 - 0.3, y0 + 0.3 + k*0.45, 3.2, 0.25, 0.3, 1.3, ['#8a2a2a', '#2a4a6a', '#3a6a3a', '#c8a040'][k], false);
+  for (const [a, b] of [[a1 - 0.5, 1.0], [mid + 3, b1 - 0.5], [a0 + 3.6, 1.0]]) { put(a, y0, b, 0.42, 0.42, 0.42, '#a85a3a'); put(a, y0 + 0.42, b, 0.55, 0.75, 0.55, '#3a7a3a', false); }
+  put(mid + 6, y0, b1 - 2.2, 2.4, 0.012, 3.0, '#5a4a6a', false);   // (the dining rug)
+  // ---- YOUR FLOOR: the bed (back right), a nightstand, a rug, the desk the computer sits on, and the suit closet frame (back middle)
+  put(a1 - 1.1, Y2, b1 - 1.4, 1.8, 0.45, 2.3, '#5a3a2a'); put(a1 - 1.1, Y2 + 0.45, b1 - 1.4, 1.7, 0.18, 2.2, '#e8e4dc', false); put(a1 - 1.1, Y2 + 0.63, b1 - 0.55, 1.4, 0.14, 0.4, '#f4f2ee', false); put(a1 - 1.1, Y2 + 0.62, b1 - 1.8, 1.72, 0.06, 1.3, '#3a5a8a', false); put(a1 - 1.1, Y2, b1 - 0.08, 1.9, 1.1, 0.12, '#4a2a1a');
+  put(a1 - 2.4, Y2, b1 - 0.4, 0.5, 0.55, 0.45, '#6a4a32');
+  put(mid + 4, Y2, 7, 4.0, 0.012, 4.0, '#4a6a8a', false);
+  put(mid - 4, Y2, 0.75, 1.8, 0.74, 0.8, '#5a4030'); put(mid - 4, Y2, 1.7, 0.5, 0.48, 0.5, '#2a2a30');
+  { const c0 = mid - 3.6, c1 = mid + 3.6; bx(c0, c1, Y2, Y2 + 2.6, b1 - 0.12, b1 - 0.02, '#5a3a24'); bx(c0 - 0.1, c0, Y2, Y2 + 2.6, b1 - 0.9, b1 - 0.02, '#5a3a24'); bx(c1, c1 + 0.1, Y2, Y2 + 2.6, b1 - 0.9, b1 - 0.02, '#5a3a24'); bx(c0, c1, Y2 + 2.5, Y2 + 2.6, b1 - 0.9, b1 - 0.02, '#5a3a24', false); bx(c0, c1, Y2 + 2.05, Y2 + 2.08, b1 - 0.58, b1 - 0.52, '#c8c8c8', false);
+    bx(c0, c1, Y2, Y2 + 0.06, b1 - 0.9, b1 - 0.02, '#3a2a1c', false); }
+  // ---- THE TOP FLOOR: a couch, a punching bag and a training mat (the boards go on the walls)
+  put(mid, Y3, 9, 5, 0.03, 4, '#2a3a5a', false); put(a0 + 6, Y3, b1 - 0.6, 2.6, 0.42, 0.9, '#6a3a3a'); put(a0 + 6, Y3, b1 - 0.2, 2.6, 0.9, 0.22, '#5a2a2a');
+  put(mid + 6, Y3 + 1.0, 7, 0.45, 1.2, 0.45, '#8a2a2a'); put(mid + 6, Y3 + 2.2, 7, 0.05, 1.2, 0.05, '#2a2a2a', false);
+  const geo = mergeGeometries(parts.map(p => { p.deleteAttribute('uv'); return p.index ? p.toNonIndexed() : p; })); const m = new THREE.Mesh(geo, furnMat); m.receiveShadow = true; g.add(m);
+  g.add(new THREE.Mesh(mergeGeometries(lamps.map(p => { p.deleteAttribute('uv'); p.deleteAttribute('color'); return p.index ? p.toNonIndexed() : p; })), lampMat));
+  for (const b of Cx) { if (!b) continue; b.tag = 'home'; addBox(b); }
   scene.add(g); H.g = g; H.F = F;
 }
 // ----- what a mirror leaves out: anything whose bounds are all further than MIR_R from it (looked again every 1.5 s) -----
@@ -3311,21 +3427,21 @@ function mirrorCull(mir) {
   };
   for (const o of scene.children) { if (!o.visible || o === mir) continue; if (o === cityRoot) { for (const c of o.children) if (c.visible && far(c)) MIR_HIDE.push(c); } else if (far(o)) MIR_HIDE.push(o); }
 }
-// ----- your own home's controls: the wardrobe, the suit pods, the board, the bed, the TV, the mirror -----
+// ----- the house's controls: the wardrobe, the suit closet, the computer, the boards, the bed, the TV, the mirror -----
 let HOME_UI = null;
 // each wall station is one touch screen (one draw call), not a pile of separate buttons
 function buildHomeUI(H) {
-  if (HOME_UI) { HOME_UI.g.parent?.remove(HOME_UI.g); for (const P of HOME_UI.pods) disposePlayer(P.A); }
-  const F = H.F, g = new THREE.Group(), pods = [], panels = [], y0 = 0.15;
+  if (HOME_UI) HOME_UI.g.parent?.remove(HOME_UI.g);
+  const F = H.F, g = new THREE.Group(), panels = [], y0 = HF[0], Y2 = HF[1], Y3 = HF[2];
   const place = (o, a, y, b, face) => { const [x, z] = F.at(a, b); o.position.set(x, y, z); o.rotation.y = F.rot + face; g.add(o); return o; };
   const station = (w, h, a, y, b, face, draw, px) => { const P = makePanel(w, h, px || Math.round(Math.min(2048, 900*w/Math.min(w, h*1.0)))); P.draw = draw; P.g.visible = true; place(P.g, a, y, b, face); panels.push(P); return P; };
-  const { a0, a1, b1, mid } = F, side = Math.PI/2;   // (facing into the room from the left wall)
-  // THE WARDROBE (left wall, near the front) and its screen: your street clothes, piece by piece
-  const wd = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.2, 1.8), new THREE.MeshLambertMaterial({ color: '#6a4a30' })); place(wd, a0 + 0.3, y0 + 1.1, 2.6, 0);
-  { const [wx, wz] = F.at(a0 + 0.3, 2.6), s = Math.abs(Math.sin(F.rot)) > 0.5; addBox([wx - (s ? 0.9 : 0.3), 0, wz - (s ? 0.3 : 0.9), wx + (s ? 0.9 : 0.3), 2.35, wz + (s ? 0.3 : 0.9)]); }
+  const { a0, a1, b1, mid } = F, side = Math.PI/2;   // (side: facing into the room from the left wall; -side from the right wall)
+  // THE WARDROBE (your floor, right wall, near the front) and its screen: your street clothes, piece by piece
+  const wd = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.2, 1.8), new THREE.MeshLambertMaterial({ color: '#6a4a30' })); place(wd, a1 - 0.3, Y2 + 1.1, 2.8, 0);
+  { const [wx, wz] = F.at(a1 - 0.3, 2.8), s = Math.abs(Math.sin(F.rot)) > 0.5; addBox([wx - (s ? 0.9 : 0.3), Y2, wz - (s ? 0.3 : 0.9), wx + (s ? 0.9 : 0.3), Y2 + 2.35, wz + (s ? 0.3 : 0.9)]); }
   const W_ROWS = [['TOP', 'top', WARD.top.map(t => [t[0], t[2]])], ['HAT', 'hat', WARD.hat.map(h => [h[1], null])], ['HAT COLOUR', 'hatC', WARD.hatC], ['GLASSES', 'glasses', WARD.glasses.map(g => [g[1], null])], ['FUR', 'fur', WARD.fur]];
   const civChanged = () => { store('cc_civ', JSON.stringify(ME.civ)); if (ME.suited) suitToggle(false); else dressSelf(); };
-  station(1.5, 1.5, a0 + 0.62, 1.25, 2.6, side, P => {
+  station(1.5, 1.5, a1 - 0.62, Y2 + 1.25, 2.8, -side, P => {
     const X = P.x; X.fillStyle = '#2a2018'; X.fillRect(0, 0, P.W, P.H); pText(P, 'WARDROBE', P.W/2, 70, 90, '#ffd447', 'center', 0, '{s}px Bangers, Impact, sans-serif');
     pText(P, ME.suited ? 'Touch any arrow to take your suit off' : 'Your street clothes', P.W/2, 140, 34, '#d8c8a8', 'center');
     W_ROWS.forEach(([n, k, L], i) => { const y = 190 + i*128, v = ((ME.civ[k] | 0) % L.length + L.length) % L.length, val = Array.isArray(L[v]) ? L[v][0] : null;
@@ -3336,46 +3452,97 @@ function buildHomeUI(H) {
       pBtn(P, P.W - 140, y, 110, 96, '▶', () => { ME.civ[k] = (v + 1) % L.length; civChanged(); }, { bg: '#2a5a8a', size: 56 }); });
   });
   // THE MIRROR, beside it
-  { const mir = new Reflector(new THREE.PlaneGeometry(0.9, 1.9), { textureWidth: 512, textureHeight: 1024, color: 0x9a9a9a, clipBias: 0.003 }); place(mir, a0 + 0.06, y0 + 1.1, 4.4, side); H.mirror = mir;
-    // (the mirror only draws what's near it: the room, you, the pods. The rest of the city is left out of the reflection, which halves its cost)
+  { const mir = new Reflector(new THREE.PlaneGeometry(0.9, 1.9), { textureWidth: 512, textureHeight: 1024, color: 0x9a9a9a, clipBias: 0.003 }); place(mir, a1 - 0.06, Y2 + 1.1, 5.0, -side); H.mirror = mir;
+    // (the mirror only draws what's near it: the room, you, the closet. The rest of the city is left out of the reflection, which halves its cost)
     const ob = mir.onBeforeRender; mir.onBeforeRender = function (...a) { if (!SELF) return ob.apply(this, a); mirrorCull(mir); for (const o of MIR_HIDE) o.visible = false; const v = SELF.root.visible, cv = SELF.cape?.mesh.visible; SELF.root.visible = true; if (SELF.cape) SELF.cape.mesh.visible = !!(SELF.look?.suit && SELF.look.cape); ob.apply(this, a); SELF.root.visible = v; if (SELF.cape) SELF.cape.mesh.visible = cv; for (const o of MIR_HIDE) o.visible = true; };
-    const fr = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.0, 1.0), new THREE.MeshLambertMaterial({ color: '#c8a040' })); place(fr, a0 + 0.03, y0 + 1.1, 4.4, 0); }
-  // THE SUIT PODS (along the back wall): one glass pod per hero, wearing your chosen suit. One long screen under them all
-  const podMat = new THREE.MeshLambertMaterial({ color: '#a8d8ff', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }), baseMat = new THREE.MeshLambertMaterial({ color: '#2a2e34' });
-  const podGeo = mergeGeometries([new THREE.CylinderGeometry(0.25, 0.27, 0.12, 16).translate(0, 0.06, 0), new THREE.CylinderGeometry(0.25, 0.27, 0.12, 16).translate(0, 2.0, 0)]), glassGeo = new THREE.CylinderGeometry(0.235, 0.235, 1.88, 16, 1, true).translate(0, 1.06, 0);
-  // (each pod lit in its hero's colour: a glowing ring at the floor and the top, and a light strip up the back)
-  const podRing = new THREE.TorusGeometry(0.255, 0.012, 6, 24).rotateX(Math.PI/2), podStrip = new THREE.BoxGeometry(0.05, 1.7, 0.01).translate(0, 1.06, 0.228);
-  const PODW = 0.54, podA = i => a0 + 3.3 + i*PODW, nPods = HEROES.length;
-  HEROES.forEach((Hh, i) => {
-    const a = podA(i), b = b1 - 0.4; place(new THREE.Mesh(podGeo, baseMat), a, y0, b, 0); place(new THREE.Mesh(glassGeo, podMat), a, y0, b, 0);
-    { const lm = new THREE.MeshBasicMaterial({ color: Hh.col, toneMapped: false }); place(new THREE.Mesh(podRing, lm), a, y0 + 0.125, b, 0); place(new THREE.Mesh(podRing, lm), a, y0 + 1.995, b, 0); place(new THREE.Mesh(podStrip, lm), a, y0, b, 0); }
-    const A = makePlayer(), [px, pz] = F.at(a, b), q = new Q4().setFromAxisAngle(Y_UP, F.rot); A.yaw = F.rot;   // (facing out into the room)
-    const P = { head: new V3(px, y0 + 1.42, pz), hq: q, hand: [], handQ: [], grip: [0.5, 0.5], trig: [0.4, 0.4], vel: new V3(), fly: 0 }; const right = new V3(1, 0, 0).applyQuaternion(q), fwd = new V3(0, 0, -1).applyQuaternion(q);
-    for (const s of [-1, 1]) { P.hand.push(P.head.clone().addScaledVector(right, s*0.17).addScaledVector(fwd, 0.08).add(new V3(0, -0.92, 0))); P.handQ.push(q.clone().multiply(new Q4().setFromAxisAngle(new V3(1, 0, 0), -1.35))); }
-    pods.push({ A, P, hero: Hh.id, i });
-  });
-  const cycleSuit = (id, d) => { let k = suitOf(id); for (let t = 0; t < 3; t++) { k = (k + d + 3) % 3; if (suitUnlocked(id, k)) break; } ME.suits[id] = k; store('cc_suits', JSON.stringify(ME.suits)); refreshPods(); if (id === ME.hero && ME.suited) dressSelf(); };
-  // each pod has its own small screen in front of it: the hero, their suit (arrows to change it) and a button to become them
-  const podPanels = pods.map(pd => station(PODW - 0.04, 0.4, podA(pd.i), 0.62, b1 - 0.75, Math.PI, P => {
-    const X = P.x, W = P.W, Hh = HERO_BY[pd.hero], S = Hh.suits, k = suitOf(pd.hero), me = pd.hero === ME.hero;
-    X.fillStyle = me ? '#2a2410' : '#141824'; X.fillRect(0, 0, W, P.H); X.fillStyle = Hh.col; X.fillRect(0, 0, W, 12);
-    pText(P, Hh.name, W/2, 62, 64, Hh.col, 'center', W - 30, '{s}px Bangers, Impact, sans-serif'); pText(P, Hh.power, W/2, 110, 26, '#9aa6d0', 'center', W - 30);
-    pBtn(P, 12, 138, 92, 96, '◀', () => cycleSuit(pd.hero, -1), { bg: '#3a3a4a', size: 46 }); pText(P, S[k].n, W/2, 190, 32, '#fff', 'center', W - 230); pBtn(P, W - 104, 138, 92, 96, '▶', () => cycleSuit(pd.hero, 1), { bg: '#3a3a4a', size: 46 });
-    const nl = S.findIndex((s, j) => !suitUnlocked(pd.hero, j)); pText(P, nl >= 0 ? 'NEXT SUIT: LEVEL ' + S[nl].lv : 'ALL SUITS UNLOCKED', W/2, 262, 24, nl >= 0 ? '#b0a070' : '#80c890', 'center', W - 30);
-    pBtn(P, 12, 288, W - 24, 92, me ? '★ YOU' : 'BE ' + Hh.name, () => { setHero(pd.hero); refreshPods(); }, { bg: me ? '#c8a020' : Hh.col, size: 40, font: '{s}px Bangers, Impact, sans-serif' });
-  }, 512));
-  function refreshPods() { for (const P of pods) { dressPlayer(P.A, heroLook(P.hero, suitOf(P.hero))); for (let q = 0; q < 12; q++) posePlayer(P.A, P.P, 0.05); if (P.A.cape) for (let q = 0; q < 30; q++) capeTick(P.A, 0.03); } for (const pp of podPanels) pp.dirty = true; }
-  // THE BOARD (right wall): what's going on in the city, and how you're doing
-  const boardTex = canvasTex(1024, 640, () => {}); place(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ map: boardTex })), a1 - 0.06, 1.75, 7.2, -Math.PI/2); H.boardTex = boardTex;
-  // THE TV (the news) and, by the bed, the bedside panel: sleep, and the radio
-  const tvTex = canvasTex(1024, 576, () => {}); place(new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), new THREE.MeshBasicMaterial({ map: tvTex })), a0 + 3.4, 1.55, 1.9, Math.PI); place(new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.0, 0.06), new THREE.MeshLambertMaterial({ color: '#111' })), a0 + 3.4, 1.55, 1.86, 0); H.tvTex = tvTex;
-  station(0.5, 0.3, a1 - 2.4, 1.2, b1 - 0.06, Math.PI, P => { const X = P.x; X.fillStyle = '#1a1c24'; X.fillRect(0, 0, P.W, P.H);
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.0, 1.0), new THREE.MeshLambertMaterial({ color: '#c8a040' })); place(fr, a1 - 0.03, Y2 + 1.1, 5.0, 0); }
+  // THE SUIT CLOSET (your floor, back wall): every hero's suit on its own hanger. Grab one and hold it against your chest to put it on
+  CLOSET.items.length = 0;
+  HEROES.forEach((Hh, i) => { const o = makeHangingSuit(Hh), a = mid - 3.25 + i*0.72, [x, z] = F.at(a, b1 - 0.55);
+    o.home = new V3(x, Y2 + 1.3, z); o.position.copy(o.home); o.rotation.y = F.rot + Math.PI; g.add(o); CLOSET.items.push({ id: Hh.id, g: o, held: -1, back: 0 }); });
+  { const sign = canvasTex(1024, 128, (x, W, HH) => { x.fillStyle = '#2a1a12'; x.fillRect(0, 0, W, HH); x.fillStyle = '#ffd447'; x.font = '64px Bangers, Impact, sans-serif'; x.textAlign = 'center'; x.fillText('THE SUIT CLOSET', W/2, 62); x.fillStyle = '#d8c8a8'; x.font = '800 30px Nunito, sans-serif'; x.fillText('Grab a suit and hold it to your chest to put it on', W/2, 108); });
+    place(new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.45), new THREE.MeshBasicMaterial({ map: sign })), mid, Y2 + 2.85, b1 - 0.06, Math.PI); }
+  // THE COMPUTER (your floor, on the desk by the front wall): the map, emergencies, news, messages, missions, the leaderboard, settings
+  { const mon = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.25), new THREE.MeshLambertMaterial({ color: '#1a1a1e' })); place(mon, mid - 4, Y2 + 0.79, 0.55, 0);
+    PHONE.g.parent?.remove(PHONE.g); PHONE.g.scale.setScalar(COMPUTER_K); place(PHONE.g, mid - 4, Y2 + 0.74 + 0.12*COMPUTER_K, 0.62, Math.PI); PHONE.g.rotation.x = 0; PHONE.dirty = true; }
+  // THE CASE BOARD (top floor, right wall): what's going on in the city, and how you're doing
+  const boardTex = canvasTex(1024, 640, () => {}); place(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ map: boardTex })), a1 - 0.06, Y3 + 1.6, 7.2, -side); H.boardTex = boardTex;
+  // THE LEADERBOARD (top floor, back wall): everyone in this lobby, by renown
+  const lbTex = canvasTex(1024, 768, () => {}); place(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.8), new THREE.MeshBasicMaterial({ map: lbTex })), mid, Y3 + 1.7, b1 - 0.06, Math.PI); H.lbTex = lbTex;
+  // THE TV (downstairs, the news) and, by the bed, the bedside panel: sleep, and the radio
+  const tvTex = canvasTex(1024, 576, () => {}); place(new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), new THREE.MeshBasicMaterial({ map: tvTex })), mid - 4, y0 + 1.4, 1.9, Math.PI); place(new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.0, 0.06), new THREE.MeshLambertMaterial({ color: '#111' })), mid - 4, y0 + 1.4, 1.86, 0); H.tvTex = tvTex;
+  station(0.5, 0.3, a1 - 2.4, Y2 + 1.05, b1 - 0.06, Math.PI, P => { const X = P.x; X.fillStyle = '#1a1c24'; X.fillRect(0, 0, P.W, P.H);
     pBtn(P, 20, 20, P.W/2 - 30, P.H - 40, 'SLEEP', () => sleep(), { bg: '#2a3a6a', size: 70, font: '{s}px Bangers, Impact, sans-serif' }); pBtn(P, P.W/2 + 10, 20, P.W/2 - 30, P.H - 40, RADIO.on ? 'RADIO OFF' : 'RADIO', () => radioToggle().then(() => P.dirty = true), { bg: '#5a3a2a', size: 70, font: '{s}px Bangers, Impact, sans-serif' }); });
-  H.g.add(g); HOME_UI = { g, pods, panels, H, refreshPods }; refreshPods(); homeBoards();
+  H.g.add(g); HOME_UI = { g, pods: [], panels, H }; homeBoards(); auntBuild(H);
+}
+const COMPUTER_K = 3.4;   // (the old phone's screen, blown up into a tall monitor)
+// ----- a suit on a hanger: the shape of the suit in its colours, and its symbol and name on the front (so you can tell them apart) -----
+function makeHangingSuit(Hh) {
+  const S = Hh.suits[0], parts = [], col = (gg, c) => { const cc = new THREE.Color(c), n = gg.attributes.position.count, a = new Float32Array(n*3); for (let i = 0; i < n; i++) cc.toArray(a, i*3); gg.setAttribute('color', new THREE.BufferAttribute(a, 3)); gg.deleteAttribute('uv'); parts.push(gg.index ? gg.toNonIndexed() : gg); };
+  col(new THREE.BoxGeometry(0.44, 0.56, 0.16).translate(0, -0.36, 0), S.c1);
+  for (const s of [-1, 1]) col(new THREE.BoxGeometry(0.13, 0.5, 0.13).rotateZ(s*0.25).translate(s*0.28, -0.42, 0), S.c2);
+  col(new THREE.BoxGeometry(0.46, 0.06, 0.17).translate(0, -0.6, 0), S.c3);
+  col(new THREE.TorusGeometry(0.2, 0.012, 4, 12, Math.PI).translate(0, -0.08, 0), '#c8c8c8'); col(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 5).translate(0, 0.0, 0), '#c8c8c8');
+  const g = new THREE.Group(); g.add(new THREE.Mesh(mergeGeometries(parts), furnMat));
+  const tex = canvasTex(256, 320, (x, W, HH) => suitFront(x, W, HH, Hh, S));
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.525), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); front.position.set(0, -0.36, 0.082); g.add(front);
+  return g;
+}
+// each hero's symbol, drawn on the front of their suit
+function suitFront(x, W, H, Hh, S) {
+  x.clearRect(0, 0, W, H); x.fillStyle = S.c2; x.fillRect(0, 0, 34, H); x.fillRect(W - 34, 0, 34, H);
+  x.fillStyle = '#000a'; x.fillRect(0, 0, W, 54); x.fillStyle = Hh.col; x.font = '40px Bangers, Impact, sans-serif'; x.textAlign = 'center'; fitText(x, Hh.name, W - 16, 40, '{s}px Bangers, Impact, sans-serif'); x.fillText(Hh.name, W/2, 42);
+  const cx = W/2, cy = 170, gl = S.c4 || S.c3, c2 = S.c2; x.lineWidth = 10; x.lineJoin = 'round'; x.strokeStyle = gl; x.fillStyle = gl;
+  const P = (pts, fill) => { x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(cx + a, cy + b) : x.moveTo(cx + a, cy + b)); if (fill) { x.closePath(); x.fill(); } else x.stroke(); };
+  switch (Hh.id) {
+    case 'ms': for (const o of [-20, 14]) P([[-44, 26 + o], [0, -10 + o], [44, 26 + o]]); break;
+    case 'tj': for (const o of [-34, 0, 34]) { x.beginPath(); x.arc(cx + o, cy, 22, 0, 7); x.stroke(); } break;
+    case 'hn': x.beginPath(); x.arc(cx, cy + 20, 34, Math.PI, 0); x.fill(); for (let k = 0; k < 7; k++) { const a = Math.PI + k/6*Math.PI; P([[Math.cos(a)*44, 20 + Math.sin(a)*44], [Math.cos(a)*66, 20 + Math.sin(a)*66]]); } break;
+    case 'bp': P([[0, -46], [46, 36], [-46, 36]], true); x.fillStyle = c2; P([[0, -18], [20, 20], [-20, 20]], true); break;
+    case 'cs': P([[-40, -40], [-8, -6], [-26, 14], [12, 44]]); P([[30, -44], [8, -10], [36, 18]]); break;
+    case 'rx': P([[-44, -30], [44, -30], [0, 44]], true); x.fillStyle = '#ffffff'; x.beginPath(); x.arc(cx, cy - 8, 12, 0, 7); x.fill(); break;
+    case 'sw': P([[-30, -48], [10, -8], [-12, 2], [30, 48]]); x.beginPath(); x.arc(cx, cy, 52, 0, 7); x.lineWidth = 5; x.stroke(); break;
+    case 'cx': P([[0, -50], [24, -6], [12, -12], [30, 40], [0, 18], [-30, 40], [-12, -12], [-24, -6]], true); break;
+    case 'fb': for (const o of [-26, 0, 26]) P([[o - 16, -40], [o + 16, 40]]); break;
+    case 'sl': x.beginPath(); x.arc(cx, cy, 40, 0, 7); x.stroke(); P([[-58, 0], [-22, 0]]); P([[22, 0], [58, 0]]); P([[0, -58], [0, -22]]); P([[0, 22], [0, 58]]); break;
+  }
+  x.fillStyle = S.c3; x.fillRect(34, H - 40, W - 68, 22);
+}
+// ----- taking a suit out of the closet: squeeze the grip on it, bring it to your chest, and you're wearing it -----
+const CLOSET = { items: [] }, _cl = new V3();
+onTick(5, (dt) => {
+  if (!HOME_UI || !HOME_UI.g.visible) return; headWorld(_cl); const chest = _cl.setY(_cl.y - 0.35);
+  for (const it of CLOSET.items) {
+    if (it.held >= 0) { const h = hands[it.held];
+      if (!h.ctrl || (h.grip || 0) < 0.3) { it.held = -1; it.back = 1; sfx('off'); continue; }
+      it.g.position.lerp(_v.copy(h.pos).addScaledVector(Y_UP, 0.2), 0.6); h.grip = h.trig = h.pGrip = h.pTrig = 0;   // (holding a suit: that hand does nothing else)
+      if (it.g.position.distanceTo(chest) < 0.32) wearSuit(it);
+    } else if (it.back) { it.g.position.lerp(it.g.home, 1 - Math.exp(-8*dt)); if (it.g.position.distanceTo(it.g.home) < 0.01) { it.g.position.copy(it.g.home); it.back = 0; } }
+  }
+  if (mode === 'vr') for (const h of hands) { const raw = h.grip || 0; if (!(raw > 0.6 && !(h.pGrip > 0.6)) || CLOSET.items.some(it => it.held === h.i)) continue;
+    let best = null, bd = 0.28; for (const it of CLOSET.items) { if (it.held >= 0) continue; _v.copy(it.g.position).addScaledVector(Y_UP, -0.35); const d = _v.distanceTo(h.pos); if (d < bd) { bd = d; best = it; } }
+    if (best) { best.held = h.i; best.back = 0; sfx('select'); pulse(h, 0.6, 40); h.grip = h.trig = h.pGrip = h.pTrig = 0; } }
+  else if (deskPress('KeyF')) { lookDir(_v2); headWorld(_v3); let best = null, bd = 0.85; for (const it of CLOSET.items) { _v.copy(it.g.position).sub(_v3); const d = _v.length(); if (d > 3.5) continue; const c = _v.dot(_v2)/d; if (c > bd) { bd = c; best = it; } } if (best) wearSuit(best); }
+});
+function wearSuit(it) {
+  it.held = -1; it.back = 1; const same = ME.hero === it.id && ME.suited;
+  if (ME.hero !== it.id) setHero(it.id);
+  if (!ME.suited) suitToggle(true); else if (!same) { dressSelf(); onSuitChange?.(true); }
+  headWorld(_v); burst(_v.setY(_v.y - 0.5), HERO_BY[it.id].col, 24, 3, 0.05, 0.5, 0); pulse(hands[0], 0.6, 60); pulse(hands[1], 0.6, 60);
 }
 onTick(31, dt => { if (!HOME_UI || !HOME_UI.g.visible) return; for (const P of HOME_UI.panels) { if (P.dirty) { P.spots = []; P.dirty = false; P.draw(P); P.tex.needsUpdate = true; } if (ME.atHome) panelTick(P, dt); } });
 function sleep() { const was = ME.heat; ME.heat = Math.max(0, ME.heat - 45); store('cc_heat', String(ME.heat)); ME.hp = 100; sfx('sleep'); notify(was > 5 ? 'You slept on it. People are talking about you less now.' : 'You feel rested.', 'home'); FADE.to(1, 0.6, () => FADE.to(0, 1.2)); watchDirty = true; }
 // the board and the TV: redrawn when something changes
+// the leaderboard: every hero in the lobby by renown level (heroes by their hero names: secret identities stay secret, unless they're out)
+function leaders() { const L = [{ me: 1, hero: ME.hero, name: myName, lv: myLevel(), known: ME.known }, ...[...peers.values()].filter(p => p.has || p.level).map(p => ({ hero: p.hero, name: p.name, lv: p.level || 1, known: p.known }))]; return L.sort((a, b) => b.lv - a.lv); }
+function drawLeaders(x, W, HH) {
+  x.fillStyle = '#10141e'; x.fillRect(0, 0, W, HH); x.fillStyle = '#ffd447'; x.fillRect(0, 0, W, 10); x.font = '76px Bangers, Impact, sans-serif'; x.textAlign = 'left'; x.fillText('LEADERBOARD', 40, 92);
+  x.font = '800 28px Nunito, sans-serif'; x.fillStyle = '#9aa6d0'; x.fillText('Everyone in ' + (roomName || 'this lobby') + ', by renown', 40, 136);
+  leaders().slice(0, 10).forEach((e, i) => { const y = 170 + i*58, Hh = HERO_BY[e.hero] || HEROES[0]; x.fillStyle = e.me ? '#2a2a14' : '#1a2030'; x.fillRect(30, y, W - 60, 50);
+    x.fillStyle = i < 3 ? ['#ffd447', '#d8d8e0', '#d8925a'][i] : '#8a94b8'; x.font = '44px Bangers, Impact, sans-serif'; x.fillText('#' + (i + 1), 46, y + 42);
+    x.fillStyle = Hh.col; x.fillText(Hh.name, 150, y + 42); x.font = '800 26px Nunito, sans-serif'; x.fillStyle = '#cfd8ff'; x.fillText(e.me ? '(you)' : e.known ? '(' + e.name + ')' : '', 480, y + 36);
+    x.textAlign = 'right'; x.fillStyle = '#fff'; x.font = '40px Bangers, Impact, sans-serif'; x.fillText('LV ' + e.lv, W - 50, y + 40); x.textAlign = 'left'; });
+}
 function homeBoards() {
   const H = myHome(); if (!H?.boardTex) return;
   redraw(H.boardTex, (x, W, HH) => {
@@ -3385,6 +3552,7 @@ function homeBoards() {
     x.fillText(HERO_BY[ME.hero].name + ' · RENOWN LEVEL ' + L, 40, 136); x.fillStyle = '#3a3a3a'; x.fillRect(40, 152, 500, 22); x.fillStyle = '#d83a2a'; x.fillRect(40, 152, 500*clamp(into/need, 0, 1), 22);
     x.fillStyle = '#1a1a1a'; x.fillText('PEOPLE SAVED: ' + ME.saves, 40, 214); x.fillText('SECRET IDENTITY: ' + (ME.known ? 'EXPOSED!' : ME.heat > 60 ? 'IN DANGER' : ME.heat > 25 ? 'RUMOURS' : 'SAFE'), 40, 256);
     x.fillStyle = '#3a3a3a'; x.fillRect(40, 270, 500, 18); x.fillStyle = ME.heat > 60 ? '#d83a2a' : '#e8a020'; x.fillRect(40, 270, 5*Math.min(100, ME.heat), 18);
+    x.fillStyle = '#1a1a1a'; x.fillText('AUNT ODETTE\'S SUSPICION: ' + Math.round(AUNT.sus) + '%', 40, 312);
     x.fillStyle = '#1a1a1a'; x.fillText('ACTIVE EMERGENCIES', 40, 340); x.font = '800 26px Nunito, sans-serif';
     (EMS?.list || []).slice(0, 5).forEach((e, i) => { x.fillStyle = '#c8302a'; x.beginPath(); x.arc(52, 374 + i*44, 9, 0, 7); x.fill(); x.fillStyle = '#1a1a1a'; x.fillText(e.title + ' · ' + e.where, 72, 383 + i*44); });
     if (!(EMS?.list || []).length) { x.fillStyle = '#4a4a4a'; x.fillText('All quiet. For now.', 72, 383); }
@@ -3395,6 +3563,7 @@ function homeBoards() {
     for (const e of EMS?.list || []) { x.fillStyle = '#ff2a1a'; x.beginPath(); x.arc(X(e.p.x), Z(e.p.z), 9, 0, 7); x.fill(); }
     x.fillStyle = '#1a1aff'; x.beginPath(); x.arc(X(HEAD.x), Z(HEAD.z), 7, 0, 7); x.fill();
   });
+  if (H.lbTex) redraw(H.lbTex, (x, W, HH) => drawLeaders(x, W, HH));
   redraw(H.tvTex, (x, W, HH) => { x.fillStyle = '#0a1830'; x.fillRect(0, 0, W, HH); x.fillStyle = '#c8202a'; x.fillRect(0, HH - 120, W, 120); x.fillStyle = '#fff'; x.font = '72px Bangers, Impact, sans-serif'; x.fillText('CALLOWAY 9 NEWS', 40, 90);
     const N = NEWS[0] || { t: 'QUIET NIGHT IN CAPE CALLOWAY' }; x.font = '900 46px Nunito, sans-serif'; fitText(x, N.t, W - 80, 46); x.fillText(N.t, 40, HH - 44);
     x.font = '800 30px Nunito, sans-serif'; x.fillStyle = '#c8d8f0'; NEWS.slice(1, 6).forEach((n, i) => { fitText(x, n.t, W - 80, 30, '800 {s}px Nunito, sans-serif'); x.fillText('• ' + n.t, 40, 170 + i*56); }); });
@@ -3408,7 +3577,7 @@ function homeTick(dt, at) {
     if (H.mirror) H.mirror.visible = H.n === ME.home && atHome(at);
   }
   const H = myHome(); if (H && H.built && (!HOME_UI || HOME_UI.H !== H)) buildHomeUI(H);
-  if (HOME_UI) { const show = !!H && Math.hypot(H.B.x0 - at.x, H.B.z0 - at.z) < 30; HOME_UI.g.visible = show; for (const P of HOME_UI.pods) showPlayer(P.A, show, show); }
+  if (HOME_UI) { const show = !!H && (!!homeAt(at) || Math.hypot((H.B.x0 + H.B.x1)/2 - at.x, (H.B.z0 + H.B.z1)/2 - at.z) < 30); HOME_UI.g.visible = show; if (show && (frameN % 180) === 0) homeBoards(); }
   // the city forgets
   const home = atHome(at); ME.atHome = home;
   ME.heat = Math.max(0, ME.heat - dt*(home ? 0.6 : 0.08)); if (ME.known && ME.heat < 15) { ME.known = false; store('cc_known', '0'); newsItem('OLD NEWS: NOBODY REMEMBERS WHO ' + HERO_BY[ME.hero].name + ' REALLY IS', 'id'); notify('Your secret is safe again. The city has moved on.', 'id'); netProfile?.(); }
@@ -3416,13 +3585,7 @@ function homeTick(dt, at) {
 }
 onTick(25, homeTick);
 // which home is mine: the lowest one nobody who joined before me has
-function claimHome() {
-  const taken = new Set(); for (const p of peers.values()) if (p.home >= 0 && (p.joinT < MY_JOIN || (p.joinT === MY_JOIN && p.id < selfId))) taken.add(p.home);
-  let n = 0; while (taken.has(n) && n < HOMES.length - 1) n++;
-  if (n !== ME.home) { const first = ME.home < 0, inOld = !first && started && homeAt(headWorld(_v))?.n === ME.home; ME.home = n;
-    if (!first) notify('You moved into No. ' + (n + 1) + ' Calloway Row' + (inOld ? ' (someone was here first). Your suits came with you.' : '.'), 'home'); netProfile?.(); homeBoards();
-    if (inOld) goHome(); }   // (standing in the home you just lost: you go with your things to the new one)
-}
+function claimHome() { if (ME.home !== 0) { ME.home = 0; netProfile?.(); homeBoards(); } }   // (one house, everybody's)
 const MY_JOIN = Date.now();
 function goHome() {   // (standing just inside the front door, looking into the room)
   const H = myHome() || HOMES[0]; const F = homeFrame(H.B), [x, z] = F.at(F.mid, 2.2), yaw = Math.atan2(H.B.f[0], H.B.f[1]);
@@ -3444,7 +3607,7 @@ reveal = kind => {
   if (n) addHeat(n*5, 'Someone saw ' + (n > 1 ? n + ' people' : 'somebody') + ' use powers in plain clothes...');
 };
 onSuitChange = on => {
-  headWorld(tA); if (ME.atHome) return; if (inSmoke(tA)) { notify('Nobody could see you in the smoke.', 'id'); return; }
+  headWorld(tA); if (ME.atHome) { if (!on) return; if (!stored('cc_aunt_tip')) { store('cc_aunt_tip', '1'); notify('Careful: Aunt Odette lives downstairs. Never let her see you in your suit. Go out and come back in through the open window on your floor.', 'home'); } return; } if (inSmoke(tA)) { notify('Nobody could see you in the smoke.', 'id'); return; }
   const n = PEOPLE.witnesses(tA, 30, 8) + nearPlayers(tA, 25);
   if (n) addHeat(10 + n*8, n + (n > 1 ? ' people' : ' person') + ' saw you change ' + (on ? 'into' : 'out of') + ' your suit!');
   else notify('Changed unseen.', 'id');
@@ -3466,6 +3629,48 @@ const FADE = (() => {
   onTick(90, dt => { if (F.target === undefined) return; const d = F.target - F.v; F.v += Math.sign(d)*Math.min(Math.abs(d), dt*F.sp); m.material.opacity = F.v; m.visible = F.v > 0.001; if (Math.abs(F.target - F.v) < 1e-3 && F.cb) { const c = F.cb; F.cb = null; c(); } });
   return F;
 })();
+
+// =====================================================================================================================
+// ---------- AUNT ODETTE: she lives downstairs, and she must never find out. She potters about the living room and the kitchen; if she
+// sees you in your suit, she gets suspicious (and she doesn't forget quickly). Come and go suited through the open window upstairs ----------
+// =====================================================================================================================
+const AUNT_LOOK = { ...civLook({ top: 8, hat: 0, hatC: 0, glasses: 1, fur: 4 }), c1: '#9a7aa8' };
+const AUNT_SAY = ['"Is that... a costume?!"', '"Where did you get that outfit?"', '"Since when do you wear tights?"', '"Hold on. Turn around."', '"I KNEW something was going on."'];
+function auntBuild(H) {
+  if (AUNT.A) return; const F = H.F; AUNT.F = F; AUNT.A = makePlayer(); dressPlayer(AUNT.A, AUNT_LOOK);
+  AUNT.P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], grip: [0.6, 0.6], trig: [0.2, 0.2], vel: new V3(), fly: 0 };
+  const L0 = F.mid - 4; AUNT.spots = [[L0 - 2.8, 5.2], [L0, 3.0], [F.a0 + 4.5, F.b1 - 1.2], [F.a0 + 6, F.b1 - 4.4], [F.a1 - 1.3, 3.2], [F.a1 - 4, 1.3], [F.a0 + 2.2, 1.6], [F.mid + 6, F.b1 - 2.2]].map(([a, b]) => { const [x, z] = F.at(a, b); return new V3(x, HF[0], z); });
+  AUNT.feet.copy(AUNT.spots[0]); AUNT.goal = null;
+}
+const _au = new V3(), _ae = new V3();
+onTick(26, (dt, at) => {
+  const A = AUNT.A; if (!A) return; const vis = !!HOME_UI?.g.visible; showPlayer(A, vis, vis); if (!vis) return;
+  AUNT.t += dt; AUNT.cool -= dt; AUNT.stare -= dt; AUNT.sus = Math.max(0, AUNT.sus - dt*0.4); if ((frameN % 300) === 0) store('cc_aunt', String(Math.round(AUNT.sus)));
+  // walking between her spots, and pausing at each to look around
+  if (AUNT.stare > 0) { headWorld(_au); AUNT.yaw = Math.atan2(-(_au.x - AUNT.feet.x), -(_au.z - AUNT.feet.z)); }
+  else if (!AUNT.goal) { AUNT.wait -= dt; AUNT.look = Math.sin(AUNT.t*0.7)*0.9; if (AUNT.wait <= 0) { let g; do g = AUNT.spots[Math.floor(Math.random()*AUNT.spots.length)]; while (g.distanceTo(AUNT.feet) < 1); AUNT.goal = g; } }
+  else { _au.copy(AUNT.goal).sub(AUNT.feet); const d = _au.length(); if (d < 0.1) { AUNT.goal = null; AUNT.wait = 3 + Math.random()*5; } else { AUNT.feet.addScaledVector(_au, Math.min(d, 0.9*dt)/d); const want = Math.atan2(-_au.x, -_au.z); let dy = want - AUNT.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); AUNT.yaw += dy*Math.min(1, dt*5); AUNT.look = 0; } }
+  // her pose: a slow knuckle-walk, head turning as she looks about
+  const P = AUNT.P, mv = AUNT.goal && AUNT.stare <= 0 ? 1 : 0, ph = AUNT.t*6, yaw = AUNT.yaw + (mv ? 0 : AUNT.look*(AUNT.stare > 0 ? 0 : 1));
+  P.hq.setFromAxisAngle(Y_UP, yaw); P.head.copy(AUNT.feet).setY(AUNT.feet.y + 1.1 + (mv ? Math.abs(Math.sin(ph))*0.03 : 0)); P.vel.set(0, 0, 0);
+  const q = _q.setFromAxisAngle(Y_UP, AUNT.yaw), fwd = _v.set(0, 0, -1).applyQuaternion(q), right = _v2.set(1, 0, 0).applyQuaternion(q);
+  for (const i of [0, 1]) { const c = i ? Math.PI : 0; P.hand[i].copy(AUNT.feet).addScaledVector(right, i ? 0.28 : -0.28).addScaledVector(fwd, 0.1 + Math.sin(ph + c)*0.2*mv).setY(AUNT.feet.y + 0.08 + Math.max(0, Math.cos(ph + c))*0.08*mv); P.handQ[i].copy(q).multiply(EM_DN); }
+  if (AUNT.stare > 0) { P.hand[1].copy(P.head).addScaledVector(fwd, 0.45).addScaledVector(right, 0.12).setY(P.head.y - 0.15); P.handQ[1].copy(q); }
+  posePlayer(A, P, dt);
+  // can she see you? (in your suit, on her floor, in front of her, nothing in the way)
+  if (!ME.suited || AUNT.cool > 0 || (frameN % 6)) return; headWorld(_au);
+  if (_au.y > HF[1] - 0.1 || !ME.atHome) return;
+  _ae.copy(P.head); const to = _au.clone().sub(_ae), d = to.length(); if (d > 11) return; to.multiplyScalar(1/d);
+  const fw = _v.set(0, 0, -1).applyQuaternion(P.hq); if (fw.dot(to) < 0.45) return;
+  const r = rayCast(_ae, to, d - 0.3); if (r) return;
+  auntCaught();
+});
+function auntCaught() {
+  AUNT.cool = 8; AUNT.stare = 3.5; AUNT.goal = null; AUNT.wait = 4; const was = AUNT.sus; AUNT.sus = Math.min(100, AUNT.sus + 40); store('cc_aunt', String(Math.round(AUNT.sus)));
+  sfx('buzz', AUNT.P.head); notify('AUNT ODETTE: ' + AUNT_SAY[AUNT.said++ % AUNT_SAY.length] + ' She saw you in your suit! (Her suspicion: ' + Math.round(AUNT.sus) + '%) Use the upstairs window.', 'bad');
+  if (AUNT.sus >= 100 && was < 100) { AUNT.sus = 45; addHeat(40, 'Aunt Odette worked it out: she knows you are ' + HERO_BY[ME.hero].name + '! She has already told the neighbours...'); }
+  homeBoards();
+}
 
 // ===== 75-missions.js =====
 // =====================================================================================================================
@@ -3705,6 +3910,13 @@ function emPose(o, dt) {
     if (o.hang) { P.hand[0].copy(P.head).setY(P.head.y + 0.55).addScaledVector(fwd, -0.25); P.hand[1].copy(P.hand[0]).addScaledVector(right, 0.2); }
   } else if (o.stun > 0) { dn = false;
     for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(P.head.y - 0.05).addScaledVector(right, (i ? 0.18 : -0.18)).addScaledVector(fwd, 0.15); P.handQ[i].copy(q); }
+  } else if (o.role === 'boss' && o.V) {   // a supervillain: floating a little off the ground, upright, both fists up and crackling with power
+    const up = o.slamT > 0 ? clamp(o.slamT/0.9, 0, 1) : 0, aim = o.aimT > 0; o.aimT = (o.aimT || 0) - dt; dn = false;
+    P.head.y += 0.3 + Math.sin(o.t*2)*0.07; P.hq.setFromEuler(_e.set(-0.12, o.yaw, 0, 'YXZ'));
+    for (const i of [0, 1]) { P.hand[i].copy(P.head).addScaledVector(right, (i ? 0.3 : -0.3)*s).addScaledVector(fwd, 0.28*s).setY(P.head.y - 0.42*s + up*0.75*s + Math.sin(o.t*3 + i)*0.03); P.handQ[i].copy(q); }
+    if (aim) { P.hand[1].copy(P.head).addScaledVector(fwd, 0.7*s).addScaledVector(right, 0.08).setY(P.head.y - 0.08); }
+    if (Math.random() < 0.5) spark(P.hand[Math.random() < 0.5 ? 0 : 1], _fxv.set(0, 0.6, 0), o.V.col, 0.05, 0.3);
+    if (Math.random() < 0.25) spark(_fxw.copy(o.feet).add(_r3().multiplyScalar(0.4)), _fxv.set(0, 1.5, 0), o.V.col, 0.07, 0.5);
   } else if (o.role === 'boss') {
     const up = o.slamT > 0 ? clamp(o.slamT/0.9, 0, 1) : 0;
     const aim = o.aimT > 0; o.aimT = (o.aimT || 0) - dt;
@@ -3757,7 +3969,7 @@ function deskPunch() {
 
 // ===== 80-ui.js =====
 // =====================================================================================================================
-// ---------- no pop-ups, no HUD. You've got a phone in a holster on your right hip: grab it (squeeze the grip by your hip) and it's in
+// ---------- no HUD. Messages pop up low in front of you for a moment; everything else is on the computer in your room at home (it was
 // your hand. Tap it with your other forefinger. On a computer: TAB takes the phone out, click to tap ----------
 // =====================================================================================================================
 const INBOX = [];
@@ -3814,7 +4026,7 @@ function wrapText(P, t, x, y, w, size, col, lh = 1.25, maxL = 6) { const X = P.x
 // =====================================================================================================================
 const PHONE = makePanel(0.13, 0.24, 520);
 PHONE.app = 'HOME'; PHONE.zoom = 0; PHONE.open = false; PHONE.t = 0; PHONE.scroll = 0; PHONE.code = '';
-const APPS = [['DISPATCH', '#d83a2a', '🚨'], ['MAP', '#2a8a5a', '🗺'], ['HERO', '#2a5ad8', '🦸'], ['NEWS', '#c8a020', '📰'], ['MESSAGES', '#7a3ad8', '💬'], ['ROOM', '#2a9ab8', '👥'], ['SETTINGS', '#5a5a6a', '⚙'], ['HOME', '#8a5a3a', '🏠'], ['MISSIONS', '#c86a2a', '⭐']];
+const APPS = [['DISPATCH', '#d83a2a', '🚨'], ['MAP', '#2a8a5a', '🗺'], ['HERO', '#2a5ad8', '🦸'], ['NEWS', '#c8a020', '📰'], ['MESSAGES', '#7a3ad8', '💬'], ['ROOM', '#2a9ab8', '👥'], ['SETTINGS', '#5a5a6a', '⚙'], ['MISSIONS', '#c86a2a', '⭐'], ['LEADERBOARD', '#b8902a', '🏆']];
 let WAYPOINT = null;
 function drawPhone() {
   const P = PHONE, X = P.x, W = P.W, H = P.H; P.spots = []; P.dirty = false;
@@ -3833,9 +4045,9 @@ function drawPhone() {
     pText(P, (ME.suited ? 'ON DUTY' : 'OFF DUTY · ' + H0.name) + ' · LV ' + myLevel(), 44, y0 + 96, 24, '#ffffffcc', 'left', W - 90);
     pText(P, 'IDENTITY: ' + (ME.known ? 'EXPOSED' : ME.heat > 60 ? 'IN DANGER' : ME.heat > 25 ? 'RUMOURS' : 'SECRET'), 44, y0 + 128, 22, ME.known || ME.heat > 60 ? '#ffb0a0' : '#c0ffd0');
     APPS.forEach(([n, c, ic], i) => { const cx = 30 + (i % 3)*158, cy = y0 + 180 + Math.floor(i/3)*170; const unread = n === 'MESSAGES' ? INBOX.filter(m => !m.read).length : n === 'DISPATCH' ? EMS.list.filter(e => !e.done).length : 0;
-      pBtn(P, cx, cy, 140, 120, ic, () => { P.app = n === 'HOME' ? (goHomeAsk(), 'HOME') : n; P.scroll = 0; if (n === 'MESSAGES') for (const m of INBOX) m.read = true; }, { bg: c, size: 64, font: '{s}px sans-serif', r: 30 });
+      pBtn(P, cx, cy, 140, 120, ic, () => { P.app = n; P.scroll = 0; if (n === 'MESSAGES') for (const m of INBOX) m.read = true; }, { bg: c, size: 64, font: '{s}px sans-serif', r: 30 });
       pText(P, n, cx + 70, cy + 140, 20, '#dfe6ff', 'center', 150); if (unread) { X.fillStyle = '#ff3a2a'; X.beginPath(); X.arc(cx + 130, cy + 8, 20, 0, 7); X.fill(); pText(P, String(unread), cx + 130, cy + 9, 24, '#fff', 'center'); } });
-    pBtn(P, 20, H - 120, W - 40, 96, ME.suited ? 'SUIT OFF' : 'SUIT UP', () => suitToggle(), { bg: ME.suited ? '#3a3f55' : HERO_BY[ME.hero].col, size: 44, font: '{s}px Bangers, Impact, sans-serif' });
+    wrapText(P, 'Your suits are in the closet behind you: grab one and hold it to your chest. Aunt Odette\'s suspicion: ' + Math.round(AUNT.sus) + '%', 30, H - 100, W - 60, 22, '#9aa6d0', 1.25, 3);
   }
   if (app === 'DISPATCH') {
     const L = EMS.list.filter(e => !e.done).sort((a, b) => a.p.distanceTo(HEAD) - b.p.distanceTo(HEAD));
@@ -3845,6 +4057,11 @@ function drawPhone() {
       pText(P, e.title, 40, y + 32, 34, '#ff7a6a', 'left', W - 200, '{s}px Bangers, Impact, sans-serif'); pText(P, d + ' m', W - 40, y + 32, 26, '#fff', 'right');
       pText(P, e.where, 40, y + 72, 22, '#cfd8ff', 'left', W - 80);
       pBtn(P, 40, y + 92, W - 80, 36, on ? 'GUIDING YOU THERE ✓' : 'SHOW ME THE WAY', () => { WAYPOINT = on ? null : e; }, { bg: on ? '#2a8a4a' : '#3a4a8a', size: 22, r: 14 }); });
+  }
+  if (app === 'LEADERBOARD') {
+    pText(P, 'EVERYONE IN ' + (roomName || 'THIS LOBBY'), 30, y0 + 20, 22, '#9aa6d0', 'left', W - 60);
+    leaders().slice(0, 10).forEach((e, i) => { const y = y0 + 50 + i*72, Hh = HERO_BY[e.hero] || HEROES[0]; X.fillStyle = e.me ? '#2a2a14' : '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, 62, 14); X.fill();
+      pText(P, '#' + (i + 1), 40, y + 31, 30, i < 3 ? ['#ffd447', '#d8d8e0', '#d8925a'][i] : '#8a94b8', 'left', 0, '{s}px Bangers, Impact, sans-serif'); pText(P, Hh.name + (e.me ? ' (you)' : ''), 100, y + 31, 28, Hh.col, 'left', W - 240, '{s}px Bangers, Impact, sans-serif'); pText(P, 'LV ' + e.lv, W - 40, y + 31, 28, '#fff', 'right'); });
   }
   if (app === 'MISSIONS') {
     pText(P, 'Finish one for renown; a new one takes its place.', 30, y0 + 20, 22, '#9aa6d0', 'left', W - 60);
@@ -3905,48 +4122,38 @@ function drawPhone() {
     row('VOLUME', Math.round((master?.gain.value ?? 0.9)*100) + '%', () => { if (!master) return; let v = master.gain.value + 0.2; if (v > 1.05) v = 0.2; master.gain.value = v; store('cc_vol', String(v)); });
     row('TIME OF DAY', timeMode.toUpperCase(), () => { timeMode = timeMode === 'live' ? 'day' : timeMode === 'day' ? 'night' : 'live'; store('cc_time', timeMode); forceShadow(); });
     row('NAME', myName, () => { myName = NAMES[(NAMES.indexOf(myName) + 1) % NAMES.length] || NAMES[0]; store('cc_name', myName); netProfile?.(); });
-    row('GO HOME', 'TOUCH TWICE', () => goHomeAsk());
     pText(P, 'METAHUMAN ' + BUILD, W/2, H - 30, 20, '#6a7090', 'center');
   }
   P.tex.needsUpdate = true;
 }
 // going home is two taps (so you don't by accident)
 let homeArm = 0; function goHomeAsk() { if (performance.now() < homeArm) { homeArm = 0; goHome(); notify('You went home.', 'home'); } else { homeArm = performance.now() + 2500; notify('Touch GO HOME again to go home.', 'home'); } }
-// ----- the phone lives in a holster on your right hip. Reach down and squeeze the grip by your hip (either hand) to pull it out; it stays
-// in that hand wherever it goes. Tap it with your other hand's forefinger. Let go of the grip and it goes back on your hip.
-// (While a hand holds the phone, that hand's grip and trigger do nothing else: no powers go off by accident) -----
-const _hp = new V3(), _hd = new V3(), HIP = new V3(), _hf = new V3(), _hr = new V3(), _hm = new THREE.Matrix4();
-PHONE.held = -1; PHONE.rawPrev = [0, 0];
-const PHONE_HIP_K = 0.55, PHONE_HAND_K = 0.8;   // (smaller in the holster, phone-sized in your hand)
-function hipSpot(out) {   // your right hip, from where your head is and which way you face
-  headWorld(_hp); lookDir(_hf); _hf.y = 0; if (_hf.lengthSq() < 1e-4) _hf.set(0, 0, -1); _hf.normalize(); _hr.set(-_hf.z, 0, _hf.x);
-  return out.copy(_hp).setY(_hp.y - 0.62).addScaledVector(_hr, 0.2).addScaledVector(_hf, 0.03);
-}
-onTick(5, () => {   // (before the powers look at your hands)
-  if (mode !== 'vr') { PHONE.held = -1; return; }
-  hipSpot(HIP);
-  for (const h of hands) { const raw = h.grip || 0, was = PHONE.rawPrev[h.i]; PHONE.rawPrev[h.i] = raw;
-    if (PHONE.held === h.i) { if (!h.ctrl || raw < 0.3) { PHONE.held = -1; sfx('off'); pulse(h, 0.3, 30); } else { h.grip = 0; h.trig = 0; h.pGrip = 0; h.pTrig = 0; } continue; }
-    if (PHONE.held < 0 && h.ctrl && raw > 0.6 && was <= 0.6 && h.pos.distanceTo(HIP) < 0.25 && !ME.ko) { PHONE.held = h.i; PHONE.dirty = true; sfx('select'); pulse(h, 0.6, 40); h.grip = 0; h.trig = 0; h.pGrip = 0; h.pTrig = 0; }
-  }
-});
+// ----- THE COMPUTER: the old phone's screen, now a tall monitor on the desk in your room (see the house). Touch it with either forefinger -----
+const _hp = new V3(), _hd = new V3(), _hf = new V3(), _hr = new V3();
+PHONE.held = -1;
 function phoneTick(dt) {
-  if (mode === 'vr') {
-    PHONE.open = PHONE.held >= 0; PHONE.g.visible = !ME.ko;
-    if (PHONE.open) {   // in your hand, screen turned towards your eyes
-      const h = hands[PHONE.held]; headWorld(_hp); h.ctrl.getWorldQuaternion(_q);
-      PHONE.g.position.copy(h.last || h.pos).add(_hd.set(0, 0.05, -0.07).applyQuaternion(_q)); PHONE.g.scale.setScalar(PHONE_HAND_K); PHONE.g.lookAt(_hp);
-    } else {   // on your hip: standing up, screen facing out to the side
-      _hd.crossVectors(Y_UP, _hr); _hm.makeBasis(_hd, Y_UP, _hr); PHONE.g.position.copy(HIP); PHONE.g.quaternion.setFromRotationMatrix(_hm); PHONE.g.scale.setScalar(PHONE_HIP_K);
-    }
-  } else { PHONE.open = mode === 'desk' && PHONE.deskOpen; PHONE.g.visible = PHONE.open; PHONE.g.scale.setScalar(1);
-    if (PHONE.open) { PHONE.g.position.set(0, -0.02, -0.38).applyMatrix4(camera.matrixWorld); PHONE.g.quaternion.copy(camera.getWorldQuaternion(_q)); } }
-  if (!PHONE.g.visible) return;
+  const on = !!HOME_UI?.g.visible && PHONE.g.parent === HOME_UI.g; PHONE.open = on; PHONE.g.visible = on; if (!on) { if (PHONE.dot) PHONE.dot.visible = false; return; }
+  headWorld(_hp); PHONE.g.getWorldPosition(_hd); const near = _hp.distanceTo(_hd) < 4;
   PHONE.redrawT = (PHONE.redrawT || 0) - dt;
-  if (PHONE.dirty || (PHONE.open && phoneDirty) || PHONE.redrawT <= 0) { phoneDirty = false; PHONE.redrawT = !PHONE.open ? 3 : PHONE.app === 'MAP' ? 0.15 : 1; drawPhone(); }
-  if (PHONE.open) panelTick(PHONE, dt, PHONE.held === 0 ? 1 : 0); else if (PHONE.dot) PHONE.dot.visible = false;
+  if (PHONE.dirty || (near && phoneDirty) || (near && PHONE.redrawT <= 0)) { phoneDirty = false; PHONE.redrawT = PHONE.app === 'MAP' ? 0.2 : 1; drawPhone(); }
+  // (whichever forefinger is nearer the screen does the touching)
+  const ti = mode === 'vr' && tipW[0].distanceTo(_hd) < tipW[1].distanceTo(_hd) ? 0 : 1;
+  if (near) panelTick(PHONE, dt, ti); else if (PHONE.dot) PHONE.dot.visible = false;
 }
-onTick(61, phoneTick);   // (after your arms are posed, so it never lags behind your hand)
+onTick(61, phoneTick);
+// ----- MESSAGES as they come in: a small card that pops up low in front of you for a few seconds (out in the city there's no screen) -----
+const TOAST = makePanel(0.46, 0.15, 920); TOAST.t = 0;
+function showToast(m) {
+  const P = TOAST, X = P.x, W = P.W, H = P.H, col = { em: '#ff7a6a', id: '#ffb0d0', level: '#ffd040', xp: '#ffd040', bad: '#ff8a7a', home: '#9ae8ff', hero: '#9ae8ff', net: '#9aa6d0' }[m.k] || '#ffffff';
+  X.clearRect(0, 0, W, H); X.fillStyle = '#0d1018e0'; X.beginPath(); X.roundRect(0, 0, W, H, 30); X.fill(); X.fillStyle = col; X.fillRect(0, 0, 14, H);
+  wrapText(P, m.t, 34, 38, W - 60, 27, '#ffffff', 1.2, 6); P.tex.needsUpdate = true; P.t = Math.min(9, 3.5 + m.t.length/40); P.place = true;
+}
+onTick(63, dt => {
+  const P = TOAST; if (P.t <= 0) { P.g.visible = false; return; } P.t -= dt;
+  headWorld(_hp); lookDir(_hf); _hf.y = 0; if (_hf.lengthSq() < 1e-4) _hf.set(0, 0, -1); _hf.normalize();
+  _hd.copy(_hp).addScaledVector(_hf, 0.8).setY(_hp.y - 0.32); if (P.place) { P.g.position.copy(_hd); P.place = false; } else P.g.position.lerp(_hd, 1 - Math.exp(-4*dt));
+  P.g.lookAt(_hp); P.g.visible = !ME.ko;
+});
 // ----- the POWER GUIDE: a card that floats in front of you when you become a hero or suit up (the first few times), and on your phone -----
 const GUIDE = makePanel(0.56, 0.5, 700); GUIDE.t = 0; GUIDE.hero = null;
 function drawGuide() {
@@ -3955,7 +4162,7 @@ function drawGuide() {
   pText(P, Hh.name, 30, 62, 58, Hh.col, 'left', W - 260, '{s}px Bangers, Impact, sans-serif'); pText(P, 'POWER GUIDE', W - 30, 62, 30, '#9aa6d0', 'right', 220, '{s}px Bangers, Impact, sans-serif');
   const L = Hh.how || [], rh = Math.min(104, (P.H - 150)/Math.max(1, L.length)); let y = 108;
   for (const [doIt, get] of L) { X.fillStyle = '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, rh - 10, 16); X.fill(); pText(P, doIt, 40, y + rh*0.3, 26, '#cfd8ff', 'left', W - 80); pText(P, '→ ' + get, 40, y + rh*0.66, 32, '#fff', 'left', W - 80, '900 {s}px Nunito, sans-serif'); y += rh; }
-  pText(P, 'It\'s in your phone too (HERO app) · grab your phone from your right hip', W/2, P.H - 22, 20, '#7a86b0', 'center', W - 40);
+  pText(P, 'It\'s on the computer in your room too (the HERO app)', W/2, P.H - 22, 20, '#7a86b0', 'center', W - 40); P.tex.needsUpdate = true;
 }
 function showGuide(force) {
   const k = 'cc_guide_' + ME.hero, n = +(stored(k) || 0); if (!force && n >= 3) return; store(k, String(n + 1));
@@ -3971,11 +4178,12 @@ onTick(62, (dt) => {
   GUIDE.g.lookAt(_hp); GUIDE.g.visible = !ME.ko; GUIDE.face.material.opacity = 1;
 });
 // your phone buzzes when something comes in
-onNotify = m => { phoneDirty = true; if (started) { pulse(hands[PHONE.held >= 0 ? PHONE.held : 1], m.k === 'em' || m.k === 'bad' ? 0.9 : 0.4, m.k === 'em' ? 160 : 60); if (m.k !== 'xp') sfx('buzz', null, 0.6); } };
+onNotify = m => { phoneDirty = true; if (started) { showToast(m); pulse(hands[1], m.k === 'em' || m.k === 'bad' ? 0.9 : 0.4, m.k === 'em' ? 160 : 60); if (m.k !== 'xp') sfx('buzz', null, 0.6); } };
 // ----- the way to an emergency: a column of light in the world, not an arrow on your face -----
 const BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 BEACON.visible = false; scene.add(BEACON);
-onTick(34, (dt, at) => { if (WAYPOINT && (WAYPOINT.done || !EMS.list.includes(WAYPOINT))) WAYPOINT = null; BEACON.visible = !!WAYPOINT && WAYPOINT.p.distanceTo(at) > 12; if (WAYPOINT) { BEACON.position.copy(WAYPOINT.p).setY(0); BEACON.material.opacity = 0.16 + Math.sin(performance.now()/300)*0.06; } });
+// (with no screen out in the city, the nearest emergency always has its column of light, unless you picked one on the computer)
+onTick(34, (dt, at) => { if (WAYPOINT && (WAYPOINT.done || !EMS.list.includes(WAYPOINT))) WAYPOINT = null; let WP = WAYPOINT; if (!WP) { let bd = 1e9; for (const e of EMS.list) if (!e.done) { const d = e.p.distanceTo(at); if (d < bd) { bd = d; WP = e; } } } BEACON.visible = !!WP && WP.p.distanceTo(at) > 12; if (WP) { BEACON.position.copy(WP.p).setY(0); BEACON.material.opacity = 0.16 + Math.sin(performance.now()/300)*0.06; } });
 // ----- you, in your own body. In first person you see your own arms and hands, exactly where your controllers are (your hands stop
 // at walls, like they do for everyone else); your head and body would only get in your eyes, so they're drawn just in the mirror -----
 const SELF_P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], grip: [0, 0], trig: [0, 0], vel: new V3(), fly: 0, claws: false };
@@ -3983,7 +4191,7 @@ onTick(60, (dt, at) => {
   if (!SELF) return; const P = SELF_P; P.head.copy(at); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.fly = PW.fly ? 1 : 0; P.claws = !!PW.claws;
   for (const i of [0, 1]) { const h = hands[i], live = mode === 'vr' && h.ctrl && !h.lost;
     P.hand[i].copy(live ? h.last : h.pos); if (live) h.ctrl.getWorldQuaternion(P.handQ[i]); else P.handQ[i].copy(P.hq);
-    P.grip[i] = mode === 'vr' ? (PHONE.held === i ? 0.75 : h.grip || 0) : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
+    P.grip[i] = mode === 'vr' ? h.grip || 0 : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
   posePlayer(SELF, P, dt);
   showPlayer(SELF, false, !!mode && !ME.ko);
 });
@@ -4281,7 +4489,7 @@ async function goRoomNow(key, shown) {
   roomName = shown; joinedAt = Date.now();
   await connect(key);
   if (room) room.__key = key; else setTimeout(() => { if (!room && roomName === shown) goRoom(key, shown); }, 6000);
-  claimHome(); phoneDirty = true;
+  claimHome(); phoneDirty = true; if (started) goHome();   // (everyone in a lobby starts in the house)
 }
 const pubKey = i => 'pub-' + i, pubName = i => 'PUBLIC ' + i;
 function crowd() { let n = peers.size + 1; for (const p of peers.values()) n = Math.max(n, p.seen || 0); return n; }
@@ -4396,7 +4604,7 @@ async function start() {
 // the first time in: sound on, dressed, at home, and into a lobby (or the room in the link: ?room=CODE)
 let onStart = () => {
   startAudio(); dressSelf(); if (firstStart) return; firstStart = true;
-  claimHome(); goHome(); notify('Welcome to METAHUMAN. This is your home in Cape Calloway: you are safe here, and nobody sees you change. Your phone is on your right hip: grab it to use it.', 'home');
+  claimHome(); goHome(); notify('Welcome to METAHUMAN. This is Calloway House, the safe house for everyone: nobody can hurt you here. Your room is upstairs: the suit closet, the computer (map, emergencies, leaderboard) and an open window. Your aunt lives downstairs, and she must never see you in a suit.', 'home');
   const code = new URLSearchParams(location.search).get('room'); if (code) switchRoom(code); else joinPublic();
   if (micWanted) enableMic();
 };
