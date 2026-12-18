@@ -46,23 +46,23 @@ function netWatch(run) {
 // ---------- other players ----------
 function addPeer(id) {
   if (peers.has(id)) return peers.get(id);
-  const A = makeAvatar(); scene.add(A.root);
+  const A = makePlayer();
   const p = { id, A, name: 'Player', hero: 'ms', suit: 0, suited: false, civ: civDefault(), level: 1, known: false, home: -1, joinT: Infinity,
     head: new V3(0, -50, 0), tHead: new V3(0, -50, 0), hq: new Q4(), tHq: new Q4(), hand: [new V3(), new V3()], tHand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], tHandQ: [new Q4(), new Q4()],
     vel: new V3(), last: new V3(), has: false, flags: 0, fx: { line: [null, null, null], beam: false, fly: false } };
-  p.P = { head: p.head, hq: p.hq, hand: p.hand, handQ: p.handQ, vel: p.vel, ground: true, fly: 0, gy: 0 };
-  p.lines = [makeBeam('#eaf6ff', 0.012, false), makeBeam('#eaf6ff', 0.012, false), makeBeam('#2a2a2a', 0.015, false)]; p.beam = makeBeam('#ffd060', 0.09);
+  p.P = { head: p.head, hq: p.hq, hand: p.hand, handQ: p.handQ, grip: [0, 0], trig: [0, 0], vel: p.vel, fly: 0, claws: false };
+  p.lines = [makeBeam('#eaf6ff', 0.012, false), makeBeam('#eaf6ff', 0.012, false), makeBeam('#2a2a2a', 0.015, false)]; p.beam = makeBeam('#ffd060', 0.09); p.beam2 = makeBeam('#ffd060', 0.09); p.chain = [makeBeam('#ff8a30', 0.02), makeBeam('#ff8a30', 0.02)]; p.ham = makeHammer();
   p.tag = makeTag(); scene.add(p.tag);
   peers.set(id, p); dressPeer(p); return p;
 }
 function removePeer(id) {
   const p = peers.get(id); if (!p) return;
-  scene.remove(p.A.root); p.A.cape && scene.remove(p.A.cape.mesh); scene.remove(p.tag); for (const l of [...p.lines, p.beam]) l.visible = false;
+  disposePlayer(p.A); scene.remove(p.tag, p.ham); for (const l of [...p.lines, p.beam, p.beam2, ...p.chain]) l.visible = false;
   detachVoice(p); peers.delete(id);
   if ((p.owner || p.admin) && !isOwner && !isAdmin && ![...peers.values()].some(q => q.owner || q.admin)) ownerGone();
   phoneDirty = true; claimHome();
 }
-function dressPeer(p) { dressAvatar(p.A, p.suited ? heroLook(p.hero, p.suit, WARD.skin[p.civ.skin % WARD.skin.length]) : civLook(p.civ)); drawTag(p); }
+function dressPeer(p) { dressPlayer(p.A, p.suited ? heroLook(p.hero, p.suit) : civLook(p.civ)); drawTag(p); }
 // the name over their head: their hero name in a suit, their own name out of it. If their secret's out, both
 function makeTag() { const t = canvasTex(512, 128, () => {}); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true })); s.scale.set(0.9, 0.225, 1); s.userData.t = t; return s; }
 function drawTag(p) {
@@ -77,7 +77,7 @@ netProfile = () => sendProf?.(myProf());
 function onProf(d, id) {
   if (!d || typeof d !== 'object') return; const p = addPeer(id);
   p.name = String(d.n || 'Player').slice(0, 14); p.hero = HERO_BY[d.h] ? d.h : 'ms'; p.suit = clamp(d.s | 0, 0, 2); p.suited = !!d.su; p.level = clamp(d.l | 0, 1, MAX_LEVEL); p.known = !!d.k; p.seen = Math.min(99, +d.p || 0);
-  if (d.c && typeof d.c === 'object') { const c = {}; for (const k of ['skin', 'hair', 'hairC', 'top', 'legs', 'shoes']) c[k] = Math.max(0, d.c[k] | 0); p.civ = c; }
+  if (d.c && typeof d.c === 'object') { const c = {}; for (const k of ['top', 'hat', 'hatC', 'glasses', 'fur']) c[k] = Math.max(0, d.c[k] | 0); p.civ = c; }
   const ho = Number.isInteger(d.ho) ? d.ho : -1, jt = +d.j || Infinity; if (p.home !== ho || p.joinT !== jt) { p.home = ho; p.joinT = jt; claimHome(); }
   if (/^[0-9a-f]{64}$/.test(d.dk || '')) p.devPub = d.dk;
   dressPeer(p); phoneDirty = true; if (buildNum(d.b) > buildNum(BUILD)) checkUpdate();
@@ -88,15 +88,15 @@ let poseTimer = 0;
 const _pq = new Q4(), _pe = new THREE.Euler();
 function poseMsg() {
   headWorld(tA); camera.getWorldQuaternion(_pq); const out = [r3(tA.x), r3(tA.y), r3(tA.z), r3(_pq.x), r3(_pq.y), r3(_pq.z), r3(_pq.w)];
-  for (const h of hands) { out.push(r3(h.pos.x), r3(h.pos.y), r3(h.pos.z)); const q = mode === 'vr' && h.ctrl ? h.ctrl.getWorldQuaternion(_q2) : _pq; out.push(r3(q.x), r3(q.y), r3(q.z), r3(q.w)); }
-  out.push(r2(hands[0].grip || 0), r2(hands[1].grip || 0), (PW.fly ? 1 : 0) | (PW.glide ? 2 : 0) | (ME.ko ? 4 : 0) | (ME.atHome ? 8 : 0), r2(vel.x), r2(vel.y), r2(vel.z));
+  for (const i of [0, 1]) { const P = SELF_P.hand[i], q = SELF_P.handQ[i]; out.push(r3(P.x), r3(P.y), r3(P.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w)); }
+  out.push(r2(SELF_P.grip[0]), r2(SELF_P.grip[1]), (PW.fly ? 1 : 0) | (ME.ko ? 4 : 0) | (ME.atHome ? 8 : 0) | (PW.claws ? 16 : 0) | (PW.ham === 'hand' ? 32 : 0), r2(vel.x), r2(vel.y), r2(vel.z), r2(SELF_P.trig[0]), r2(SELF_P.trig[1]));
   return out;
 }
 function onPose(d, id) {
   if (!Array.isArray(d) || d.length < 27 || !d.slice(0, 27).every(Number.isFinite)) return; const p = addPeer(id);
   p.tHead.set(d[0], d[1], d[2]); p.tHq.set(d[3], d[4], d[5], d[6]).normalize();
   for (const i of [0, 1]) { const o = 7 + i*7; p.tHand[i].set(d[o], d[o + 1], d[o + 2]); p.tHandQ[i].set(d[o + 3], d[o + 4], d[o + 5], d[o + 6]).normalize(); }
-  p.grip = [d[21], d[22]]; p.flags = d[23] | 0; p.vel.set(d[24], d[25], d[26]);
+  p.P.grip[0] = d[21]; p.P.grip[1] = d[22]; p.flags = d[23] | 0; p.vel.set(d[24], d[25], d[26]); p.P.trig[0] = +d[27] || 0; p.P.trig[1] = +d[28] || 0; p.P.claws = !!(p.flags & 16);
   if (!p.has || p.head.distanceTo(p.tHead) > 8) { p.head.copy(p.tHead); p.hq.copy(p.tHq); for (const i of [0, 1]) { p.hand[i].copy(p.tHand[i]); p.handQ[i].copy(p.tHandQ[i]); } }
   p.has = true; p.seenAt = performance.now();
 }
@@ -106,14 +106,14 @@ function netTick(dt) {
   const k = 1 - Math.exp(-15*dt);
   headWorld(tA);
   for (const p of peers.values()) {
-    if (!p.has) { p.A.root.visible = p.tag.visible = false; continue; }
+    if (!p.has) { showPlayer(p.A, false, false); p.tag.visible = false; continue; }
     p.head.lerp(p.tHead, k); p.hq.slerp(p.tHq, k); for (const i of [0, 1]) { p.hand[i].lerp(p.tHand[i], k); p.handQ[i].slerp(p.tHandQ[i], k); }
-    const far = p.head.distanceTo(tA); const vis = far < 260; p.A.root.visible = vis; if (p.A.cape) p.A.cape.mesh.visible = vis && !!p.A.look?.cape;
+    const far = p.head.distanceTo(tA); const vis = far < 260; showPlayer(p.A, vis, vis && far < 70);
     p.tag.visible = vis && far < 60; p.tag.position.copy(p.head).setY(p.head.y + 0.42);
-    if (vis) { p.P.ground = Math.abs(p.vel.y) < 0.5; p.P.fly = p.flags & 3 ? 1 : 0; p.P.gy = groundAt(p.head.x, p.head.z); for (const i of [0, 1]) _q.copy(p.handQ[i]).multiply(FIX_HAND), p.handQ[i].copy(_q); if (far < 90 || (frameN & 3) === 0) poseAvatar(p.A, p.P, far < 90 ? dt : dt*4); for (const i of [0, 1]) p.handQ[i].multiply(_q.copy(FIX_HAND).invert()); if (p.A.cape && far < 40) capeTick(p.A, dt); }
+    if (vis) { p.P.fly = p.flags & 1 ? 1 : 0; if (far < 90 || (frameN & 3) === 0) posePlayer(p.A, p.P, far < 90 ? dt : dt*4); }
+    peerPowerTick(p, dt, vis, far);
     // their powers, as everyone sees them
     for (const i of [0, 1, 2]) { const a = p.fx.line[i]; if (a && vis) setBeam(p.lines[i], p.hand[i === 2 ? 1 : i], a); else p.lines[i].visible = false; }
-    if (p.fx.beam && vis) { const d = _v.set(0, 0, -1).applyQuaternion(p.tHandQ[1]), r = rayCast(p.hand[1], d, 80), end = r ? r.p : _v2.copy(p.hand[1]).addScaledVector(d, 80); setBeam(p.beam, p.hand[1], end, 0.07 + Math.random()*0.03); if (r) burst(r.p, '#ffb030', 2, 3, 0.08, 0.3, 3); } else p.beam.visible = false;
     if ((p.flags & 1) && vis && Math.random() < 0.4) spark(_v.copy(p.head).setY(p.head.y - 1), _fxv.set(0, 0, 0), '#fff0c0', 0.06, 0.4);
   }
 }
@@ -124,7 +124,12 @@ function onFx(d, id) {
   const p = peers.get(id); if (!p || !d || typeof d.k !== 'string') return; const V = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite) ? new V3(...a) : null;
   switch (d.k) {
     case 'line': { const i = clamp(d.i | 0, 0, 2); p.fx.line[i] = V(d.a); if (p.fx.line[i]) sfx('thwip', p.hand[i === 2 ? 1 : i]); break; }
-    case 'beam': p.fx.beam = !!d.on; if (d.on) sfx('beam', p.head); break;
+    case 'beam': p.fx.beam = d.on ? { o: ['h0', 'h1', 'eyes', 'chest'].includes(d.o) ? d.o : 'h1', c: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#ffd060', w: clamp(+d.w || 0.08, 0.02, 1.5), b: !!d.b } : null; if (d.on) sfx('beam', p.head); break;
+    case 'chain': { const i = clamp(d.i | 0, 0, 1); p.fx.chain = p.fx.chain || [0, 0]; p.fx.chain[i] = d.on ? 1 : 0; if (d.on) sfx('grapple', p.hand[i]); break; }
+    case 'fire': { const i = clamp(d.i | 0, 0, 1); p.fx.fire = p.fx.fire || [0, 0]; p.fx.fire[i] = d.on ? 1 : 0; break; }
+    case 'frost': frostCone(p.head.clone(), _v.set(0, 0, -1).applyQuaternion(p.hq).clone(), true); break;
+    case 'bolt': { const at = V(d.p); if (at) lightningAt(at, true); break; }
+    case 'roar': roarFx(p.head.clone(), true); break;
     case 'fly': p.fx.fly = !!d.on; if (d.on) sfx('takeoff', p.head); break;
     case 'dash': burst(p.head, HERO_BY[p.hero].col, 20, 6); sfx('dash', p.head); break;
     case 'suit': burst(_v.copy(p.head).setY(p.head.y - 0.6), HERO_BY[p.hero].col, 40, 3, 0.07, 0.9, 0); flashAt(p.head, HERO_BY[p.hero].col, 0.25); sfx(d.on ? 'suitup' : 'suitdown', p.head); break;
@@ -133,7 +138,7 @@ function onFx(d, id) {
     case 'clap': sfx('thunder', p.head); break;
     case 'smoke': { const at = V(d.p); if (at) smokeCloud(at, true); break; }
     case 'con': { const o = V(d.o), dir = V(d.d), f = V(d.f); if (o && dir && f && typeof d.kind === 'string') { const c = buildConstruct(d.kind, d.i | 0, o, dir, { col: /^#[0-9a-f]{6}$/i.test(d.col) ? d.col : '#3ad0ff', f: [f.x, f.y, f.z] }); if (c) { c.remote = id; if (c.hand !== undefined) { c.follow = p; } } } break; }
-    case 'shot': { const o = V(d.o), v = V(d.v); if (o && v && ['net', 'fist', 'smoke'].includes(d.kk)) shoot({ kind: d.kk, o, v, col: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#ffffff', size: clamp(+d.z || 0.2, 0.02, 0.5), grav: +d.g || 0, life: clamp(+d.l || 3, 0.2, 4), fake: true }); break; }
+    case 'shot': { const o = V(d.o), v = V(d.v); if (o && v && ['net', 'fist', 'smoke', 'repulsor', 'hammer'].includes(d.kk)) shoot({ kind: d.kk, o, v, col: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#ffffff', size: clamp(+d.z || 0.2, 0.02, 0.5), grav: +d.g || 0, life: clamp(+d.l || 3, 0.2, 4), fake: true }); break; }
     case 'throw': { const at = V(d.p), v = V(d.v); if (at && v && CAR_KINDS[d.kk]) { const o = PROPS.make(d.kk, at, 0, /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : null); o.v.copy(v); o.rest = false; o.thrown = 2; o.temp = true; o.t = 0; o.spin = 2; } break; }
   }
 }

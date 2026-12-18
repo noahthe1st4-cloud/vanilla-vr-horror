@@ -84,7 +84,7 @@ int M = int(aM + 0.5); vC = M == 0 ? iSkin : M == 1 ? iTop : M == 2 ? iBot : M =
   const P = [], C = new THREE.Color(), M4 = new THREE.Matrix4(), Q = new Q4();
   const TOPS = ['#3a4a6a', '#7a2a2a', '#e8e4da', '#2a2a2a', '#5a3a24', '#4a6a9a', '#22262e', '#1a6a4a', '#c8a040', '#e86a4a', '#8a5a9a', '#d8d0b8', '#2a7a8a'], BOTS = ['#3a4a6a', '#b8a070', '#202024', '#3a3a40', '#6a7a4a', '#4a3a30'];
   for (let i = 0; i < N; i++) { const p = { i, blk: -1, s: Math.random(), dir: Math.random() < 0.5 ? 1 : -1, sp: 1.1 + Math.random()*0.5, act: 0, actT: 0, pos: new V3(0, -100, 0), yaw: 0, h: 0.9 + Math.random()*0.16, ph: Math.random()*6, cheer: 0, look: null };
-    P.push(p); C.set(WARD.skin[Math.floor(Math.random()*WARD.skin.length)]).toArray(iSkin.array, i*3); C.set(TOPS[i % TOPS.length]).toArray(iTop.array, i*3); C.set(BOTS[Math.floor(Math.random()*BOTS.length)]).toArray(iBot.array, i*3); }
+    P.push(p); C.set(HUMAN.skin[Math.floor(Math.random()*HUMAN.skin.length)]).toArray(iSkin.array, i*3); C.set(TOPS[i % TOPS.length]).toArray(iTop.array, i*3); C.set(BOTS[Math.floor(Math.random()*BOTS.length)]).toArray(iBot.array, i*3); }
   // round the block at pavement distance: s (0-1) -> a point and the way it faces
   const RING = 33.6;
   function ringAt(b, s, out) { const per = s*4 % 4, k = Math.floor(per), f = per - k, a = -RING + f*2*RING; switch (k) { case 0: out.set(b.cx + a, 0.15, b.cz - RING); return 0; case 1: out.set(b.cx + RING, 0.15, b.cz + a); return 1; case 2: out.set(b.cx - a, 0.15, b.cz + RING); return 2; default: out.set(b.cx - RING, 0.15, b.cz - a); return 3; } }

@@ -7,7 +7,7 @@ const levelOf = xp => { let L = 1; while (L < MAX_LEVEL && xp >= xpFor(L + 1)) L
 const ME = {
   hero: HERO_BY[stored('cc_hero')] ? stored('cc_hero') : 'ms',
   suits: storedJSON('cc_suits', {}),                // which suit each hero last wore
-  civ: storedJSON('cc_civ', null) || civDefault(),
+  civ: (c => c && 'fur' in c ? c : civDefault())(storedJSON('cc_civ', null)),
   suited: false, xp: +stored('cc_renown') || 0, hp: 100, hpT: 0, ko: 0,
   heat: +stored('cc_heat') || 0, known: stored('cc_known') === '1',   // how much the city suspects you, and whether your secret is out
   home: -1, stand: 1.6, saves: +stored('cc_saves') || 0,
@@ -16,9 +16,9 @@ store('cc_civ', JSON.stringify(ME.civ));
 const myLevel = () => levelOf(ME.xp);
 const suitOf = h => clamp(ME.suits[h] | 0, 0, 2);
 const suitUnlocked = (h, i) => myLevel() >= HERO_BY[h].suits[i].lv || isOwner || isAdmin;
-function myLook() { return ME.suited ? heroLook(ME.hero, suitOf(ME.hero), WARD.skin[ME.civ.skin % WARD.skin.length]) : civLook(ME.civ); }
-let SELF = null;
-function dressSelf() { if (!SELF) SELF = makeAvatar({ self: true }); dressAvatar(SELF, myLook()); netProfile?.(); }
+function myLook() { return ME.suited ? heroLook(ME.hero, suitOf(ME.hero)) : civLook(ME.civ); }
+let SELF = null;   // your own body (see 42-player.js): in first person you see only its arms and hands
+function dressSelf() { if (!SELF) SELF = makePlayer({ self: true }); dressPlayer(SELF, myLook()); netProfile?.(); }
 function gainXP(n, why) {
   const L0 = myLevel(); ME.xp += Math.round(n); store('cc_renown', String(ME.xp)); const L1 = myLevel();
   notify('+' + Math.round(n) + ' RENOWN' + (why ? ' · ' + why : ''), 'xp');
@@ -29,7 +29,7 @@ const levelPerk = L => L % 4 === 0 ? 'A new suit for every hero is waiting in yo
 const powerK = () => 1 + (myLevel() - 1)*0.045;   // everything a bit stronger every level
 // ----- getting hurt, and getting back up -----
 function hurtMe(n, from) {
-  if (ME.ko || n <= 0 || ME.atHome) return; if (CON?.shieldBlocks?.(from)) return;
+  if (ME.ko || n <= 0 || ME.atHome) return; if (CON?.shieldBlocks?.(from)) return; if (ME.hero === 'fb' && ME.suited) n *= 0.6;   // (FERALBLADE shrugs a lot of it off)
   ME.hp = Math.max(0, ME.hp - n); ME.hpT = 0; rumble(0.8, 90); sfx('hurt'); watchDirty = true;
   if (ME.hp <= 0) knockedOut();
 }
@@ -37,7 +37,7 @@ function knockedOut() {
   ME.ko = 3; notify('You were knocked out. You wake up at home.', 'bad'); sfx('ko');
   setTimeout(() => { ME.hp = 100; ME.ko = 0; goHome(); watchDirty = true; }, 2500);
 }
-onTick(20, dt => { ME.hpT += dt; if (ME.hpT > 4 && ME.hp < 100) { ME.hp = Math.min(100, ME.hp + dt*(6 + myLevel()*0.4)); if ((ME.hp | 0) % 10 === 0) watchDirty = true; } });
+onTick(20, dt => { ME.hpT += dt; const heal = ME.hero === 'fb' && ME.suited; if (ME.hpT > (heal ? 0.8 : 4) && ME.hp < 100) { ME.hp = Math.min(100, ME.hp + dt*(heal ? 30 : 6 + myLevel()*0.4)); if ((ME.hp | 0) % 10 === 0) watchDirty = true; } });
 // ----- suiting up: grab your shirt with both hands at your chest and pull it open -----
 const SU = { armed: 0, gap0: 0, t: 0, cool: 0 };
 const chestPt = new V3(), headFwd = new V3(), headRight = new V3();
@@ -76,6 +76,6 @@ function punchTick() {
   for (const h of hands) {
     if (!(h.grip > 0.5) || !h.ctrl) continue; const sp = h.vel.length(); if (sp < 2.2) continue;
     for (const T of TARGETS) { if (!T.alive || hitCool.get(T) > performance.now()) continue; if (h.pos.distanceTo(T.p) < T.r + 0.18) {
-      hitCool.set(T, performance.now() + 300); const k = ME.hero === 'cs' ? 3 : 1; T.onHit(sp*7*k*powerK(), h.vel.clone().setLength(Math.min(40, sp*2.2*k)), 'punch'); pulse(h, 1, 60); sfx('punch', h.pos); burst(h.pos, '#ffe6a0', 10, 3, 0.05, 0.3, 4); reveal('power'); } }
+      hitCool.set(T, performance.now() + 300); const claw = ME.hero === 'fb' && PW.claws, k = (ME.hero === 'cs' ? 3 : claw ? 3 : 1)*(PW.berserk > 0 ? 2 : 1); T.onHit(sp*7*k*powerK(), h.vel.clone().setLength(Math.min(40, sp*2.2*Math.min(k, 3))), claw ? 'slash' : 'punch'); pulse(h, 1, 60); sfx('punch', h.pos); burst(h.pos, claw ? '#e8eef4' : '#ffe6a0', claw ? 18 : 10, claw ? 5 : 3, 0.05, 0.3, 4); reveal('power'); } }
   }
 }

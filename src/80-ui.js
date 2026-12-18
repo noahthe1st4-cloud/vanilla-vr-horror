@@ -235,11 +235,14 @@ onTick(35, dt => {
   STAFF.redrawT = (STAFF.redrawT || 0) - dt; if (STAFF.dirty || STAFF.redrawT <= 0) { STAFF.redrawT = 1; drawStaff(); }
   panelTick(STAFF, dt);
 });
-// ----- you, in your own body: look down and you see your suit (and in the mirror at home, all of you) -----
-const SELF_P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], vel: new V3(), ground: true, fly: 0, gy: 0 };
+// ----- you, in your own body. In first person you see your own arms and hands, exactly where your controllers are (your hands stop
+// at walls, like they do for everyone else); your head and body would only get in your eyes, so they're drawn just in the mirror -----
+const SELF_P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], grip: [0, 0], trig: [0, 0], vel: new V3(), fly: 0, claws: false };
 onTick(60, (dt, at) => {
-  if (!SELF) return; const P = SELF_P; P.head.copy(at); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.ground = grounded; P.fly = PW.fly || PW.glide ? 1 : 0; P.gy = rig.position.y;
-  for (const i of [0, 1]) { P.hand[i].copy(hands[i].pos); if (mode === 'vr' && hands[i].ctrl) P.handQ[i].copy(hands[i].ctrl.getWorldQuaternion(_q2)).multiply(FIX_HAND); else P.handQ[i].copy(P.hq).multiply(FIX_HAND); SELF.curl[i] = hands[i].grip || 0; }
-  poseAvatar(SELF, P, dt); if (SELF.cape) capeTick(SELF, dt);
-  SELF.root.visible = mode === 'vr' || ME.atHome; if (SELF.cape) SELF.cape.mesh.visible = SELF.root.visible && !!SELF.look?.cape;
+  if (!SELF) return; const P = SELF_P; P.head.copy(at); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.fly = PW.fly ? 1 : 0; P.claws = !!PW.claws;
+  for (const i of [0, 1]) { const h = hands[i], live = mode === 'vr' && h.ctrl && !h.lost;
+    P.hand[i].copy(live ? h.last : h.pos); if (live) h.ctrl.getWorldQuaternion(P.handQ[i]); else P.handQ[i].copy(P.hq);
+    P.grip[i] = mode === 'vr' ? h.grip || 0 : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
+  posePlayer(SELF, P, dt);
+  showPlayer(SELF, false, !!mode && !ME.ko);
 });

@@ -19,7 +19,7 @@ const CROOK_LOOKS = [
   { suit: false, skin: '#e0b090', hair: 'S', head: '', gearC: '#2a3a2a', hairC: '#3a2a1a', c1: '#3a4a3a', c2: '#3a3a40', c3: '#1a1a1a', sleeves: 'short', mask: 1, maskC: '#1a1a1a' },
 ];
 const BRUISER_LOOK = { suit: true, skin: '#a87050', c1: '#4a4a52', c2: '#d86a1a', c3: '#222', hairC: '#111', gearC: '#d86a1a', head: 'helm', emblem: 'stone', embC: '#d86a1a', embBg: '#2a2a2e', pat: 2, sleeves: false, gaunt: 1, boots: 1, pads: 1, lensC: '#ff7a20' };
-const VICTIM_LOOK = (r) => civLook({ skin: Math.floor(r()*6), hair: Math.floor(r()*4), hairC: Math.floor(r()*5), top: Math.floor(r()*8), legs: Math.floor(r()*5), shoes: Math.floor(r()*4) });
+const VICTIM_LOOK = (r) => humanLook({ skin: Math.floor(r()*6), hair: Math.floor(r()*4), hairC: Math.floor(r()*5), top: Math.floor(r()*8), legs: Math.floor(r()*5), shoes: Math.floor(r()*4) });
 const EMS = { list: [], byId: new Map(), next: 0, active: null };
 // ----- a person in an emergency: crook, villain or someone to save. A posed avatar with a little mind -----
 function emPerson(E, k, look, at, role) {

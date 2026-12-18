@@ -1,5 +1,12 @@
 CAPE CALLOWAY - CREDITS
 
+PLAYER MODEL (player.glb)
+  "gorilla tag fangame player model (comes w rig)" by DioxideJrs - CC Attribution 4.0
+  https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144
+  https://sketchfab.com/DioxideJrs
+  Changed for the game: the arms are replaced with the game's own arms and hands, the body is given fur, and every
+  hero suit and set of street clothes is painted onto it by the game.
+
 Every sound in this game is public domain or CC0. None of it is AI-generated.
 
 SOUND EFFECTS (sfx/*.ogg, except the ones listed further down)

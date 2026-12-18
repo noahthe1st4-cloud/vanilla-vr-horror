@@ -81,54 +81,54 @@ function furnish(H) {
 let HOME_UI = null;
 // each wall station is one touch screen (one draw call), not a pile of separate buttons
 function buildHomeUI(H) {
-  if (HOME_UI) { HOME_UI.g.parent?.remove(HOME_UI.g); for (const P of HOME_UI.pods) { scene.remove(P.A.root); P.A.cape && scene.remove(P.A.cape.mesh); } }
+  if (HOME_UI) { HOME_UI.g.parent?.remove(HOME_UI.g); for (const P of HOME_UI.pods) disposePlayer(P.A); }
   const F = H.F, g = new THREE.Group(), pods = [], panels = [], y0 = 0.15;
   const place = (o, a, y, b, face) => { const [x, z] = F.at(a, b); o.position.set(x, y, z); o.rotation.y = F.rot + face; g.add(o); return o; };
-  const station = (w, h, a, y, b, face, draw) => { const P = makePanel(w, h, Math.round(Math.min(2048, 900*w/Math.min(w, h*1.0)))); P.draw = draw; P.g.visible = true; place(P.g, a, y, b, face); panels.push(P); return P; };
-  const { a0, a1, b1, mid } = F, side = -Math.PI/2;
+  const station = (w, h, a, y, b, face, draw, px) => { const P = makePanel(w, h, px || Math.round(Math.min(2048, 900*w/Math.min(w, h*1.0)))); P.draw = draw; P.g.visible = true; place(P.g, a, y, b, face); panels.push(P); return P; };
+  const { a0, a1, b1, mid } = F, side = Math.PI/2;   // (facing into the room from the left wall)
   // THE WARDROBE (left wall, near the front) and its screen: your street clothes, piece by piece
   const wd = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.2, 1.8), new THREE.MeshLambertMaterial({ color: '#6a4a30' })); place(wd, a0 + 0.3, y0 + 1.1, 2.6, 0);
   { const [wx, wz] = F.at(a0 + 0.3, 2.6), s = Math.abs(Math.sin(F.rot)) > 0.5; addBox([wx - (s ? 0.9 : 0.3), 0, wz - (s ? 0.3 : 0.9), wx + (s ? 0.9 : 0.3), 2.35, wz + (s ? 0.3 : 0.9)]); }
-  const W_ROWS = [['TOP', 'top', WARD.top], ['TROUSERS', 'legs', WARD.legs], ['SHOES', 'shoes', WARD.shoes], ['HAIR', 'hair', WARD.hair], ['HAIR COLOUR', 'hairC', WARD.hairC], ['SKIN', 'skin', WARD.skin]];
+  const W_ROWS = [['TOP', 'top', WARD.top.map(t => [t[0], t[2]])], ['HAT', 'hat', WARD.hat.map(h => [h[1], null])], ['HAT COLOUR', 'hatC', WARD.hatC], ['GLASSES', 'glasses', WARD.glasses.map(g => [g[1], null])], ['FUR', 'fur', WARD.fur]];
   const civChanged = () => { store('cc_civ', JSON.stringify(ME.civ)); if (ME.suited) suitToggle(false); else dressSelf(); };
   station(1.5, 1.5, a0 + 0.62, 1.25, 2.6, side, P => {
     const X = P.x; X.fillStyle = '#2a2018'; X.fillRect(0, 0, P.W, P.H); pText(P, 'WARDROBE', P.W/2, 70, 90, '#ffd447', 'center', 0, '{s}px Bangers, Impact, sans-serif');
     pText(P, ME.suited ? 'Touch any arrow to take your suit off' : 'Your street clothes', P.W/2, 140, 34, '#d8c8a8', 'center');
-    W_ROWS.forEach(([n, k, L], i) => { const y = 180 + i*112, v = ME.civ[k] % L.length, val = Array.isArray(L[v]) ? L[v][0] : null;
-      pBtn(P, 30, y, 110, 96, '◀', () => { ME.civ[k] = (ME.civ[k] - 1 + L.length) % L.length; civChanged(); }, { bg: '#2a5a8a', size: 56 });
+    W_ROWS.forEach(([n, k, L], i) => { const y = 190 + i*128, v = ((ME.civ[k] | 0) % L.length + L.length) % L.length, val = Array.isArray(L[v]) ? L[v][0] : null;
+      pBtn(P, 30, y, 110, 96, '◀', () => { ME.civ[k] = (v - 1 + L.length) % L.length; civChanged(); }, { bg: '#2a5a8a', size: 56 });
       X.fillStyle = '#3a2e24'; X.beginPath(); X.roundRect(156, y, P.W - 312, 96, 20); X.fill();
       pText(P, n, 180, y + 30, 28, '#b8a888'); if (val) pText(P, val, P.W/2 + 40, y + 62, 40, '#fff', 'center', P.W - 420);
       const sw = typeof L[v] === 'string' ? L[v] : Array.isArray(L[v]) ? L[v][1] : null; if (sw && /^#/.test(sw)) { X.fillStyle = sw; X.beginPath(); X.roundRect(val ? P.W - 250 : P.W/2 - 60, y + 36, val ? 70 : 160, 48, 12); X.fill(); }
-      pBtn(P, P.W - 140, y, 110, 96, '▶', () => { ME.civ[k] = (ME.civ[k] + 1) % L.length; civChanged(); }, { bg: '#2a5a8a', size: 56 }); });
+      pBtn(P, P.W - 140, y, 110, 96, '▶', () => { ME.civ[k] = (v + 1) % L.length; civChanged(); }, { bg: '#2a5a8a', size: 56 }); });
   });
   // THE MIRROR, beside it
   { const mir = new Reflector(new THREE.PlaneGeometry(0.9, 1.9), { textureWidth: 512, textureHeight: 1024, color: 0x9a9a9a, clipBias: 0.003 }); place(mir, a0 + 0.06, y0 + 1.1, 4.4, side); H.mirror = mir;
-    const ob = mir.onBeforeRender; mir.onBeforeRender = function (...a) { if (!SELF) return ob.apply(this, a); const v = SELF.root.visible, hs = SELF.bones[BI.head].scale.x; SELF.root.visible = true; SELF.bones[BI.head].scale.setScalar(1); ob.apply(this, a); SELF.root.visible = v; SELF.bones[BI.head].scale.setScalar(hs); };
+    const ob = mir.onBeforeRender; mir.onBeforeRender = function (...a) { if (!SELF) return ob.apply(this, a); const v = SELF.root.visible, cv = SELF.cape?.mesh.visible; SELF.root.visible = true; if (SELF.cape) SELF.cape.mesh.visible = !!(SELF.look?.suit && SELF.look.cape); ob.apply(this, a); SELF.root.visible = v; if (SELF.cape) SELF.cape.mesh.visible = cv; };
     const fr = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.0, 1.0), new THREE.MeshLambertMaterial({ color: '#c8a040' })); place(fr, a0 + 0.03, y0 + 1.1, 4.4, 0); }
   // THE SUIT PODS (along the back wall): one glass pod per hero, wearing your chosen suit. One long screen under them all
   const podMat = new THREE.MeshLambertMaterial({ color: '#a8d8ff', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }), baseMat = new THREE.MeshLambertMaterial({ color: '#2a2e34' });
-  const podGeo = mergeGeometries([new THREE.CylinderGeometry(0.42, 0.44, 0.15, 16).translate(0, 0.08, 0), new THREE.CylinderGeometry(0.42, 0.44, 0.15, 16).translate(0, 2.3, 0)]), glassGeo = new THREE.CylinderGeometry(0.38, 0.38, 2.1, 16, 1, true).translate(0, 1.2, 0);
-  const podA = i => a0 + 3.4 + i*0.95, nPods = HEROES.filter((h, i) => podA(i) < a1 - 2.3).length;
-  HEROES.slice(0, nPods).forEach((Hh, i) => {
-    const a = podA(i), b = b1 - 0.55; place(new THREE.Mesh(podGeo, baseMat), a, y0, b, 0); place(new THREE.Mesh(glassGeo, podMat), a, y0, b, 0);
-    const A = makeAvatar(), [px, pz] = F.at(a, b), q = new Q4().setFromAxisAngle(Y_UP, F.rot + Math.PI); A.yaw = F.rot + Math.PI;
-    const P = { head: new V3(px, 1.85, pz), hq: q, hand: [], handQ: [], vel: new V3(), ground: true, fly: 0, gy: y0 + 0.15 }; const right = new V3(1, 0, 0).applyQuaternion(q);
-    for (const s of [-1, 1]) { P.hand.push(P.head.clone().addScaledVector(right, s*0.25).add(new V3(0, -0.85, 0))); P.handQ.push(q.clone().multiply(FIX_HAND)); }
+  const podGeo = mergeGeometries([new THREE.CylinderGeometry(0.25, 0.27, 0.12, 16).translate(0, 0.06, 0), new THREE.CylinderGeometry(0.25, 0.27, 0.12, 16).translate(0, 2.0, 0)]), glassGeo = new THREE.CylinderGeometry(0.235, 0.235, 1.88, 16, 1, true).translate(0, 1.06, 0);
+  const PODW = 0.54, podA = i => a0 + 3.3 + i*PODW, nPods = HEROES.length;
+  HEROES.forEach((Hh, i) => {
+    const a = podA(i), b = b1 - 0.4; place(new THREE.Mesh(podGeo, baseMat), a, y0, b, 0); place(new THREE.Mesh(glassGeo, podMat), a, y0, b, 0);
+    const A = makePlayer(), [px, pz] = F.at(a, b), q = new Q4().setFromAxisAngle(Y_UP, F.rot); A.yaw = F.rot;   // (facing out into the room)
+    const P = { head: new V3(px, y0 + 1.42, pz), hq: q, hand: [], handQ: [], grip: [0.5, 0.5], trig: [0.4, 0.4], vel: new V3(), fly: 0 }; const right = new V3(1, 0, 0).applyQuaternion(q), fwd = new V3(0, 0, -1).applyQuaternion(q);
+    for (const s of [-1, 1]) { P.hand.push(P.head.clone().addScaledVector(right, s*0.17).addScaledVector(fwd, 0.08).add(new V3(0, -0.92, 0))); P.handQ.push(q.clone().multiply(new Q4().setFromAxisAngle(new V3(1, 0, 0), -1.35))); }
     pods.push({ A, P, hero: Hh.id, i });
   });
   const cycleSuit = (id, d) => { let k = suitOf(id); for (let t = 0; t < 3; t++) { k = (k + d + 3) % 3; if (suitUnlocked(id, k)) break; } ME.suits[id] = k; store('cc_suits', JSON.stringify(ME.suits)); refreshPods(); if (id === ME.hero && ME.suited) dressSelf(); };
-  const podPanel = station(nPods*0.95, 0.5, podA(0) + (nPods - 1)*0.95/2, 0.55, b1 - 1.05, Math.PI, P => {
-    const X = P.x, cw = P.W/nPods; X.fillStyle = '#101218'; X.fillRect(0, 0, P.W, P.H);
-    pods.forEach((pd, i) => { const Hh = HERO_BY[pd.hero], S = Hh.suits, k = suitOf(pd.hero), x = i*cw, me = pd.hero === ME.hero;
-      X.fillStyle = me ? '#2a2410' : '#181c26'; X.fillRect(x + 6, 6, cw - 12, P.H - 12); X.fillStyle = Hh.col; X.fillRect(x + 6, 6, cw - 12, 10);
-      pText(P, Hh.name, x + cw/2, 56, 46, Hh.col, 'center', cw - 30, '{s}px Bangers, Impact, sans-serif'); pText(P, Hh.power, x + cw/2, 96, 22, '#9aa6d0', 'center', cw - 30);
-      pBtn(P, x + 14, 120, 60, 70, '◀', () => cycleSuit(pd.hero, -1), { bg: '#3a3a4a', size: 36 }); pText(P, S[k].n, x + cw/2, 156, 26, '#fff', 'center', cw - 170); pBtn(P, x + cw - 74, 120, 60, 70, '▶', () => cycleSuit(pd.hero, 1), { bg: '#3a3a4a', size: 36 });
-      const nl = S.findIndex((s, j) => !suitUnlocked(pd.hero, j)); pText(P, nl >= 0 ? 'NEXT SUIT AT LEVEL ' + S[nl].lv : 'ALL SUITS UNLOCKED', x + cw/2, 206, 18, nl >= 0 ? '#b0a070' : '#80c890', 'center', cw - 30);
-      pBtn(P, x + 14, 226, cw - 28, 74, me ? '★ YOU ARE ' + Hh.name : 'BE ' + Hh.name, () => { setHero(pd.hero); refreshPods(); }, { bg: me ? '#c8a020' : Hh.col, size: 30, font: '{s}px Bangers, Impact, sans-serif' }); });
-  });
-  function refreshPods() { for (const P of pods) { dressAvatar(P.A, heroLook(P.hero, suitOf(P.hero))); for (let q = 0; q < 8; q++) poseAvatar(P.A, P.P, 0.05); if (P.A.cape) for (let q = 0; q < 30; q++) capeTick(P.A, 0.03); } podPanel.dirty = true; }
+  // each pod has its own small screen in front of it: the hero, their suit (arrows to change it) and a button to become them
+  const podPanels = pods.map(pd => station(PODW - 0.04, 0.4, podA(pd.i), 0.62, b1 - 0.75, Math.PI, P => {
+    const X = P.x, W = P.W, Hh = HERO_BY[pd.hero], S = Hh.suits, k = suitOf(pd.hero), me = pd.hero === ME.hero;
+    X.fillStyle = me ? '#2a2410' : '#141824'; X.fillRect(0, 0, W, P.H); X.fillStyle = Hh.col; X.fillRect(0, 0, W, 12);
+    pText(P, Hh.name, W/2, 62, 64, Hh.col, 'center', W - 30, '{s}px Bangers, Impact, sans-serif'); pText(P, Hh.power, W/2, 110, 26, '#9aa6d0', 'center', W - 30);
+    pBtn(P, 12, 138, 92, 96, '◀', () => cycleSuit(pd.hero, -1), { bg: '#3a3a4a', size: 46 }); pText(P, S[k].n, W/2, 190, 32, '#fff', 'center', W - 230); pBtn(P, W - 104, 138, 92, 96, '▶', () => cycleSuit(pd.hero, 1), { bg: '#3a3a4a', size: 46 });
+    const nl = S.findIndex((s, j) => !suitUnlocked(pd.hero, j)); pText(P, nl >= 0 ? 'NEXT SUIT: LEVEL ' + S[nl].lv : 'ALL SUITS UNLOCKED', W/2, 262, 24, nl >= 0 ? '#b0a070' : '#80c890', 'center', W - 30);
+    pBtn(P, 12, 288, W - 24, 92, me ? '★ YOU' : 'BE ' + Hh.name, () => { setHero(pd.hero); refreshPods(); }, { bg: me ? '#c8a020' : Hh.col, size: 40, font: '{s}px Bangers, Impact, sans-serif' });
+  }, 512));
+  function refreshPods() { for (const P of pods) { dressPlayer(P.A, heroLook(P.hero, suitOf(P.hero))); for (let q = 0; q < 12; q++) posePlayer(P.A, P.P, 0.05); if (P.A.cape) for (let q = 0; q < 30; q++) capeTick(P.A, 0.03); } for (const pp of podPanels) pp.dirty = true; }
   // THE BOARD (right wall): what's going on in the city, and how you're doing
-  const boardTex = canvasTex(1024, 640, () => {}); place(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ map: boardTex })), a1 - 0.06, 1.75, 7.2, Math.PI/2); H.boardTex = boardTex;
+  const boardTex = canvasTex(1024, 640, () => {}); place(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ map: boardTex })), a1 - 0.06, 1.75, 7.2, -Math.PI/2); H.boardTex = boardTex;
   // THE TV (the news) and, by the bed, the bedside panel: sleep, and the radio
   const tvTex = canvasTex(1024, 576, () => {}); place(new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), new THREE.MeshBasicMaterial({ map: tvTex })), a0 + 3.4, 1.55, 1.9, Math.PI); place(new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.0, 0.06), new THREE.MeshLambertMaterial({ color: '#111' })), a0 + 3.4, 1.55, 1.86, 0); H.tvTex = tvTex;
   station(0.5, 0.3, a1 - 2.4, 1.2, b1 - 0.06, Math.PI, P => { const X = P.x; X.fillStyle = '#1a1c24'; X.fillRect(0, 0, P.W, P.H);
@@ -177,7 +177,7 @@ function homeTick(dt, at) {
     if (H.mirror) H.mirror.visible = H.n === ME.home && atHome(at);
   }
   const H = myHome(); if (H && H.built && (!HOME_UI || HOME_UI.H !== H)) buildHomeUI(H);
-  if (HOME_UI) { const show = !!H && Math.hypot(H.B.x0 - at.x, H.B.z0 - at.z) < 30; HOME_UI.g.visible = show; for (const P of HOME_UI.pods) P.A.root.visible = show; }
+  if (HOME_UI) { const show = !!H && Math.hypot(H.B.x0 - at.x, H.B.z0 - at.z) < 30; HOME_UI.g.visible = show; for (const P of HOME_UI.pods) showPlayer(P.A, show, show); }
   // the city forgets
   const home = atHome(at); ME.atHome = home;
   ME.heat = Math.max(0, ME.heat - dt*(home ? 0.6 : 0.08)); if (ME.known && ME.heat < 15) { ME.known = false; store('cc_known', '0'); newsItem('OLD NEWS: NOBODY REMEMBERS WHO ' + HERO_BY[ME.hero].name + ' REALLY IS', 'id'); notify('Your secret is safe again. The city has moved on.', 'id'); netProfile?.(); }

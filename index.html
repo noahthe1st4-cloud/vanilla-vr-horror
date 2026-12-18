@@ -38,16 +38,18 @@ canvas{display:block}
     <div class="foot"><span id="ver">Building the city</span> &bull; best played in VR</div>
   </div>
 </div>
-<p class="credit">Movement: a port of <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a> (MIT). Sounds: <a href="https://kenney.nl">Kenney</a> (CC0) and public-domain / CC0 recordings from <a href="https://commons.wikimedia.org">Wikimedia Commons</a>; music: US Air Force Band (public domain). Full list: <a href="CREDITS.txt">CREDITS.txt</a>.</p>
+<p class="credit">Movement: a port of <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a> (MIT). Player model: <a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">gorilla tag fangame player model</a> by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (CC-BY 4.0), suits painted on in the game. Sounds: <a href="https://kenney.nl">Kenney</a> (CC0) and public-domain / CC0 recordings from <a href="https://commons.wikimedia.org">Wikimedia Commons</a>; music: US Air Force Band (public domain). Full list: <a href="CREDITS.txt">CREDITS.txt</a>.</p>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 {
 
 // ===== 05-base.js =====
-const BUILD = 'b94';
+const BUILD = 'b95';
 let netProfile = null, phoneDirty = true, watchDirty = true;   // (set later: tell the room about you; redraw the phone; redraw the watch)
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, $ = s => document.getElementById(s);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a)*t, smooth = t => t*t*(3 - 2*t);
@@ -1591,46 +1593,579 @@ function poseAvatar(A, P, dt) {
   capeTick(A, dt);
 }
 
+// ===== 42-player.js =====
+// =====================================================================================================================
+// ---------- players: the round furry player from the old game, legless, with arms that follow your hands ----------
+// The body is "gorilla tag fangame player model" by DioxideJrs on Sketchfab (CC BY 4.0), loaded from player.glb: a round furry
+// head with a face, and a body hanging under it. Its own arms are folded away: the game draws arms that reach for your hands.
+// A suit is painted straight onto the same shapes (no fur under it), so every hero fits the body exactly. Street clothes go on
+// over the fur. In first person you only ever see your own arms and hands (your body would be in your eyes); the mirror at home
+// and everyone else see all of you.
+// =====================================================================================================================
+const PK = 0.24;   // model units -> metres: the head about 0.27 m across, the body hanging 0.6 m under it
+let playerTpl = null;
+const PLAYERS = new Set();
+// ----- fur: thin layers of the same shape, each a little further out with more of it cut away, so what's left looks like strands.
+// All the layers are one mesh (one draw). aSh: how far up the strand a point is (0 the skin, 1 the tips, -1 bare skin) -----
+const FUR_TEX = (() => {
+  const n = 128, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, n, n);
+  const R = CITY.rng(4711);
+  for (let i = 0; i < 2600; i++) { const v = 40 + Math.floor(R()*215), px = R()*n, py = R()*n; x.fillStyle = `rgb(${v},${v},${v})`; for (const ox of [0, -n, n]) for (const oy of [0, -n, n]) x.fillRect(px + ox, py + oy, 2, 2.6); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+})();
+function furPatch(mat, tip = 2.6, calm = 1) {
+  mat.customProgramCacheKey = () => 'fur' + tip + '|' + calm;
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uFur = { value: FUR_TEX };
+    sh.vertexShader = 'attribute float aSh;\nattribute vec2 aFuv;\nvarying float vSh;\nvarying vec2 vFuv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSh = aSh; vFuv = aFuv;');
+    sh.fragmentShader = 'uniform sampler2D uFur;\nvarying float vSh;\nvarying vec2 vFuv;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float fS = max(vSh, 0.0); if (vSh > 0.01) { float hF = texture2D(uFur, vFuv).r; if (hF < vSh*0.86 + 0.06) discard; }
+if (vSh > -0.5) { vec3 hue = emissive*3.33; float dye = smoothstep(0.05, 0.12, max(hue.r, max(hue.g, hue.b))); float pat = 0.95 + ${calm.toFixed(2)}*(0.42*texture2D(uFur, vFuv*0.043).r - 0.21 + 0.16*(texture2D(uFur, vFuv*0.21).r - 0.5)); diffuseColor.rgb = mix(diffuseColor.rgb*mix(0.5, ${tip.toFixed(1)}, fS*fS), hue*mix(0.34, 0.95, fS), dye*0.94)*pat; }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vSh > -0.5) totalEmissiveRadiance *= 0.1 + 0.2*vSh*vSh;');
+  };
+  return mat;
+}
+// len(i, x, y, z, nx, ny, nz): how long the fur is at a point (0: none). uv(...): where on the fur picture, in metres. keep(a, b, c): use this triangle?
+function furGeo(src, layers, len, uv, keep = null) {
+  const g = src.index ? src : src.clone(), P = g.attributes.position, N = g.attributes.normal, n = P.count, K = layers + 1;
+  const idx = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i);
+  const L = new Float32Array(n), U = new Float32Array(n*2);
+  for (let i = 0; i < n; i++) { const a = [P.getX(i), P.getY(i), P.getZ(i), N.getX(i), N.getY(i), N.getZ(i)]; L[i] = len(i, ...a); const q = uv(...a); U[i*2] = q[0]/0.11; U[i*2 + 1] = q[1]/0.11; }
+  const out = new THREE.BufferGeometry(), sh = new Float32Array(n*K), fu = new Float32Array(n*K*2);
+  for (const k in g.attributes) {
+    const A = g.attributes[k], s = A.itemSize, arr = new A.array.constructor(n*K*s), raw = A.isInterleavedBufferAttribute;
+    for (let i = 0; i < n; i++) for (let c = 0; c < s; c++) { const v = raw ? A.data.array[i*A.data.stride + A.offset + c] : A.array[i*s + c]; for (let l = 0; l < K; l++) arr[(l*n + i)*s + c] = v; }
+    out.setAttribute(k, new THREE.BufferAttribute(arr, s, A.normalized));
+  }
+  const Q = out.attributes.position, ix = []; let skinN = 0;
+  for (let l = 0; l < K; l++) {
+    for (let i = 0; i < n; i++) { const v = l*n + i, h = l/layers; sh[v] = L[i] > 0 ? h : -1;
+      fu[v*2] = U[i*2]; fu[v*2 + 1] = U[i*2 + 1]; if (l && L[i] > 0) Q.setXYZ(v, P.getX(i) + N.getX(i)*L[i]*h, P.getY(i) + N.getY(i)*L[i]*h - L[i]*h*h*0.25, P.getZ(i) + N.getZ(i)*L[i]*h); }
+    for (let t = 0; t < idx.length; t += 3) { const a = idx[t], b = idx[t + 1], c = idx[t + 2]; if (keep && !keep(a, b, c)) continue; if (l && !(L[a] > 0 && L[b] > 0 && L[c] > 0)) continue; ix.push(l*n + a, l*n + b, l*n + c); }
+    if (!l) skinN = ix.length;
+  }
+  out.userData.skin = skinN; out.userData.n = n;
+  out.setAttribute('aSh', new THREE.BufferAttribute(sh, 1)); out.setAttribute('aFuv', new THREE.BufferAttribute(fu, 2)); out.setIndex(ix);
+  return out;
+}
+const furUV = (x, y, z, nx, ny, nz) => { const a = Math.abs(nx), b = Math.abs(ny), c = Math.abs(nz); return a > b && a > c ? [z, y] : b > c ? [x, z] : [x, y]; };
+const FUR_COL = '#232224';
+// far away you can't see strands, so only the skin is drawn there; and nothing at all when it's well behind the camera
+const furC = new V3(), furD = new V3();
+function furFar(m, near = 8, behind = 5) {
+  m.onBeforeRender = (r, s, cam, g) => {
+    furC.setFromMatrixPosition(cam.matrixWorld); furD.setFromMatrixPosition(m.matrixWorld).sub(furC); const d = furD.length(), e = cam.matrixWorld.elements;
+    const back = furD.x*e[8] + furD.y*e[9] + furD.z*e[10];
+    g.setDrawRange(0, back > behind ? 0 : d > near ? g.userData.skin : Infinity);
+  };
+}
+// ----- hands: each a single smooth model (a round palm, two thick fingers in a V and a chunky thumb), built once by melting rounded
+// shapes together, with bones inside so the fingers curl with grip and trigger. Built in the controller's pose: fingers along its
+// pointing ray. side: -1 left, 1 right -----
+const WRIST_AT = new V3(0, 0.056, 0.003);
+const HAND_F = [0.0163, 0.0163], NF = HAND_F.length, NP = 3 + 2*NF;
+const HAND_J = [-1, 1].map(s => [new V3(0.001, -0.034, s*0.0225), new V3(-0.001, -0.083, s*0.0275), new V3(-0.004, -0.127, s*0.0305)]);
+const HAND_TH = [new V3(0.000, 0.008, -0.026), new V3(-0.004, 0.001, -0.066), new V3(-0.008, -0.0095, -0.094)];
+const HWR_A = new V3(0.001, 0.016, 0.001), HWR_B = new V3(0.001, 0.066, 0.003);
+function segD(px, py, pz, A, B, r, r2 = r) {
+  const bx = B.x - A.x, by = B.y - A.y, bz = B.z - A.z, ax = px - A.x, ay = py - A.y, az = pz - A.z;
+  const t = Math.max(0, Math.min(1, (ax*bx + ay*by + az*bz)/(bx*bx + by*by + bz*bz)));
+  const dx = ax - bx*t, dy = ay - by*t, dz = az - bz*t; return Math.sqrt(dx*dx + dy*dy + dz*dz) - r - (r2 - r)*t;
+}
+function roundD(px, py, pz) { const x = px - 0.001, y = py + 0.01, z = pz - 0.001, a = Math.hypot(x/0.0195, y/0.041, z/0.0465), b = Math.hypot(x/0.00038, y/0.001681, z/0.002162); return b < 1e-6 ? -0.0195 : a*(a - 1)/b; }
+function smin(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0)/k; return Math.min(a, b) - h*h*k*0.25; }
+function handParts(px, py, pz, out) {
+  out[0] = smin(roundD(px, py, pz), segD(px, py, pz, HWR_A, HWR_B, 0.0165, 0.0145), 0.03);
+  for (let f = 0; f < NF; f++) { const J = HAND_J[f], r = HAND_F[f]; out[1 + 2*f] = segD(px, py, pz, J[0], J[1], r*1.12, r); out[2 + 2*f] = segD(px, py, pz, J[1], J[2], r, r*0.8); }
+  out[NP - 2] = segD(px, py, pz, HAND_TH[0], HAND_TH[1], 0.0178, 0.0165); out[NP - 1] = segD(px, py, pz, HAND_TH[1], HAND_TH[2], 0.0165, 0.0142);
+  return out;
+}
+const hpTmp = new Float32Array(NP);
+function handSDF(x, y, z) { const d = handParts(x, y, z, hpTmp); let fing = Infinity; for (let i = 1; i <= 2*NF; i++) fing = Math.min(fing, d[i]); return smin(smin(d[0], Math.min(d[NP - 2], d[NP - 1]), 0.024), fing, 0.017); }
+// the surface where f = 0, as triangles (marching tetrahedra over a grid)
+function polygonize(f, x0, y0, z0, x1, y1, z1, cell) {
+  const nx = Math.ceil((x1 - x0)/cell), ny = Math.ceil((y1 - y0)/cell), nz = Math.ceil((z1 - z0)/cell), sx = nx + 1, sy = ny + 1;
+  const V = new Float32Array(sx*sy*(nz + 1));
+  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) V[(k*sy + j)*sx + i] = f(x0 + i*cell, y0 + j*cell, z0 + k*cell);
+  const C = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
+  const T = [[0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6]];
+  const P = C.map(() => [0, 0, 0]), D = new Float32Array(8), out = [];
+  const cut = (a, b) => { const t = D[a]/(D[a] - D[b]); return [P[a][0] + (P[b][0] - P[a][0])*t, P[a][1] + (P[b][1] - P[a][1])*t, P[a][2] + (P[b][2] - P[a][2])*t]; };
+  const tri = (A, B, Q, ins, outs) => {
+    let dx = 0, dy = 0, dz = 0;
+    for (const o of outs) { dx += P[o][0]/outs.length; dy += P[o][1]/outs.length; dz += P[o][2]/outs.length; }
+    for (const q of ins) { dx -= P[q][0]/ins.length; dy -= P[q][1]/ins.length; dz -= P[q][2]/ins.length; }
+    const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = Q[0] - A[0], vy = Q[1] - A[1], vz = Q[2] - A[2];
+    if ((uy*vz - uz*vy)*dx + (uz*vx - ux*vz)*dy + (ux*vy - uy*vx)*dz < 0) out.push(...A, ...Q, ...B); else out.push(...A, ...B, ...Q);
+  };
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let neg = 0;
+    for (let c = 0; c < 8; c++) { const [a, b, e] = C[c]; P[c][0] = x0 + (i + a)*cell; P[c][1] = y0 + (j + b)*cell; P[c][2] = z0 + (k + e)*cell; D[c] = V[((k + e)*sy + j + b)*sx + i + a]; if (D[c] < 0) neg++; }
+    if (neg === 0 || neg === 8) continue;
+    for (const t of T) {
+      const ins = t.filter(c => D[c] < 0); if (ins.length === 0 || ins.length === 4) continue;
+      const outs = t.filter(c => D[c] >= 0);
+      if (ins.length === 1) tri(cut(ins[0], outs[0]), cut(ins[0], outs[1]), cut(ins[0], outs[2]), ins, outs);
+      else if (ins.length === 3) tri(cut(ins[0], outs[0]), cut(ins[1], outs[0]), cut(ins[2], outs[0]), ins, outs);
+      else { const a = cut(ins[0], outs[0]), b = cut(ins[0], outs[1]), c = cut(ins[1], outs[1]), d = cut(ins[1], outs[0]); tri(a, b, c, ins, outs); tri(a, c, d, ins, outs); }
+    }
+  }
+  return out;
+}
+// fine: your own two hands; coarse: everyone else's (cheaper to draw)
+const HAND_GEO = {};
+function handGeo(side, fine) {
+  const key = side + (fine ? 'f' : 'c'); if (HAND_GEO[key]) return HAND_GEO[key];
+  const raw = (HAND_GEO.raw ||= polygonize(handSDF, -0.042, -0.156, -0.118, 0.034, 0.09, 0.07, 0.003));
+  const q = fine ? 0.0052 : 0.007, map = new Map(), sum = [], idx = [], seen = new Set();
+  const vid = (x, y, z) => { const key = Math.floor(x/q) + ',' + Math.floor(y/q) + ',' + Math.floor(z/q); let i = map.get(key); if (i === undefined) { i = map.size; map.set(key, i); sum.push(0, 0, 0, 0); } sum[i*4] += x; sum[i*4 + 1] += y; sum[i*4 + 2] += z; sum[i*4 + 3]++; return i; };
+  for (let i = 0; i < raw.length; i += 9) {
+    const a = vid(raw[i], raw[i + 1], raw[i + 2]), b = vid(raw[i + 3], raw[i + 4], raw[i + 5]), c = vid(raw[i + 6], raw[i + 7], raw[i + 8]);
+    if (a === b || b === c || a === c) continue; const k = [a, b, c].sort((u, v) => u - v).join(','); if (seen.has(k)) continue; seen.add(k);
+    idx.push(a, side < 0 ? c : b, side < 0 ? b : c);
+  }
+  const pos = new Float32Array(map.size*3);
+  for (let i = 0; i < map.size; i++) { const k = sum[i*4 + 3]; pos[i*3] = sum[i*4]/k*side; pos[i*3 + 1] = sum[i*4 + 1]/k; pos[i*3 + 2] = sum[i*4 + 2]/k; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const n = g.attributes.position.count, P = g.attributes.position, d = new Float32Array(NP), si = new Uint16Array(n*4), sw = new Float32Array(n*4);
+  for (let v = 0; v < n; v++) {
+    handParts(P.getX(v)*side, P.getY(v), P.getZ(v), d);
+    let mn = Infinity; for (let i = 0; i < NP; i++) mn = Math.min(mn, d[i]);
+    const w = Array.from(d, (x, i) => [Math.exp(-(x - mn)/0.003), i]).sort((a, b) => b[0] - a[0]).slice(0, 4), s = w.reduce((t, a) => t + a[0], 0);
+    w.forEach(([ww, i], k) => { si[v*4 + k] = i; sw[v*4 + k] = ww/s; });
+  }
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  return HAND_GEO[key] = furGeo(g, fine ? 4 : 3, (i, x, y) => 0.0046*(1 - 0.5*clamp((-y - 0.05)/0.06, 0, 1))*clamp((0.078 - y)/0.02, 0.15, 1), (x, y, z, nx, ny, nz) => { const r = furUV(x, y, z, nx, ny, nz); return [r[0]*0.9, r[1]*0.36]; });
+}
+function makeHand(mat, side, fine) {
+  const at = v => new V3(v.x*side, v.y, v.z), root = new THREE.Bone(), bones = [root];
+  for (let f = 0; f < NF; f++) { const J = HAND_J[f], a = new THREE.Bone(), b = new THREE.Bone(); a.position.copy(at(J[0])); b.position.copy(at(J[1])).sub(at(J[0])); root.add(a); a.add(b); bones.push(a, b); }
+  const t1 = new THREE.Bone(), t2 = new THREE.Bone(); t1.position.copy(at(HAND_TH[0])); t2.position.copy(at(HAND_TH[1])).sub(at(HAND_TH[0])); root.add(t1); t1.add(t2); bones.push(t1, t2);
+  const m = new THREE.SkinnedMesh(handGeo(side, fine), mat);
+  if (!fine) furFar(m, 5);
+  m.add(root); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(bones)); m.frustumCulled = false;
+  Object.assign(m.userData, { bones, side, cg: 0, ct: 0, cth: 0 });
+  scene.add(m); return m;
+}
+function setHandCurl(m, g, t, th = 0) {
+  const u = m.userData, B = u.bones, s = u.side; u.cg = g; u.ct = t; u.cth = th;
+  B[1].rotation.z = -s*t*1.1; B[2].rotation.z = -s*t*1.3;
+  for (let f = 1; f < NF; f++) { B[1 + 2*f].rotation.z = -s*g*1.15; B[2 + 2*f].rotation.z = -s*g*1.35; }
+  B[NP - 2].rotation.y = s*th*0.5; B[NP - 1].rotation.y = s*th*0.7;
+}
+// the hand points exactly where the controller points (its aiming ray)
+const HAND_FWD = new Q4().setFromAxisAngle(new V3(1, 0, 0), Math.PI/2);
+const handTip = (m, out) => out.set(-0.004*m.userData.side, -0.140, -0.031).multiply(m.scale).applyQuaternion(m.quaternion).add(m.position);
+// ----- arms: two rounded furry halves, shoulder to elbow and elbow to wrist -----
+function segGeo(prof, thin = () => 1) {
+  const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 16); g.computeVertexNormals(); const N = g.attributes.normal;
+  for (let i = 0; i < N.count; i++) { const l = Math.hypot(N.getX(i), N.getZ(i)) || 1; if (l > 0.02) N.setXYZ(i, N.getX(i)/l, 0, N.getZ(i)/l); }
+  return furGeo(g, 5, (i, x, y, z) => Math.hypot(x, z) > 0.012 ? 0.015*thin(y) : 0, (x, y, z) => [Math.atan2(z, x)/(Math.PI*2)*0.33, y*0.4]);
+}
+const UP_GEO = segGeo([[0.001, -0.14], [0.04, -0.1], [0.058, 0], [0.062, 0.2], [0.056, 0.5], [0.048, 0.8], [0.048, 1.0], [0.034, 1.09], [0.001, 1.12]]);
+const FORE_GEO = segGeo([[0.001, -0.12], [0.034, -0.09], [0.047, 0], [0.051, 0.2], [0.047, 0.42], [0.037, 0.68], [0.029, 0.86], [0.025, 0.95], [0.022, 1.0], [0.014, 1.028], [0.001, 1.04]], y => 1 - 0.72*Math.max(0, Math.min(1, (y - 0.35)/0.6)));
+const ARM_UP = 0.36, ARM_FORE = 0.36;
+function makeArm(mat) { const upper = new THREE.Mesh(UP_GEO, mat), fore = new THREE.Mesh(FORE_GEO, mat); upper.frustumCulled = fore.frustumCulled = false; scene.add(upper, fore); return { upper, fore, thick: 1 }; }
+const aD = new V3(), aP = new V3(), aE = new V3();
+function placeSeg(mesh, from, to, thick = 1) { aD.copy(to).sub(from); const len = aD.length(); mesh.position.copy(from); if (len > 1e-6) mesh.quaternion.setFromUnitVectors(Y_UP, aD.divideScalar(len)); mesh.scale.set(thick, Math.max(len, 1e-3), thick); }
+// shoulder S, wrist H, pole: which way the elbow points
+function poseArm(arm, S, H, pole, k = 1) {
+  const d = Math.max(1e-4, S.distanceTo(H)); let a = ARM_UP*k, b = ARM_FORE*k;
+  if (d > a + b) { const s = d/(a + b); a *= s; b *= s; }
+  const cos = clamp((a*a + d*d - b*b)/(2*a*d), -1, 1);
+  aD.copy(H).sub(S).divideScalar(d); aP.copy(pole).addScaledVector(aD, -pole.dot(aD)); if (aP.lengthSq() < 1e-8) aP.set(0, -1, 0); aP.normalize();
+  aE.copy(S).addScaledVector(aD, a*cos).addScaledVector(aP, a*Math.sqrt(1 - cos*cos));
+  placeSeg(arm.upper, S, aE, arm.thick); placeSeg(arm.fore, aE, H, arm.thick);
+}
+const SHOULDER = [new V3(-0.15, -0.21, 0.05), new V3(0.15, -0.21, 0.05)];   // from the head, facing -Z
+const ELBOW = [new V3(-1, -0.6, 0.4), new V3(1, -0.6, 0.4)];                 // elbows out, down and back
+// ----- the body, from player.glb -----
+// The model comes out of its file with every polygon flat. Join up the points that touch so light rolls over it, then split each polygon
+// in four and puff the new points out onto the curve they should have been on. Where the face and chest meet the fur they fall into shadow.
+function roundBody(root) {
+  const L = []; root.traverse(o => { if (o.isMesh && o.geometry.attributes.skinIndex) L.push(o); }); if (!L.length) return;
+  const key = (x, y, z) => Math.round(x*2e3) + ',' + Math.round(y*2e3) + ',' + Math.round(z*2e3), sum = new Map(), owners = new Map(), a = new V3(), b = new V3(), c = new V3(), n = new V3(), e = new V3();
+  const D = L.map((o, oi) => {
+    const g = o.geometry, at = k => g.attributes[k], P = at('position'), I = g.index ? Array.from(g.index.array) : Array.from({ length: P.count }, (_, i) => i), V = [];
+    for (let i = 0; i < P.count; i++) { const w = new Map(); for (let k = 0; k < 4; k++) { const v = at('skinWeight').getComponent(i, k); if (v > 0) { const j = at('skinIndex').getComponent(i, k); w.set(j, (w.get(j) || 0) + v); } } V.push({ p: new V3().fromBufferAttribute(P, i), uv: [at('uv').getX(i), at('uv').getY(i)], w }); V[i].k = key(V[i].p.x, V[i].p.y, V[i].p.z); if (!owners.has(V[i].k)) owners.set(V[i].k, new Set()); owners.get(V[i].k).add(oi); }
+    for (let t = 0; t < I.length; t += 3) { a.copy(V[I[t]].p); b.copy(V[I[t + 1]].p); c.copy(V[I[t + 2]].p); n.copy(b).sub(a).cross(e.copy(c).sub(a)); for (let q = 0; q < 3; q++) { const v = V[I[t + q]], r = V[I[t + (q + 1) % 3]].p, s = V[I[t + (q + 2) % 3]].p, ang = a.copy(r).sub(v.p).angleTo(b.copy(s).sub(v.p)) || 0, N = sum.get(v.k) || new V3(); N.addScaledVector(c.copy(n).normalize(), ang); sum.set(v.k, N); } }
+    return { o, V, I };
+  });
+  for (const N of sum.values()) N.normalize();
+  for (const { o, V, I } of D) {
+    const out = [], ix = [], seen = new Map(), mids = new Map(), fur = o.material.name === 'body';
+    for (const v of V) { v.n = sum.get(v.k); v.rim = !fur && owners.get(v.k).size > 1 ? 1 : 0; }
+    const id = v => { const k = v.k + '|' + v.uv[0].toFixed(4) + ',' + v.uv[1].toFixed(4); let i = seen.get(k); if (i === undefined) { i = out.length; out.push(v); seen.set(k, i); } return i; };
+    const mid = (i, j) => { const k = i < j ? i + '_' + j : j + '_' + i; let r = mids.get(k); if (r !== undefined) return r;
+      const A = out[i], B = out[j], p = new V3().addVectors(A.p, B.p).multiplyScalar(0.5), q = p.clone(); q.addScaledVector(A.n, -0.5*e.copy(p).sub(A.p).dot(A.n)).addScaledVector(B.n, -0.5*e.copy(p).sub(B.p).dot(B.n)); p.lerp(q, 0.8);
+      const w = new Map(); for (const S of [A.w, B.w]) for (const [bb, v] of S) w.set(bb, (w.get(bb) || 0) + v/2);
+      r = out.length; out.push({ p, n: new V3().addVectors(A.n, B.n).normalize(), uv: [(A.uv[0] + B.uv[0])/2, (A.uv[1] + B.uv[1])/2], w, rim: (A.rim + B.rim)/2 }); mids.set(k, r); return r; };
+    for (let t = 0; t < I.length; t += 3) { const i = id(V[I[t]]), j = id(V[I[t + 1]]), k = id(V[I[t + 2]]); if (i === j || j === k || i === k) continue; const x = mid(i, j), y = mid(j, k), z = mid(k, i); ix.push(i, x, z, x, j, y, z, y, k, x, y, z); }
+    const g = new THREE.BufferGeometry(), N = out.length, P = new Float32Array(N*3), M = new Float32Array(N*3), U = new Float32Array(N*2), SI = new Uint16Array(N*4), SW = new Float32Array(N*4), C = new Float32Array(N*3);
+    out.forEach((v, i) => { P.set([v.p.x, v.p.y, v.p.z], i*3); M.set([v.n.x, v.n.y, v.n.z], i*3); U.set(v.uv, i*2); const W = [...v.w].sort((p, q) => q[1] - p[1]).slice(0, 4), T = W.reduce((s, q) => s + q[1], 0) || 1; W.forEach(([bb, w], k) => { SI[i*4 + k] = bb; SW[i*4 + k] = w/T; }); const r = 1 - 0.8*v.rim; C.set([r, r*(1 - 0.06*v.rim), r*(1 - 0.12*v.rim)], i*3); });
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(M, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setAttribute('skinIndex', new THREE.BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4)); if (!fur) g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    g.setIndex(ix); o.geometry = g;
+  }
+}
+new GLTFLoader().load('player.glb', gl => {
+  gl.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.material.side = THREE.DoubleSide; } });
+  try { roundBody(gl.scene); } catch (e) { console.warn('body smoothing', e); }
+  playerTpl = gl.scene; for (const G of PLAYERS) buildBody(G);
+}, undefined, e => console.warn('Player model failed to load', e));
+// the fur on the body, worked out once and shared by everyone (the model's own folded-away arms are left out)
+const FUR_BODY = new Map();
+function furBody(o) {
+  if (FUR_BODY.has(o.geometry)) return FUR_BODY.get(o.geometry);
+  const g = o.geometry, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, B = o.skeleton.bones, arm = new Set(); B.forEach((b, i) => { for (let q = b; q; q = q.parent) if (/^Bone004[LR]/.test(q.name)) arm.add(i); });
+  const isArm = i => { let w = 0; for (let k = 0; k < 4; k++) if (arm.has(SI.getComponent(i, k))) w += SW.getComponent(i, k); return w > 0.6; };
+  const f = furGeo(g, 4, () => 0.075, (x, y, z, nx, ny, nz) => furUV(x, y, z, nx, ny, nz).map(v => v*PK), (a, b, c) => !(isArm(a) && isArm(b) && isArm(c)));
+  FUR_BODY.set(g, f); return f;
+}
+// A suit fits over the same shapes with no fur. aAv: where each point is on a body standing at rest, in metres from the head
+// (that's what the suit is painted by). Worked out once per shape while a body still stands at rest.
+const SUIT_G = new Map();
+function suitGeo(g, rest = null) {
+  let s = SUIT_G.get(g); if (s) return s;
+  const P = g.attributes.position, n = g.userData.n || P.count, a = new Float32Array(P.count*3), v = new V3();
+  for (let i = 0; i < n; i++) { if (rest) rest(i, v); else v.fromBufferAttribute(P, i); a[i*3] = v.x; a[i*3 + 1] = v.y; a[i*3 + 2] = v.z; }
+  s = new THREE.BufferGeometry(); for (const k in g.attributes) if (k !== 'aSh' && k !== 'aFuv' && k !== 'color') s.setAttribute(k, g.attributes[k]);
+  s.setAttribute('aAv', new THREE.BufferAttribute(a, 3)); if (g.index) s.setIndex(g.userData.skin ? Array.from(g.index.array.slice(0, g.userData.skin)) : g.index);
+  s.boundingSphere = new THREE.Sphere(new V3(), 10); SUIT_G.set(g, s); return s;
+}
+// ----- painting a suit: one shader for every hero, the hero and their suit's colours are uniforms -----
+// part: 0 the body (and its chest patch), 1 the face, 2 upper arm, 3 forearm, 4 hand. Style: which hero (see SUIT_STYLE); 20: street clothes
+const SUIT_STYLE = { ms: 1, tj: 2, hn: 3, bp: 4, cs: 5, rx: 6, sw: 7, cx: 8, fb: 9, sl: 10 };
+const SUIT_GLSL = `
+float sSeg(vec2 q, vec2 a, vec2 b, float w0, float w1) { vec2 d = b - a; float h = clamp(dot(q - a, d)/dot(d, d), 0.0, 1.0); return length(q - a - d*h) - mix(w0, w1, h); }
+float sBolt(vec2 q) { return min(sSeg(q, vec2(-0.026, 0.076), vec2(0.008, 0.002), 0.004, 0.015), sSeg(q, vec2(-0.009, 0.010), vec2(0.026, -0.078), 0.015, 0.0)); }
+float sStar(vec2 p, float r) { const vec2 k1 = vec2(0.809016994, -0.587785252); const vec2 k2 = vec2(-k1.x, k1.y); p.x = abs(p.x); p -= 2.0*max(dot(k1, p), 0.0)*k1; p -= 2.0*max(dot(k2, p), 0.0)*k2; p.x = abs(p.x); p.y -= r; vec2 ba = 0.42*vec2(-k1.y, k1.x) - vec2(0.0, 1.0); float h = clamp(dot(p, ba)/dot(ba, ba), 0.0, r); return length(p - ba*h)*sign(p.y*ba.x - p.x*ba.y); }
+float sDiamond(vec2 q, vec2 r) { q = abs(q); return (q.x/r.x + q.y/r.y - 1.0)*min(r.x, r.y)*0.7; }
+float sShield(vec2 q) { float top = q.y - 0.045; float sides = abs(q.x)*1.15 - 0.055 + max(0.0, -q.y)*0.55; return max(top, max(sides, -q.y - 0.07)); }
+`;
+// p: where on the body (metres from the head, facing -z). Sets c (colour), lit (how much it glows), a (0: not painted here)
+const SUIT_PAINT = {
+  body: `
+  bool head = p.y > -0.125, front = p.z < 0.0; vec2 q = p.xy - vec2(0.0, -0.285); float ang = atan(p.x, p.z);
+  if (s == 20) {   // street clothes: a top over the fur (the head and below the hem show the fur)
+    if (head || p.y < -0.56) a = 0.0; c = c1; float tp = uTop;
+    if (p.y > -0.155 && front && abs(p.x) < 0.07 + (tp > 5.5 ? 0.0 : 0.0)) c = c1*0.7;                                                 // collar
+    if (tp < 0.5 && front && abs(q.x) < 0.07 && q.y < -0.09 && q.y > -0.17) c = c1*0.8;                                                  // HOODIE: the pocket
+    if (tp < 0.5 && !front && p.y > -0.2) c = c1*0.85;                                                                                  //   and the hood at the back
+    if (tp > 1.5 && tp < 3.5 && front && abs(p.x) < 0.018) c = tp < 2.5 ? c2 : c3;                                                      // JACKET / DENIM: open down the front
+    if (tp > 2.5 && tp < 3.5 && (abs(abs(p.x) - 0.07) < 0.004 || abs(p.y + 0.24) < 0.004)) c = c1*0.6;                                  //   denim seams
+    if (tp > 3.5 && tp < 4.5 && front && abs(p.x) < 0.065 - (p.y + 0.14)*0.25 && p.y > -0.36) { c = abs(p.x) < 0.012 ? c3 : c2; }       // BLAZER: lapels over a shirt
+    if (tp > 4.5 && tp < 5.5 && front && abs(p.x) < 0.01) c = c3;                                                                       // TRACK TOP: a zip
+    if (tp > 5.5 && tp < 6.5 && p.y < -0.5) c = c1*(0.75 + 0.25*step(0.5, fract(ang*14.0)));                                            // SWEATER: a ribbed hem
+    if (tp > 6.5 && front && p.y > -0.2 && abs(p.x) < 0.09) a = 0.0;                                                                    // TANK: a scoop neck
+    return;
+  }
+  c = c1;
+  if (s == 1) {   // MILLISECOND: scarlet, a gold bolt through a dark diamond, a lightning belt
+    if (head) { c = c1; } else {
+      float ax = abs(p.x); if (ax > 0.115) c = c1*0.6; if (abs(ax - 0.115) < 0.0018) { c = c3; lit = 0.25; }
+      float zz = abs(fract(ang*1.9) - 0.5)*0.05; if (abs(p.y + 0.505 - zz) < 0.0085) { c = c3; lit = 0.3; }
+      if (front) { float r = (abs(q.x)*1.05 + abs(q.y)*0.82)*0.94; if (r < 0.062) { c = r > 0.056 ? c3 : c2; lit = r > 0.056 ? 0.3 : 0.0; } float b = sBolt(q); if (b < 0.0) { c = mix(c3, vec3(1.0, 0.85, 0.35), 0.4); lit = 0.45; } }
+    }
+  } else if (s == 2) {   // SKYTHREAD: red over the head, chest and shoulders, blue down the sides; a net of fine dark threads on the red
+    float rd = 1.0; if (!head) { bool side = abs(p.x) > 0.075 + max(0.0, -p.y - 0.36)*0.4 && p.y < -0.2; if (side || p.y < -0.47) rd = 0.0; }
+    c = rd > 0.5 ? c1 : c2;
+    if (rd > 0.5) { vec2 o = head ? vec2(0.0, -0.01) : vec2(0.0, -0.285); vec2 w = vec2(p.x, p.y) - o; float r = length(w) + (front ? 0.0 : 0.04), th = atan(w.x, w.y);
+      float spokes = abs(fract(th*12.0/6.2832) - 0.5)*r*6.2832/12.0, rings = abs(fract(r*28.0 + 0.5*abs(fract(th*12.0/6.2832) - 0.5)) - 0.5)/28.0;
+      if (spokes < 0.0011 || rings < 0.0009) c = c3; }
+    if (front && !head) { vec2 e = q; float st = sStar(e*vec2(1.0, 1.0), 0.03); if (st < 0.0) c = c3; }
+  } else if (s == 3) {   // HIGHNOON: blue, a gold-rimmed shield with a gold sun, a red band and a gold belt at the waist; dark hair
+    if (head) c = c3; else {
+      if (p.y < -0.49) c = c2; if (abs(p.y + 0.49) < 0.012) { c = vec3(0.95, 0.74, 0.18); lit = 0.15; }
+      if (front) { float sh = sShield(q); if (sh < 0.0) { c = sh > -0.006 ? vec3(0.95, 0.74, 0.18) : c2; lit = sh > -0.006 ? 0.2 : 0.0; float sun = length(q - vec2(0.0, -0.005)); float ray = abs(fract(atan(q.x, q.y - 0.005)*8.0/6.2832) - 0.5); if (sun < 0.018 || (sun < 0.034 && ray < 0.18)) { c = vec3(1.0, 0.78, 0.2); lit = 0.35; } } }
+    }
+  } else if (s == 4) {   // LUMEN: emerald front, black shoulders and sides, a glowing lamp-ring on the chest; dark hair
+    if (head) c = c3; else {
+      if (abs(p.x) > 0.1 || p.y > -0.18 || p.y < -0.5) c = c2;
+      if (front && abs(p.x) < 0.1 && p.y > -0.18 && p.y < -0.16) c = c2;
+      if (front) { float r = length(q); if (abs(r - 0.04) < 0.007) { c = c4; lit = 0.9; } if (r < 0.03 && abs(q.x) < 0.006) { c = c4; lit = 0.9; } if (abs(r - 0.052) < 0.003) c = c2; }
+    }
+  } else if (s == 5) {   // BRUTEFORCE: no suit at all. Green, with torn purple shorts at the waist
+    c = c1; if (head && p.y > 0.06 && p.z > -0.08) c = c3;
+    if (!head && p.y < -0.46 + 0.018*abs(fract(ang*3.1) - 0.5)*2.0) c = c2;
+    if (!head && abs(p.y + 0.46) < 0.006) c = c2*0.6;
+  } else if (s == 6) {   // REACTOR: crimson plates and gold, seamed like armour, a glowing core in the chest
+    c = c1; if (!head) { if (front && p.y < -0.33 && abs(p.x) < 0.09) c = c2; if (abs(p.x) > 0.105 && p.y > -0.4) c = c2*0.9; }
+    if (head && front && p.z < -0.11 && p.y < 0.07) c = c2;
+    float seam = min(abs(fract(p.y*14.0) - 0.5), abs(fract(ang*2.5) - 0.5)*0.6); if (seam < 0.03) c *= 0.55;
+    if (front && !head) { float r = length(q - vec2(0.0, 0.0)); if (r < 0.026) { c = c4; lit = 1.3; } else if (r < 0.034) c = vec3(0.4); }
+  } else if (s == 7) {   // STORMWARDEN: dark armour with two rows of silver discs, a silver helm
+    c = c1; if (head && p.y > 0.03) c = c3; if (head && p.y <= 0.03) c = c2*0.0 + vec3(0.92, 0.78, 0.45);
+    if (!head && front) { vec2 d = vec2(abs(q.x) - 0.055, mod(q.y + 0.2, 0.075) - 0.0375); float r = length(d); if (r < 0.022 && q.y < 0.04 && q.y > -0.2) { c = c3*(0.8 + 0.4*(1.0 - r/0.022)); lit = 0.1; } }
+    if (!head && p.y < -0.48) c = c1*0.6;
+  } else if (s == 8) {   // CINDERSKULL: a black leather jacket, studs and a chain across it; the head is a bare skull
+    if (head) { c = vec3(0.86, 0.82, 0.72); } else {
+      c = c1; if (front && abs(p.x + (p.y + 0.3)*0.15) < 0.006) c = c3;
+      float ch = abs(p.y + 0.28 - p.x*0.9); if (front && ch < 0.012) { c = c3*(0.6 + 0.4*step(0.5, fract(p.x*40.0))); lit = 0.05; }
+      if (p.y > -0.2 && abs(fract(ang*4.0) - 0.5) < 0.06 && abs(p.y + 0.17) < 0.012) c = c3;
+    }
+  } else if (s == 9) {   // FERALBLADE: amber, a dark mask that sweeps up into points, dark stripes slashing down the sides
+    c = c1; if (head) { if (p.y > 0.0 && abs(p.x) < 0.12 && front) c = c2; } else {
+      if (abs(p.x) > 0.07 && p.y > -0.47) { float stp = fract((p.y + abs(p.x)*0.8)*16.0); if (stp < 0.35 && abs(p.x) > 0.09) c = c2; else c = c1; }
+      if (p.y < -0.47) c = c2; if (abs(p.y + 0.47) < 0.012) c = c3;
+      if (front) { float r = sDiamond(q - vec2(0.0, -0.17), vec2(0.03, 0.022)); if (r < 0.0) c = c3; }
+    }
+  } else if (s == 10) {   // SIGHTLINE: navy, gold straps over the shoulders, a gold belt with a round buckle
+    c = c1; if (!head) { if (abs(abs(p.x) - 0.06) < 0.012 && p.y > -0.47) c = c3; if (abs(p.y + 0.47) < 0.014) c = c3; if (front) { float r = length(p.xy - vec2(0.0, -0.47)); if (r < 0.026) { c = c3*0.7; if (abs(p.y + 0.47) < 0.004 && abs(p.x) < 0.016) { c = c4; lit = 0.8; } } } }
+  }`,
+  face: `
+  vec3 sk = c; float ey = p.y - 0.015, ex = abs(p.x) - 0.045; c = sk;
+  if (s == 1) { if (p.y > -0.035) c = c1; }                                                                                      // a cowl to the nose
+  else if (s == 2) { c = c1; float e = length(vec2(ex*0.9 - ey*0.25, ey*1.3)); if (e < 0.034) c = e > 0.028 ? c3 : vec3(0.95); }  // a full mask, big white eyes
+  else if (s == 4) { if (abs(ey) < 0.028 && abs(p.x) < 0.11) c = c1; if (length(vec2(ex, ey)) < 0.014) { c = c4; lit = 1.0; } }    // a mask across the eyes, glowing white
+  else if (s == 5) { c = sk*vec3(0.55, 1.05, 0.5) + c1*0.25; }                                                                  // green skin
+  else if (s == 6) { c = c2; float slit = max(abs(ey) - 0.006, ex*ex - 0.0004); if (abs(ey) < 0.007 && abs(ex) < 0.02) { c = c4; lit = 1.2; } if (abs(p.y + 0.06) < 0.003 && abs(p.x) < 0.03) c = c2*0.4; }   // a gold faceplate, glowing slits
+  else if (s == 8) { c = vec3(0.86, 0.82, 0.72); float e = length(vec2(ex, ey + 0.005)); if (e < 0.026) { c = vec3(0.02); if (e < 0.01) { c = c4; lit = 1.5; } } if (abs(p.x) < 0.012 && p.y < -0.015 && p.y > -0.04) c = vec3(0.05); if (p.y < -0.055 && p.y > -0.08 && fract(p.x*90.0) < 0.2) c = vec3(0.1); }   // a skull
+  else if (s == 9) { if (p.y > -0.03) { c = c2; float e = length(vec2(ex*0.8, ey*1.6)); if (e < 0.02) c = vec3(0.95); } }      // a dark mask, white eyes
+  else if (s == 10) { if (p.y > 0.04) c = c1; }                                                                                  // a cowl (the visor sits over the eyes)
+  else if (s == 20) { a = 0.0; }`,
+  up: `
+  c = c1;
+  if (s == 20) { if (uTop > 6.5) a = 0.0; if (uTop > 4.5 && uTop < 5.5 && abs(fract(atan(p.x, p.z)/6.2832 + 0.25) - 0.5) < 0.05) c = c3; if (uTop > 0.5 && uTop < 1.5 && p.y > 0.4) a = 0.0; return; }
+  if (s == 1) { if (abs(p.y - 0.1) < 0.008) { c = c3; lit = 0.25; } }
+  else if (s == 2) { if (p.z > 0.02) c = c2; }
+  else if (s == 4 || s == 10) { c = s == 4 ? c2 : c1; }
+  else if (s == 6) { c = p.y < 0.5 ? c2 : c1; if (abs(fract(p.y*5.0) - 0.5) < 0.04) c *= 0.55; }
+  else if (s == 7) { c = vec3(0.45, 0.47, 0.5)*(0.8 + 0.3*step(0.5, fract(p.y*30.0 + step(0.5, fract(atan(p.x, p.z)*3.0))*0.5))); }
+  else if (s == 9) { c = c2; if (abs(p.x) > 0.03 && fract(p.y*6.0) < 0.3) c = c1; }`,
+  fore: `
+  c = c1;
+  if (s == 20) { if (uTop > 6.5 || uTop > 0.5 && uTop < 1.5) a = 0.0; if (p.y > 0.86) c = c1*0.7; return; }
+  if (s == 1) { float zz = abs(fract(atan(p.x, p.z)*1.6) - 0.5)*0.12; if (p.y > 0.6 - zz) c = c1*0.5; if (abs(p.y - 0.6 + zz) < 0.02) { c = c3; lit = 0.35; } }
+  else if (s == 2) { if (p.z > 0.02) c = c2; }
+  else if (s == 3) { if (p.y > 0.85) c = c2; }
+  else if (s == 4) { c = p.y > 0.55 ? vec3(0.95) : c1; }
+  else if (s == 6) { c = c1; if (p.y > 0.6) c = c2; if (abs(fract(p.y*5.0) - 0.5) < 0.04) c *= 0.55; }
+  else if (s == 7) { c = c1*0.7; if (abs(p.y - 0.6) < 0.03) c = c3; }
+  else if (s == 8) { c = c1; if (abs(p.y - 0.82) < 0.025) c = c3; }
+  else if (s == 9) { c = c1; if (p.y > 0.7) c = c2; }
+  else if (s == 10) { if (p.y > 0.6) c = c3; }`,
+  hand: `
+  c = c1;
+  if (s == 20) { a = 0.0; return; }
+  if (s == 1) { c = c1*0.55; if (p.y > 0.014 && p.y < 0.02) { c = c3; lit = 0.35; } }
+  else if (s == 3) c = c1;
+  else if (s == 4) c = vec3(0.95);
+  else if (s == 5) c = c1;
+  else if (s == 6) { c = c1; if (length(vec2(p.x*float(1), p.z) - vec2(0.0, 0.0)) < 0.018 && p.y < -0.0 && p.y > -0.05 && abs(p.x) > 0.01) { c = c4; lit = 1.0; } }
+  else if (s == 7 || s == 8) c = c1*0.35 + vec3(0.03);
+  else if (s == 9) c = c2;
+  else if (s == 10) c = c3;`,
+};
+function suitMat(part, U) {
+  const name = ['body', 'face', 'up', 'fore', 'hand'][part];
+  const m = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
+  m.customProgramCacheKey = () => 'suit' + part;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'attribute vec3 aAv;\nvarying vec3 vAv;\nuniform float uInfl;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAv = aAv; transformed += normalize(objectNormal)*uInfl;');
+    sh.fragmentShader = 'uniform sampler2D uFur;\nuniform float uS, uTop, uT;\nuniform vec3 uC1, uC2, uC3, uC4;\nvarying vec3 vAv;\nvec3 suitLit;\n' + SUIT_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 p = vAv; int s = int(uS + 0.5); float lit = 0.0, a = 1.0; vec3 c1 = uC1, c2 = uC2, c3 = uC3, c4 = uC4, c = diffuseColor.rgb;
+  for (int once = 0; once < 1; once++) { ${SUIT_PAINT[name].replace(/return;/g, 'break;')} }
+  if (a < 0.5) discard;
+  float gr = texture2D(uFur, vec2(p.x + p.z, p.y)*7.0).r; c *= 0.86 + 0.28*gr; diffuseColor.rgb = c; suitLit = c*lit; }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += suitLit + diffuseColor.rgb*0.1;');
+  };
+  return m;
+}
+function suitUniforms() { return { uFur: { value: FUR_TEX }, uS: { value: 1 }, uTop: { value: 0 }, uT: { value: 0 }, uInfl: { value: 0 }, uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() }, uC3: { value: new THREE.Color() }, uC4: { value: new THREE.Color() } }; }
+// ----- accessories: small things worn on the head, the body or the hands (built once, shared) -----
+const ACC = (() => {
+  const fin = (() => { const s = new THREE.Shape(); [[0, -0.02], [0.062, 0.0], [0.056, 0.016], [0.15, 0.062], [0.04, 0.034], [0.046, 0.02], [0, 0.016]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 }).translate(0, 0, -0.003); })();
+  const wing = (() => { const s = new THREE.Shape(); [[0, 0], [0.05, 0.02], [0.11, 0.09], [0.07, 0.07], [0.09, 0.11], [0.04, 0.07], [0.05, 0.1], [0.0, 0.05]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: false }).translate(0, 0, -0.003); })();
+  const ear = (() => { const s = new THREE.Shape(); [[0, 0], [0.04, 0.0], [0.11, 0.12], [0.02, 0.05]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: false }).translate(0, 0, -0.006); })();
+  const blade = new THREE.BoxGeometry(0.006, 0.17, 0.014).translate(0, -0.085, 0); { const P = blade.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) < -0.16) { P.setZ(i, P.getZ(i)*0.1); } }
+  const claws = mergeGeometries([-0.02, 0, 0.02].map(z => blade.clone().translate(0, -0.12, z)));
+  return { fin, wing, ear, claws,
+    visor: new THREE.TorusGeometry(0.14, 0.022, 6, 24, Math.PI*0.75).rotateX(Math.PI/2).rotateY(Math.PI*0.125 + Math.PI/2).scale(1, 0.9, 1.05),
+    spike: new THREE.ConeGeometry(0.018, 0.07, 5), ring: new THREE.TorusGeometry(0.019, 0.006, 6, 14),
+    cap: mergeGeometries([new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI*2, 0, Math.PI*0.42).toNonIndexed(), new THREE.CylinderGeometry(0.15, 0.15, 0.008, 16, 1, false, Math.PI*0.75, Math.PI*0.5).translate(0, 0.02, 0).scale(1, 1, 1.35).toNonIndexed()]),
+    beanie: new THREE.SphereGeometry(0.152, 14, 8, 0, Math.PI*2, 0, Math.PI*0.5).scale(1, 1.08, 1),
+    phones: mergeGeometries([new THREE.TorusGeometry(0.155, 0.012, 6, 20, Math.PI).toNonIndexed(), ...[-1, 1].map(s => new THREE.CylinderGeometry(0.04, 0.04, 0.03, 12).rotateZ(Math.PI/2).translate(s*0.15, 0, 0).toNonIndexed())]),
+    bucket: mergeGeometries([new THREE.CylinderGeometry(0.12, 0.15, 0.09, 16).toNonIndexed(), new THREE.CylinderGeometry(0.21, 0.21, 0.006, 18).translate(0, -0.045, 0).toNonIndexed()]),
+    glasses: mergeGeometries([...[-1, 1].map(s => new THREE.TorusGeometry(0.03, 0.005, 5, 14).translate(s*0.046, 0, 0).toNonIndexed()), new THREE.BoxGeometry(0.03, 0.005, 0.005).toNonIndexed()]),
+    shades: mergeGeometries([...[-1, 1].map(s => new THREE.CircleGeometry(0.032, 14).translate(s*0.046, 0, 0).toNonIndexed()), new THREE.BoxGeometry(0.03, 0.006, 0.005).toNonIndexed()]),
+  };
+})();
+const CLAW_MAT = new THREE.MeshLambertMaterial({ color: '#d8dde4', emissive: '#30343a' });
+// ----- making one -----
+function makePlayer(opts = {}) {
+  const U = suitUniforms(), fine = !!opts.self;
+  const fur = furPatch(new THREE.MeshLambertMaterial({ color: FUR_COL, emissive: '#6a6a70', emissiveIntensity: 0.3 }), 2.4);
+  const M = { fur, suit: [0, 1, 2, 3, 4].map(k => suitMat(k, U)), top: suitMat(0, { ...U, uInfl: { value: 0.085 } }), accA: new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide }), accB: new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide }), glow: new THREE.MeshBasicMaterial({ color: '#ff3040' }) };
+  M.top.customProgramCacheKey = () => 'suit0top';
+  const root = new THREE.Group(), headG = new THREE.Group(), accBody = new THREE.Group(); root.add(headG, accBody); scene.add(root);
+  const G = { root, headG, accBody, U, M, self: fine, look: null, body: null, k: 1, yaw: 0,
+    arms: [makeArm(fur), makeArm(fur)], hands: [makeHand(fur, -1, fine), makeHand(fur, 1, fine)], claws: [], hammer: null, cape: null,
+    wp: [], wq: [], wind: null, limbs: true, shown: true, P: null };
+  G.wp[BI.chest] = new V3(); G.wq[BI.chest] = new Q4(); G.wq[BI.hips] = new Q4();
+  for (const i of [0, 1]) { const c = new THREE.Mesh(ACC.claws, CLAW_MAT); c.position.x = (i ? 1 : -1)*0.02; c.visible = false; G.hands[i].add(c); G.claws.push(c); }
+  PLAYERS.add(G); buildBody(G); return G;
+}
+function disposePlayer(G) {
+  PLAYERS.delete(G); scene.remove(G.root); for (const a of G.arms) scene.remove(a.upper, a.fore); for (const h of G.hands) scene.remove(h); if (G.cape) scene.remove(G.cape.mesh);
+}
+function buildBody(G) {
+  if (!playerTpl) return; if (G.body) G.root.remove(G.body);
+  const m = SkeletonUtils.clone(playerTpl), meshes = [];
+  m.traverse(o => {
+    if (o.isMesh) { const std = o.material, kind = std.name; o.userData.kind = kind;
+      if (kind === 'body') { o.geometry = furBody(o); o.material = G.M.fur; if (!G.self) furFar(o, 6); }
+      else { o.material = new THREE.MeshLambertMaterial({ name: kind, map: std.map, vertexColors: !!o.geometry.attributes.color }); if (kind === 'face') G.M.faceMap = std.map; }
+      meshes.push(o); }
+    if (o.isBone && /^Bone004[LR]/.test(o.name)) o.scale.setScalar(0.001);   // fold the model's own arms away
+  });
+  // the model faces +Z with its head centre 0.05 up and 0.1 forward of its origin: turn it to face -Z, head at the origin
+  m.scale.setScalar(PK); m.rotation.y = Math.PI; m.position.set(0, -0.05*PK, 0.1*PK);
+  G.root.add(m); G.body = m; G.meshes = meshes;
+  // the neck bone: everything above it is the head
+  const q0 = G.root.quaternion.clone(), p0 = G.root.position.clone(), s0 = G.root.scale.clone(); G.root.position.set(0, 0, 0); G.root.quaternion.identity(); G.root.scale.setScalar(1);
+  let hbn = null; m.traverse(o => { if (o.isBone && /^Bone003_\d+$/.test(o.name)) hbn = o; });
+  G.root.updateMatrixWorld(true); const gi = G.root.matrixWorld.clone().invert();
+  if (hbn) { const Qp = new Q4(); new THREE.Matrix4().multiplyMatrices(gi, hbn.parent.matrixWorld).decompose(new V3(), Qp, new V3()); G.headBone = hbn; G.hb = { L0: hbn.quaternion.clone(), Qp, QpInv: Qp.clone().invert(), N: new V3().setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(gi, hbn.matrixWorld)) }; }
+  // the suit's shapes, painted by where each point is on a body standing at rest
+  for (const o of meshes) { if (SUIT_G.has(o.userData.f0g || o.geometry)) continue; o.skeleton.update(); const src = o.geometry; suitGeo(src, (i, v) => { o.getVertexPosition(i, v); G.root.worldToLocal(o.localToWorld(v)); }); }
+  // a second skin for street clothes, worn over the fur
+  G.topMeshes = meshes.filter(o => o.userData.kind !== 'face').map(o => { const t = new THREE.SkinnedMesh(suitGeo(o.geometry), G.M.top); t.bind(o.skeleton, o.bindMatrix); t.frustumCulled = false; t.visible = false; o.parent.add(t); return t; });
+  G.root.position.copy(p0); G.root.quaternion.copy(q0); G.root.scale.copy(s0);
+  if (G.look) dressPlayer(G, G.look, true);
+}
+// swap a mesh between its own shape and material (fur) and a suit's
+function dressMesh(o, suitM) {
+  const u = o.userData; if (!u.f0) u.f0 = { g: o.geometry, m: o.material, b: o.onBeforeRender };
+  if (!suitM) { o.geometry = u.f0.g; o.material = u.f0.m; o.onBeforeRender = u.f0.b; return; }
+  o.geometry = suitGeo(u.f0.g); o.material = suitM; o.onBeforeRender = () => {};
+}
+const SUIT_FACE_MAT = new WeakMap();
+// look: { suit: bool, hero, c1, c2, c3, c4, cape, capeIn, fur, top, topC, hat, hatC, glasses }
+function dressPlayer(G, L, force) {
+  const same = !force && G.look && JSON.stringify(G.look) === JSON.stringify(L); G.look = L; if (same) return;
+  const U = G.U, M = G.M, st = L.suit ? (SUIT_STYLE[L.hero] || 1) : 20;
+  U.uS.value = st; U.uC1.value.set(L.c1 || '#888'); U.uC2.value.set(L.c2 || '#444'); U.uC3.value.set(L.c3 || '#ddd'); U.uC4.value.set(L.c4 || '#fff'); U.uTop.value = L.top || 0;
+  M.fur.emissive.set(L.fur || '#6a6a70');
+  // the body
+  if (G.meshes) for (const o of G.meshes) {
+    const kind = o.userData.kind;
+    if (!L.suit) { dressMesh(o, null); continue; }
+    if (kind === 'face') { let fm = M.faceSuit; if (!fm) { fm = M.faceSuit = suitMat(1, U); fm.map = M.faceMap; } dressMesh(o, fm); }
+    else dressMesh(o, M.suit[0]);
+  }
+  for (const t of G.topMeshes || []) t.visible = !L.suit && L.top >= 0;
+  // arms and hands: the suit, or sleeves over fur
+  const anySl = !L.suit && L.top >= 0 && L.top !== 7, longSl = anySl && L.top !== 1;
+  for (const a of G.arms) { dressMesh(a.upper, L.suit || anySl ? M.suit[2] : null); dressMesh(a.fore, L.suit || longSl ? M.suit[3] : null); a.thick = L.hero === 'cs' && L.suit ? 1.35 : 1; }
+  for (const h of G.hands) dressMesh(h, L.suit ? M.suit[4] : null);
+  G.k = L.suit && L.hero === 'cs' ? 1.14 : 1; G.root.scale.setScalar(G.k);
+  // things worn
+  for (const g of [G.headG, G.accBody]) while (g.children.length) g.remove(g.children[0]);
+  M.accA.color.set(L.c3 || '#ddd'); M.accA.emissive?.set?.('#000'); M.accB.color.set(L.c2 || '#444'); M.glow.color.set(L.c4 || '#ff3040');
+  const put = (geo, mat, g, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.setScalar(s); g.add(o); return o; };
+  if (L.suit) {
+    if (L.hero === 'ms') for (const s of [-1, 1]) for (const k of [0, 1]) put(ACC.fin, M.accA, G.headG, s*0.148 + 0.003, 0.05 - k*0.05, -0.01, 0, -Math.PI/2, 0, k ? 0.75 : 1);
+    if (L.hero === 'sw') for (const s of [-1, 1]) put(ACC.wing, M.accA, G.headG, s*0.145, 0.05, 0.0, 0, -Math.PI/2, 0, 1.15);
+    if (L.hero === 'fb') for (const s of [-1, 1]) put(ACC.ear, M.accB, G.headG, s*0.1, 0.07, -0.04, 0, -Math.PI/2, 0, 1);
+    if (L.hero === 'sl') put(ACC.visor, M.glow, G.headG, 0, 0.015, -0.008);
+    if (L.hero === 'cx') for (const s of [-1, 1]) for (const k of [0, 1, 2]) { const o = put(ACC.spike, M.accA, G.accBody, s*(0.13 + k*0.012), -0.17 - k*0.01, -0.02 + k*0.04); o.rotation.z = -s*1.0; }
+    if (L.hero === 'bp') { const r = put(ACC.ring, M.glow, G.hands[1], 0.0, -0.058, -0.025, Math.PI/2, 0, 0); r.userData.acc = 1; }
+  } else {
+    if (L.hat) { const o = put(ACC[L.hat], M.accB, G.headG, 0, L.hat === 'phones' ? 0.02 : L.hat === 'bucket' ? 0.1 : 0.04, L.hat === 'phones' ? 0.01 : 0.01); M.accB.color.set(L.hatC || '#333'); }
+    if (L.glasses) put(ACC[L.glasses], L.glasses === 'shades' ? M.glow : M.accA, G.headG, 0, 0.015, -0.168);
+    if (L.glasses === 'shades') M.glow.color.set('#0a0a0e'); else if (L.glasses) M.accA.color.set('#1a1a1a');
+  }
+  for (const h of G.hands) for (const c of [...h.children]) if (c.userData.acc && !(L.suit && L.hero === 'bp')) h.remove(c);
+  // a cape
+  if (L.suit && L.cape) { if (!G.cape) G.cape = makeCape(G); G.cape.mat.color.set(L.cape); G.cape.mat2.color.set(L.capeIn || L.cape); G.cape.mesh.visible = true; G.cape.init = false; } else if (G.cape) G.cape.mesh.visible = false;
+}
+// ----- posing: from the head (where and which way), the hands, and how fast -----
+// P: { head, hq, hand[2], handQ[2] (the controller's own rotation), grip[2], trig[2], vel, fly }
+const nkE = new THREE.Euler(), nkQ = new Q4(), nkV = new V3(), lnQ = new Q4(), plS = new V3(), plW = new V3(), plE = new V3(), plQ = new Q4();
+function posePlayer(G, P, dt) {
+  const R = G.root; R.position.copy(P.head);
+  nkE.setFromQuaternion(P.hq, 'YXZ'); const yaw = nkE.y, pitch = nkE.x, roll = nkE.z;
+  // the body turns to follow the head, a moment behind (never more than 50 degrees off), and leans with it
+  let d = Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)); G.yaw += d*(1 - Math.exp(-5*dt));
+  let rel = Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)); if (Math.abs(rel) > 0.87) { G.yaw += rel - Math.sign(rel)*0.87; rel = Math.sign(rel)*0.87; }
+  const q = 1 - Math.exp(-9*dt), p = clamp(pitch, -1.35, 1.1), r = clamp(roll, -1.2, 1.2), fly = P.fly ? 1 : 0;
+  const wantP = fly ? -1.25 : clamp(p < 0 ? p*0.8 : p*0.45, -1.05, 0.4);
+  G.leanP = (G.leanP ?? 0) + (wantP - (G.leanP ?? 0))*q; G.leanR = (G.leanR ?? 0) + (clamp(r*0.85, -0.9, 0.9) - (G.leanR ?? 0))*q;
+  R.rotation.order = 'YXZ'; R.rotation.set(G.leanP, G.yaw, G.leanR);
+  nkE.set(p, G.yaw + rel, r, 'YXZ'); const hrel = nkQ.copy(R.quaternion).invert().multiply(lnQ.setFromEuler(nkE));
+  if (G.headBone && G.hb) G.headBone.quaternion.copy(G.hb.QpInv).multiply(hrel).multiply(G.hb.Qp).multiply(G.hb.L0);
+  { const N = G.hb?.N || nkV.set(0, 0, 0); G.headG.quaternion.copy(hrel); G.headG.position.copy(N).sub(plW.copy(N).applyQuaternion(hrel)); }
+  R.updateMatrixWorld(true);
+  // the hands, and the arms reaching for them from the shoulders
+  for (const i of [0, 1]) {
+    const h = G.hands[i]; h.position.copy(P.hand[i]); h.quaternion.copy(P.handQ[i]).multiply(HAND_FWD); h.scale.setScalar(G.k);
+    const u = h.userData, k = Math.min(1, dt*20), g = P.grip?.[i] || 0, t = P.trig?.[i] || 0; setHandCurl(h, u.cg + (g - u.cg)*k, u.ct + (t - u.ct)*k, 0);
+    h.updateMatrixWorld(); h.localToWorld(plW.copy(WRIST_AT));
+    plS.copy(SHOULDER[i]).multiplyScalar(G.k).applyQuaternion(R.quaternion).add(P.head); plE.copy(ELBOW[i]).applyQuaternion(R.quaternion);
+    poseArm(G.arms[i], plS, plW, plE, G.k);
+  }
+  // where the cape hangs from
+  G.wq[BI.chest].copy(R.quaternion); G.wq[BI.hips].copy(R.quaternion); G.wp[BI.chest].set(0, -0.33*G.k, 0.0).applyQuaternion(R.quaternion).add(P.head);
+  if (G.cape && G.cape.mesh.visible) capeTick(G, dt);
+  // the claws come out with the grip (FERALBLADE)
+  const clawsOn = !!(G.look?.suit && G.look.hero === 'fb' && P.claws); for (const i of [0, 1]) G.claws[i].visible = clawsOn && (P.grip?.[i] || 0) > 0.5;
+}
+// what can be seen: the body (head, body, cape, things worn) and the limbs (arms and hands)
+function showPlayer(G, body, limbs) {
+  G.root.visible = body; if (G.cape) G.cape.mesh.visible = body && !!G.look?.suit && !!G.look?.cape;
+  for (const a of G.arms) { a.upper.visible = a.fore.visible = limbs; } for (const h of G.hands) h.visible = limbs;
+}
+
 // ===== 45-looks.js =====
 // =====================================================================================================================
 // ---------- the heroes of Cape Calloway, their suits, and everyone's street clothes ----------
+// Ten heroes, each with three suits (lv: the renown level that unlocks it). c1 the main colour, c2 the second, c3 trim, c4 what glows.
+// How each suit is painted onto the body is in 42-player.js (SUIT_PAINT).
 // =====================================================================================================================
-// lv: the renown level that unlocks a suit
 const HEROES = [
-  { id: 'ms', name: 'MILLISECOND', power: 'SUPER SPEED', col: '#e8342a', blurb: 'Your arm pushes fling you further and faster than anyone: push off the ground and walls like a gorilla, at a speed nobody can follow. Punch both fists forward (grips held) to DASH.',
-    suits: [
-      { n: 'REDLINE', lv: 1, c1: '#c41e26', c2: '#f2c21b', c3: '#f2c21b', pat: 3, emblem: 'bolt', embC: '#f2c21b', embBg: '#7a0e12', head: 'cowl', mask: 2, maskC: '#c41e26', gloves: 1, boots: 1, belt: 1, beltC: '#f2c21b' },
-      { n: 'NIGHT SHIFT', lv: 4, c1: '#15171c', c2: '#2be0ff', c3: '#2be0ff', pat: 4, patGlow: 0.9, emblem: 'bolt', embC: '#2be0ff', embGlow: 1, head: 'cowl', mask: 2, maskC: '#15171c', gloves: 1, boots: 1, lensC: '#2be0ff' },
-      { n: 'RETRO RACER', lv: 8, c1: '#f4efe4', c2: '#ef7a1a', c3: '#3a3a3a', pat: 2, emblem: 'bolt', embC: '#ef7a1a', head: 'goggle', hair: 'S', hairC: '#3a2312', lensC: '#ffb040', gloves: 1, boots: 1, belt: 1 } ] },
-  { id: 'tj', name: 'TETHERJACK', power: 'SWING LINES', col: '#1f8fd6', blurb: 'Point a hand and pull the trigger to fire a line. Hold it to swing; pull the grip as well to reel in. Flick both palms forward to fire a NET.',
-    suits: [
-      { n: 'HARBOR BLUE', lv: 1, c1: '#0f3f8a', c2: '#20c0c8', c3: '#0b2350', pat: 1, emblem: 'hook', embC: '#20c0c8', head: 'helm', gearC: '#0f3f8a', lensC: '#e8fbff', gloves: 1, boots: 1, gaunt: 1 },
-      { n: 'RIGGER', lv: 4, c1: '#e0761c', c2: '#3a3f44', c3: '#24282c', pat: 5, emblem: 'hook', embC: '#24282c', head: 'goggle', hair: 'B', hairC: '#1a1210', lensC: '#9ae8ff', gloves: 1, boots: 1, gaunt: 1, belt: 1, pads: 1, gearC: '#3a3f44' },
-      { n: 'MIDNIGHT LINE', lv: 8, c1: '#2a1450', c2: '#d23cff', c3: '#120a22', pat: 4, patGlow: 0.6, emblem: 'hook', embC: '#d23cff', embGlow: 1, head: 'helm', gearC: '#120a22', lensC: '#d23cff', gloves: 1, boots: 1, gaunt: 1 } ] },
-  { id: 'hn', name: 'HIGHNOON', power: 'FLIGHT', col: '#f0b020', blurb: 'Hold both triggers and push your fists the way you want to fly. Hold one palm out and squeeze the grip for a SOLAR BEAM. Clap for a blinding FLASH.',
-    suits: [
-      { n: 'DAYBREAK', lv: 1, c1: '#f5f1e6', c2: '#e2a412', c3: '#e2a412', pat: 3, emblem: 'sun', embC: '#e2a412', embBg: '#8a1a14', cape: '#b3201c', capeIn: '#e2a412', hair: 'S', hairC: '#d8b060', boots: 1, belt: 1, beltC: '#e2a412' },
-      { n: 'ECLIPSE', lv: 4, c1: '#121212', c2: '#ff7a14', c3: '#ff7a14', pat: 4, patGlow: 0.8, emblem: 'sun', embC: '#ff7a14', embGlow: 1.2, cape: '#141414', capeIn: '#ff7a14', mask: 1, maskC: '#121212', hair: 'S', hairC: '#121212', boots: 1 },
-      { n: 'SOLSTICE', lv: 8, c1: '#8ed0ff', c2: '#ffffff', c3: '#f0c040', pat: 5, emblem: 'sun', embC: '#f0c040', cape: '#ffffff', capeIn: '#8ed0ff', hair: 'L', hairC: '#f0d890', boots: 1, gloves: 1 } ] },
-  { id: 'bp', name: 'BLUEPRINT', power: 'HARD-LIGHT CONSTRUCTS', col: '#2aa0ff', blurb: 'Hold the trigger and draw in the air: let go and it is built from solid light. A straight line is a BRIDGE, an upward stroke a rising PLATFORM, a downward stroke a WALL, a circle a SHIELD, a zigzag a HAMMER, a quick jab a flying FIST.',
-    suits: [
-      { n: 'DRAFTING', lv: 1, c1: '#123a7a', c2: '#3ad0ff', c3: '#0a1c3c', pat: 4, patGlow: 1, emblem: 'cube', embC: '#3ad0ff', embGlow: 1.4, mask: 1, maskC: '#0a1c3c', hair: 'S', hairC: '#2a1a10', gloves: 1, boots: 1, lensC: '#3ad0ff' },
-      { n: 'GREENLIGHT', lv: 4, c1: '#0d2a18', c2: '#3aff8a', c3: '#0a1a10', pat: 4, patGlow: 1, emblem: 'cube', embC: '#3aff8a', embGlow: 1.4, mask: 1, maskC: '#0a1a10', hair: 'B', hairC: '#0e0a08', gloves: 1, boots: 1, lensC: '#3aff8a' },
-      { n: 'ULTRAVIOLET', lv: 8, c1: '#f0eef8', c2: '#8a3aff', c3: '#2a1050', pat: 4, patGlow: 1, emblem: 'cube', embC: '#8a3aff', embGlow: 1.4, head: 'helm', gearC: '#f0eef8', lensC: '#b080ff', gloves: 1, boots: 1 } ] },
-  { id: 'cs', name: 'CORNERSTONE', power: 'SUPER STRENGTH', col: '#a8743a', blurb: 'Squeeze the grip on anything heavy (a car, a dumpster, a girder) to lift it, and throw it. Raise both fists and bring them down to SLAM the ground. Crouch and spring up for a SUPER LEAP. Clap for a THUNDERCLAP.',
-    suits: [
-      { n: 'BEDROCK', lv: 1, c1: '#6a5a4a', c2: '#d88a2a', c3: '#3a3028', pat: 5, emblem: 'stone', embC: '#d88a2a', head: '', hair: 'S', hairC: '#1a1410', mask: 1, maskC: '#3a3028', gloves: 1, boots: 1, gaunt: 1, pads: 1, belt: 1, gearC: '#3a3028' },
-      { n: 'GRANITE', lv: 4, c1: '#2e3238', c2: '#ff5a1a', c3: '#1a1c20', pat: 4, patGlow: 0.7, emblem: 'stone', embC: '#ff5a1a', embGlow: 1, head: 'helm', gearC: '#2e3238', lensC: '#ff7a3a', gloves: 1, boots: 1, gaunt: 1, pads: 1 },
-      { n: 'MONUMENT', lv: 8, c1: '#ece6da', c2: '#c8a040', c3: '#8a7040', pat: 3, emblem: 'stone', embC: '#c8a040', cape: '#5a1a1a', capeIn: '#c8a040', hair: 'S', hairC: '#ece6da', gloves: 1, boots: 1, gaunt: 1, pads: 1, belt: 1, beltC: '#c8a040' } ] },
-  { id: 'hw', name: 'HUSHWING', power: 'GLIDE & GADGETS', col: '#5a6470', blurb: 'Jump off anything high and spread your arms to GLIDE (tilt to steer, dive to speed up). Pull the trigger to fire a GRAPPLE that yanks you to where it lands. Throw a SMOKE pellet with a flick of the grip hand.',
-    suits: [
-      { n: 'NOCTURNE', lv: 1, c1: '#2a2d33', c2: '#16181c', c3: '#16181c', pat: 5, emblem: 'wing', embC: '#d8dde4', head: 'cowl', mask: 2, maskC: '#2a2d33', cape: '#16181c', capeIn: '#2a2d33', gloves: 1, boots: 1, gaunt: 1, belt: 1, beltC: '#c8a030' },
-      { n: 'ASH', lv: 4, c1: '#8a8e94', c2: '#2a2c30', c3: '#2a2c30', pat: 1, emblem: 'wing', embC: '#f0d040', embBg: '#2a2c30', head: 'cowl', mask: 2, maskC: '#8a8e94', cape: '#2a2c30', capeIn: '#2a2c30', gloves: 1, boots: 1, gaunt: 1, belt: 1, beltC: '#f0d040' },
-      { n: 'CRIMSON NIGHT', lv: 8, c1: '#5a0e14', c2: '#120a0a', c3: '#120a0a', pat: 2, emblem: 'wing', embC: '#ff3a2a', embGlow: 0.8, head: 'cowl', mask: 2, maskC: '#5a0e14', cape: '#120a0a', capeIn: '#5a0e14', gloves: 1, boots: 1, gaunt: 1, lensC: '#ff3a2a' } ] },
+  { id: 'ms', name: 'MILLISECOND', power: 'SUPER SPEED', col: '#e8342a', blurb: 'Your arm pushes fling you further and faster than anyone: push off the ground and walls at a speed nobody can follow. Punch both fists forward (grips held) to DASH.',
+    suits: [{ n: 'SCARLET', lv: 1, c1: '#b81c22', c2: '#2a0608', c3: '#f2c21b' }, { n: 'NIGHT SHIFT', lv: 4, c1: '#1a1c22', c2: '#0a0a10', c3: '#2be0ff' }, { n: 'GOLDRUSH', lv: 8, c1: '#d8a016', c2: '#5a1010', c3: '#c41e26' }] },
+  { id: 'tj', name: 'SKYTHREAD', power: 'SWING LINES', col: '#d6283a', blurb: 'Point a hand and pull the trigger to shoot a line. Hold it to swing; squeeze the grip as well to reel in. Flick both open palms forward to throw a NET.',
+    suits: [{ n: 'CLASSIC', lv: 1, c1: '#c8202c', c2: '#1a3a9a', c3: '#141418' }, { n: 'SHADOW SILK', lv: 4, c1: '#1a1a1e', c2: '#1a1a1e', c3: '#e8e8e8' }, { n: 'CRIMSON GOLD', lv: 8, c1: '#8a0e1a', c2: '#d8a020', c3: '#f0d060' }] },
+  { id: 'hn', name: 'HIGHNOON', power: 'FLIGHT & HEAT VISION', col: '#2a5ad8', blurb: 'Hold both triggers and push your fists the way you want to fly. Squeeze both grips with your hands down at your sides and look at something: HEAT VISION. Cup both hands at your mouth: FREEZE BREATH. Clap: a blinding FLASH.',
+    suits: [{ n: 'DAYSTAR', lv: 1, c1: '#1f4fbf', c2: '#c8202a', c3: '#141418', cape: '#b3201c', capeIn: '#8a1814' }, { n: 'MIDNIGHT SUN', lv: 4, c1: '#17181e', c2: '#9a9aa4', c3: '#141418', cape: '#141418', capeIn: '#2a2a30' }, { n: 'SOLAR FLARE', lv: 8, c1: '#f2efe6', c2: '#e2a412', c3: '#d8b060', cape: '#e2a412', capeIn: '#f2efe6' }] },
+  { id: 'bp', name: 'LUMEN', power: 'LIGHT CONSTRUCTS', col: '#2ad06a', blurb: 'Hold the trigger and draw in the air: let go and it is built from solid light. A straight line is a BRIDGE, an upward stroke a rising PLATFORM, a downward stroke a WALL, a circle a SHIELD, a zigzag a HAMMER, a quick jab a flying FIST.',
+    suits: [{ n: 'EMERALD', lv: 1, c1: '#12a04a', c2: '#101412', c3: '#2a1a10', c4: '#d8ffe4', g: '#3aff8a' }, { n: 'AMBER WATCH', lv: 4, c1: '#e09a12', c2: '#141010', c3: '#2a1a10', c4: '#fff0b0', g: '#ffb020' }, { n: 'VIOLET', lv: 8, c1: '#7a2ad8', c2: '#120a1c', c3: '#d8d0e8', c4: '#f0d8ff', g: '#b060ff' }] },
+  { id: 'cs', name: 'BRUTEFORCE', power: 'SUPER STRENGTH', col: '#4aa83a', blurb: 'Squeeze the grip on anything heavy (a car, a dumpster, a girder) to lift it, and throw it. Raise both fists and bring them down to SLAM the ground. Crouch and spring up for a SUPER LEAP. Clap for a THUNDERCLAP.',
+    suits: [{ n: 'GAMMA', lv: 1, c1: '#5aa83a', c2: '#5a2a7a', c3: '#1a2a14' }, { n: 'GREYSTONE', lv: 4, c1: '#8a8a8e', c2: '#2a2a30', c3: '#202024' }, { n: 'CRIMSON RAGE', lv: 8, c1: '#c8403a', c2: '#2a2a2a', c3: '#2a0a0a' }] },
+  { id: 'rx', name: 'REACTOR', power: 'ARMOUR & REPULSORS', col: '#d8a020', blurb: 'Hold both triggers and push your hands the way you want to fly on your thrusters. Hold one open hand out and pull its trigger: a REPULSOR blast from your palm. Squeeze both grips with your fists at your chest: CHEST BEAM.',
+    suits: [{ n: 'CRIMSON MK I', lv: 1, c1: '#a8141c', c2: '#d8a020', c3: '#d0d0d0', c4: '#c8f4ff' }, { n: 'STEALTH MK II', lv: 4, c1: '#2a2e36', c2: '#5a6070', c3: '#808890', c4: '#ff5030' }, { n: 'SILVER MK III', lv: 8, c1: '#b8bcc4', c2: '#3a4a8a', c3: '#e0e0e0', c4: '#ffffff' }] },
+  { id: 'sw', name: 'STORMWARDEN', power: 'HAMMER & LIGHTNING', col: '#6ab0ff', blurb: 'Squeeze the right grip to call your HAMMER to your hand. Swing hard and let go to THROW it; squeeze again and it flies back. Raise it above your head and pull the trigger to call LIGHTNING down where you look. Hold the trigger with the hammer out in front and it pulls you through the air.',
+    suits: [{ n: 'THUNDERHEAD', lv: 1, c1: '#1c2230', c2: '#b3201c', c3: '#c8ccd4', cape: '#b3201c', capeIn: '#7a1410' }, { n: 'TEMPEST', lv: 4, c1: '#3a3f48', c2: '#1a1a1a', c3: '#d8b040', cape: '#1a1a1a', capeIn: '#3a3f48' }, { n: 'AURORA', lv: 8, c1: '#e8eaf0', c2: '#2a6a5a', c3: '#8ae0ff', cape: '#2a6a5a', capeIn: '#1a4a3a' }] },
+  { id: 'cx', name: 'CINDERSKULL', power: 'HELLFIRE', col: '#ff6a1a', blurb: 'Your head is a burning skull. Pull a trigger and swing that arm to lash out with a flaming CHAIN. Hold an open hand out and squeeze its grip to pour out HELLFIRE.',
+    suits: [{ n: 'ROADBURN', lv: 1, c1: '#141414', c2: '#2a2a2a', c3: '#c8ccd4', c4: '#ff7a1a' }, { n: 'BLUEFLAME', lv: 4, c1: '#101828', c2: '#1a2a40', c3: '#9aa8c0', c4: '#40a0ff' }, { n: 'BRIMSTONE', lv: 8, c1: '#3a1a10', c2: '#5a2a14', c3: '#d8a040', c4: '#ff2a10' }] },
+  { id: 'fb', name: 'FERALBLADE', power: 'CLAWS & HEALING', col: '#f0c020', blurb: 'Squeeze a grip and your CLAWS come out: punches slash for three times the damage. You HEAL faster than anyone. Raise both clawed fists above your head and ROAR: everyone near you is stunned, and you hit twice as hard for a while.',
+    suits: [{ n: 'WILDCAT', lv: 1, c1: '#e8b818', c2: '#1a2a6a', c3: '#c8202a' }, { n: 'TIMBER', lv: 4, c1: '#8a5a2a', c2: '#3a2410', c3: '#d8b060' }, { n: 'WINTER', lv: 8, c1: '#d8dde4', c2: '#1a1c22', c3: '#6ad0ff' }] },
+  { id: 'sl', name: 'SIGHTLINE', power: 'OPTIC BLASTS', col: '#e8203a', blurb: 'Touch the side of your visor with a hand and pull that trigger: an OPTIC BLAST shoots where you look and bounces off what it hits. Both hands at your visor and both triggers: a WIDE BLAST. Blast the ground under you to launch yourself up.',
+    suits: [{ n: 'VANGUARD', lv: 1, c1: '#1a2a6a', c3: '#e8c020', c4: '#ff2030' }, { n: 'SENTRY', lv: 4, c1: '#2a2a2e', c3: '#d8d8d8', c4: '#ff2030' }, { n: 'DAWN', lv: 8, c1: '#e8e4da', c3: '#1a2a6a', c4: '#ff5020' }] },
 ];
 const HERO_BY = Object.fromEntries(HEROES.map(h => [h.id, h]));
-// ----- street clothes: put together at the wardrobe, piece by piece -----
+// ----- street clothes: put together at the wardrobe, piece by piece. A top over your fur, a hat, glasses, and the colour of your fur -----
 const WARD = {
+  top: [['HOODIE', 0, '#3a4a6a'], ['HOODIE', 0, '#7a2a2a'], ['TEE', 1, '#e8e4da'], ['TEE', 1, '#2a2a2a'], ['JACKET', 2, '#5a3a24'], ['DENIM', 3, '#4a6a9a'], ['BLAZER', 4, '#22262e'], ['TRACK TOP', 5, '#1a6a4a'], ['SWEATER', 6, '#c8a040'], ['TANK', 7, '#e86a4a'], ['NO TOP', -1, '#000000']],
+  hat: [['', 'NO HAT'], ['cap', 'CAP'], ['beanie', 'BEANIE'], ['phones', 'HEADPHONES'], ['bucket', 'BUCKET HAT']],
+  hatC: ['#1a1a1e', '#c4392e', '#2a4ab0', '#e8e4da', '#2a6a3a', '#e0a020', '#7a3a8a'],
+  glasses: [['', 'NO GLASSES'], ['glasses', 'GLASSES'], ['shades', 'SUNGLASSES']],
+  fur: ['#6a6a70', '#7a4a2a', '#2a2224', '#b88a50', '#d8d4cc', '#c0602a', '#4a6a9a', '#8a3a8a'],
+};
+const civDefault = () => ({ top: Math.floor(Math.random()*10), hat: Math.floor(Math.random()*WARD.hat.length), hatC: Math.floor(Math.random()*WARD.hatC.length), glasses: Math.random() < 0.3 ? 1 + Math.floor(Math.random()*2) : 0, fur: Math.floor(Math.random()*4) });
+const wardOf = (list, i) => list[((i | 0) % list.length + list.length) % list.length];
+function civLook(c) {
+  const t = wardOf(WARD.top, c.top);
+  return { suit: false, fur: wardOf(WARD.fur, c.fur), top: t[1], c1: t[2], c2: '#efebe2', c3: '#c8c8c8', hat: wardOf(WARD.hat, c.hat)[0], hatC: wardOf(WARD.hatC, c.hatC), glasses: wardOf(WARD.glasses, c.glasses)[0] };
+}
+function heroLook(heroId, suitIx) {
+  const H = HERO_BY[heroId] || HEROES[0], S = H.suits[suitIx] || H.suits[0];
+  return { suit: true, hero: H.id, c1: S.c1, c2: S.c2 || S.c1, c3: S.c3 || '#dddddd', c4: S.c4 || '#ffffff', cape: S.cape || null, capeIn: S.capeIn || null };
+}
+// ----- the people of the city (not players): the crowd, the crooks, the people you rescue. Ordinary people, with legs -----
+const HUMAN = {
   skin: ['#f1c9a5', '#e0ac7e', '#c68a62', '#a4683f', '#7a4a2a', '#53321e'],
   hair: [['S', 'SHORT'], ['L', 'LONG'], ['B', 'BUN'], ['', 'BUZZ'], ['cap', 'CAP']],
   hairC: ['#1a1210', '#3a2312', '#6a4020', '#b8823a', '#e0c070', '#9a9a9a', '#b03a2a', '#2a4ab0'],
@@ -1638,15 +2173,10 @@ const WARD = {
   legs: [['JEANS', '#3a4a6a'], ['CHINOS', '#b8a070'], ['BLACK JEANS', '#202024'], ['SLACKS', '#3a3a40'], ['SHORTS', '#6a7a4a'], ['TRACK PANTS', '#1a1a1a']],
   shoes: ['#e8e8e8', '#202020', '#7a4a2a', '#c83a2a', '#3a6ad0'],
 };
-const civDefault = () => ({ skin: Math.floor(Math.random()*WARD.skin.length), hair: Math.floor(Math.random()*4), hairC: Math.floor(Math.random()*5), top: Math.floor(Math.random()*WARD.top.length), legs: Math.floor(Math.random()*4), shoes: Math.floor(Math.random()*WARD.shoes.length) });
-function civLook(c) {
-  const t = WARD.top[c.top % WARD.top.length], l = WARD.legs[c.legs % WARD.legs.length], h = WARD.hair[c.hair % WARD.hair.length];
-  return { suit: false, skin: WARD.skin[c.skin % WARD.skin.length], hair: h[0] === 'cap' ? 'S' : h[0], head: h[0] === 'cap' ? 'cap' : '', gearC: t[1], hairC: WARD.hairC[c.hairC % WARD.hairC.length],
-    c1: t[1], c2: l[1], c3: WARD.shoes[c.shoes % WARD.shoes.length], sleeves: t[0] === 'TEE' ? 'short' : t[0] === 'TANK' ? false : true, shorts: l[0] === 'SHORTS', pat: t[0] === 'TRACK TOP' ? 3 : t[0] === 'DENIM' ? 0 : 0, c2b: '#e8e8e8' };
-}
-function heroLook(heroId, suitIx, skin) {
-  const H = HERO_BY[heroId] || HEROES[0], S = H.suits[suitIx] || H.suits[0];
-  return { suit: true, skin: skin || '#c68a62', ...S, c2b: S.c2 };
+function humanLook(c) {
+  const t = HUMAN.top[c.top % HUMAN.top.length], l = HUMAN.legs[c.legs % HUMAN.legs.length], h = HUMAN.hair[c.hair % HUMAN.hair.length];
+  return { suit: false, skin: HUMAN.skin[c.skin % HUMAN.skin.length], hair: h[0] === 'cap' ? 'S' : h[0], head: h[0] === 'cap' ? 'cap' : '', gearC: t[1], hairC: HUMAN.hairC[c.hairC % HUMAN.hairC.length],
+    c1: t[1], c2: l[1], c3: HUMAN.shoes[c.shoes % HUMAN.shoes.length], sleeves: t[0] === 'TEE' ? 'short' : t[0] === 'TANK' ? false : true, shorts: l[0] === 'SHORTS', pat: 0, c2b: '#e8e8e8' };
 }
 
 // ===== 50-fx.js =====
@@ -1743,7 +2273,7 @@ const levelOf = xp => { let L = 1; while (L < MAX_LEVEL && xp >= xpFor(L + 1)) L
 const ME = {
   hero: HERO_BY[stored('cc_hero')] ? stored('cc_hero') : 'ms',
   suits: storedJSON('cc_suits', {}),                // which suit each hero last wore
-  civ: storedJSON('cc_civ', null) || civDefault(),
+  civ: (c => c && 'fur' in c ? c : civDefault())(storedJSON('cc_civ', null)),
   suited: false, xp: +stored('cc_renown') || 0, hp: 100, hpT: 0, ko: 0,
   heat: +stored('cc_heat') || 0, known: stored('cc_known') === '1',   // how much the city suspects you, and whether your secret is out
   home: -1, stand: 1.6, saves: +stored('cc_saves') || 0,
@@ -1752,9 +2282,9 @@ store('cc_civ', JSON.stringify(ME.civ));
 const myLevel = () => levelOf(ME.xp);
 const suitOf = h => clamp(ME.suits[h] | 0, 0, 2);
 const suitUnlocked = (h, i) => myLevel() >= HERO_BY[h].suits[i].lv || isOwner || isAdmin;
-function myLook() { return ME.suited ? heroLook(ME.hero, suitOf(ME.hero), WARD.skin[ME.civ.skin % WARD.skin.length]) : civLook(ME.civ); }
-let SELF = null;
-function dressSelf() { if (!SELF) SELF = makeAvatar({ self: true }); dressAvatar(SELF, myLook()); netProfile?.(); }
+function myLook() { return ME.suited ? heroLook(ME.hero, suitOf(ME.hero)) : civLook(ME.civ); }
+let SELF = null;   // your own body (see 42-player.js): in first person you see only its arms and hands
+function dressSelf() { if (!SELF) SELF = makePlayer({ self: true }); dressPlayer(SELF, myLook()); netProfile?.(); }
 function gainXP(n, why) {
   const L0 = myLevel(); ME.xp += Math.round(n); store('cc_renown', String(ME.xp)); const L1 = myLevel();
   notify('+' + Math.round(n) + ' RENOWN' + (why ? ' · ' + why : ''), 'xp');
@@ -1765,7 +2295,7 @@ const levelPerk = L => L % 4 === 0 ? 'A new suit for every hero is waiting in yo
 const powerK = () => 1 + (myLevel() - 1)*0.045;   // everything a bit stronger every level
 // ----- getting hurt, and getting back up -----
 function hurtMe(n, from) {
-  if (ME.ko || n <= 0 || ME.atHome) return; if (CON?.shieldBlocks?.(from)) return;
+  if (ME.ko || n <= 0 || ME.atHome) return; if (CON?.shieldBlocks?.(from)) return; if (ME.hero === 'fb' && ME.suited) n *= 0.6;   // (FERALBLADE shrugs a lot of it off)
   ME.hp = Math.max(0, ME.hp - n); ME.hpT = 0; rumble(0.8, 90); sfx('hurt'); watchDirty = true;
   if (ME.hp <= 0) knockedOut();
 }
@@ -1773,7 +2303,7 @@ function knockedOut() {
   ME.ko = 3; notify('You were knocked out. You wake up at home.', 'bad'); sfx('ko');
   setTimeout(() => { ME.hp = 100; ME.ko = 0; goHome(); watchDirty = true; }, 2500);
 }
-onTick(20, dt => { ME.hpT += dt; if (ME.hpT > 4 && ME.hp < 100) { ME.hp = Math.min(100, ME.hp + dt*(6 + myLevel()*0.4)); if ((ME.hp | 0) % 10 === 0) watchDirty = true; } });
+onTick(20, dt => { ME.hpT += dt; const heal = ME.hero === 'fb' && ME.suited; if (ME.hpT > (heal ? 0.8 : 4) && ME.hp < 100) { ME.hp = Math.min(100, ME.hp + dt*(heal ? 30 : 6 + myLevel()*0.4)); if ((ME.hp | 0) % 10 === 0) watchDirty = true; } });
 // ----- suiting up: grab your shirt with both hands at your chest and pull it open -----
 const SU = { armed: 0, gap0: 0, t: 0, cool: 0 };
 const chestPt = new V3(), headFwd = new V3(), headRight = new V3();
@@ -1812,7 +2342,7 @@ function punchTick() {
   for (const h of hands) {
     if (!(h.grip > 0.5) || !h.ctrl) continue; const sp = h.vel.length(); if (sp < 2.2) continue;
     for (const T of TARGETS) { if (!T.alive || hitCool.get(T) > performance.now()) continue; if (h.pos.distanceTo(T.p) < T.r + 0.18) {
-      hitCool.set(T, performance.now() + 300); const k = ME.hero === 'cs' ? 3 : 1; T.onHit(sp*7*k*powerK(), h.vel.clone().setLength(Math.min(40, sp*2.2*k)), 'punch'); pulse(h, 1, 60); sfx('punch', h.pos); burst(h.pos, '#ffe6a0', 10, 3, 0.05, 0.3, 4); reveal('power'); } }
+      hitCool.set(T, performance.now() + 300); const claw = ME.hero === 'fb' && PW.claws, k = (ME.hero === 'cs' ? 3 : claw ? 3 : 1)*(PW.berserk > 0 ? 2 : 1); T.onHit(sp*7*k*powerK(), h.vel.clone().setLength(Math.min(40, sp*2.2*Math.min(k, 3))), claw ? 'slash' : 'punch'); pulse(h, 1, 60); sfx('punch', h.pos); burst(h.pos, claw ? '#e8eef4' : '#ffe6a0', claw ? 18 : 10, claw ? 5 : 3, 0.05, 0.3, 4); reveal('power'); } }
   }
 }
 
@@ -1822,7 +2352,7 @@ function punchTick() {
 // Everyone gets around like a gorilla: pushing off the ground and walls with their arms. A power never replaces that. It makes the
 // pushes stronger, or takes over only while you're holding it (a line, flight, a glide), and hands you straight back to your arms.
 // =====================================================================================================================
-const PW = { line: [null, null], fly: false, flySp: 0, beamT: 0, heat: 0, glide: false, zip: null, clapCool: 0, dashCool: 0, slamUp: 0, crouchT: 0, draw: [null, null], held: [null, null], trail: 0 };
+const PW = { line: [null, null], fly: false, flySp: 0, beamT: 0, heat: 0, glide: false, zip: null, clapCool: 0, dashCool: 0, slamUp: 0, crouchT: 0, draw: [null, null], held: [null, null], trail: 0, claws: false, berserk: 0, ham: 'away', swFly: false };
 let fxOut = () => {};   // (set by the network: tells everyone else what your powers just did)
 // which way your hand points (the controller's aiming ray)
 const aimQ = new Q4();
@@ -1841,7 +2371,7 @@ function bodyTick() {
   BODY.jumpK = 1; BODY.maxJump = MAX_JUMP; BODY.grav = 1; BODY.deskK = 1;
   if (ME.hero === 'ms') { BODY.jumpK = suited ? 1.45 : 1.25; BODY.maxJump = (suited ? 13 : 9)*k; BODY.deskK = suited ? 3.5*k : 2; }   // the speedster: flings like nobody else
   else if (ME.hero === 'cs') { BODY.jumpK = 1.2; BODY.maxJump = 8.5*k; }                                                           // strength: big pushes
-  else if (ME.hero === 'hw') { BODY.jumpK = 1.1; BODY.maxJump = 7.5; }
+  else if (ME.hero === 'fb') { BODY.jumpK = 1.15; BODY.maxJump = 8; }                                                             // the feral one: a big pounce
   else { BODY.jumpK = 1.08; BODY.maxJump = 7.2; }
 }
 // =====================================================================================================================
@@ -1894,9 +2424,9 @@ function tjTick(dt) {
 }
 // =====================================================================================================================
 // HIGHNOON: hold BOTH triggers and push your fists the way you want to fly (further out = faster; hands in = hover).
-// Let go of the triggers and you're back on your arms. Palm out + grip: SOLAR BEAM. Clap: FLASH.
+// Grips squeezed with your hands down at your sides: HEAT VISION where you look. Hands cupped at your mouth: FREEZE BREATH. Clap: FLASH.
 // =====================================================================================================================
-const beamMesh = makeBeam('#ffd060', 0.09), beamCore = makeBeam('#ffffff', 0.035);
+const beamMesh = makeBeam('#ffd060', 0.09), beamCore = makeBeam('#ffffff', 0.035), beam2Mesh = makeBeam('#ffd060', 0.09);
 function hnFly(dt) {
   headWorld(tA); tB.set(0, 0, 0); let ext = 0;
   if (mode === 'vr') { for (const h of hands) { tC.copy(h.pos).sub(tA); ext += tC.length()/2; tB.add(tC); } tB.normalize(); }
@@ -1905,29 +2435,48 @@ function hnFly(dt) {
   tC.copy(tB).multiplyScalar(want); vel.lerp(tC, 1 - Math.exp(-(want > 1 ? 2.2 : 4)*dt));
   PW.flySp = vel.length(); grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
   storeVelocities(dt); for (const h of hands) { h.wasTouch = false; if (h.ctrl) curHand(h, h.last); }
-  if (PW.flySp > 10 && Math.random() < 0.6) { headWorld(tA); spark(tA.addScaledVector(tB, -0.6).addScaledVector(Y_UP, -0.8), _fxv.copy(vel).multiplyScalar(-0.1), '#fff0c0', 0.06, 0.4); }
+  if (PW.flySp > 10 && Math.random() < 0.6) { headWorld(tA); spark(tA.addScaledVector(tB, -0.6).addScaledVector(Y_UP, -0.8), _fxv.copy(vel).multiplyScalar(-0.1), ME.hero === 'rx' ? '#c8f0ff' : '#fff0c0', 0.06, 0.4); }
+  if (ME.hero === 'rx') for (const h of hands) if (Math.random() < 0.8) spark(h.pos, _fxv.copy(tB).multiplyScalar(-6).add(_r3()), Math.random() < 0.5 ? '#ffffff' : heroGlow(), 0.05, 0.25);
   if (PW.flySp > 3) reveal('power');
   return true;
 }
-function hnTick(dt) {
-  const vrFly = mode === 'vr' && hands[0].trig > 0.6 && hands[1].trig > 0.6;
-  const was = PW.fly; PW.fly = vrFly || (mode === 'desk' && DESK.fly && ME.hero === 'hn');
+function flyCheck(on) {
+  const was = PW.fly; PW.fly = on;
   if (PW.fly && !was) { sfx('takeoff'); fxOut('fly', { on: 1 }); } if (!PW.fly && was) { PW.flySp = 0; fxOut('fly', { on: 0 }); }
-  // the beam: one hand held out, palm forward, gripping (or E on a computer)
-  headWorld(tD); let bh = -1;
-  if (mode === 'vr') for (const i of [0, 1]) { const h = hands[i]; if (h.grip > 0.6 && h.trig < 0.3 && h.pos.distanceTo(tD) > 0.5) bh = i; }
-  const deskBeam = mode === 'desk' && DESK.keys.has('KeyE');
-  PW.heat = Math.max(0, PW.heat - dt*0.35);
-  if ((bh >= 0 || deskBeam) && PW.heat < 1) {
-    const o = bh >= 0 ? hands[bh].pos.clone() : hands[1].pos.clone(), d = bh >= 0 ? handAim(hands[bh], tA).clone() : lookDir(tA).clone();
-    const r = rayCast(o, d, 80), end = r ? r.p.clone() : o.clone().addScaledVector(d, 80);
-    setBeam(beamMesh, o, end, 0.07 + Math.random()*0.03); setBeam(beamCore, o, end); PW.heat += dt*0.28;
-    hurtRay(o, d, o.distanceTo(end), 0.5, 12*powerK(), 'beam');
-    if (r) { burst(r.p, '#ffb030', 3, 4, 0.08, 0.4, 3); if (Math.random() < 0.3) puff(r.p, _fxv.set(0, 1, 0), '#3a3430', 0.5, 1.6, 0.4); CITY_U.uHeat.value.set(r.p.x, r.p.y, r.p.z, 2.5); }
-    if (!PW.beamOn) { PW.beamOn = true; sfx('beam'); fxOut('beam', { on: 1 }); } PW.beamEnd = end; reveal('power');
-    if (bh >= 0) pulse(hands[bh], 0.3, 30);
-  } else { beamMesh.visible = beamCore.visible = false; if (PW.beamOn) { PW.beamOn = false; fxOut('beam', { on: 0 }); } CITY_U.uHeat.value.w = Math.max(0, CITY_U.uHeat.value.w - dt*1.5); }
+}
+// a beam: from o along d, as far as it goes. bounce: once off whatever it hits. Draws it, hurts what's in it, scorches where it lands
+function beamFire(o, d, col, w, dmg, push, bounce, dt) {
+  const r = rayCast(o, d, 90), end = r ? r.p.clone() : o.clone().addScaledVector(d, 90);
+  beamMesh.material.color.set(col); setBeam(beamMesh, o, end, w*(0.85 + Math.random()*0.3)); setBeam(beamCore, o, end, w*0.4);
+  hurtRay(o, d, o.distanceTo(end), 0.4 + w*2, dmg, 'beam');
+  if (r) { burst(r.p, col, 3, 4, 0.08, 0.4, 3); if (Math.random() < 0.3) puff(r.p, _fxv.set(0, 1, 0), '#3a3430', 0.5, 1.6, 0.4); CITY_U.uHeat.value.set(r.p.x, r.p.y, r.p.z, 2.5); }
+  if (bounce && r) { const n = RAY.n.clone(), rd = d.clone().addScaledVector(n, -2*d.dot(n)).normalize(), o2 = r.p.clone().addScaledVector(n, 0.05), r2 = rayCast(o2, rd, 45), e2 = r2 ? r2.p : o2.clone().addScaledVector(rd, 45);
+    beam2Mesh.material.color.set(col); setBeam(beam2Mesh, o2, e2, w*0.8); hurtRay(o2, rd, o2.distanceTo(e2), 0.4 + w*2, dmg*0.7, 'beam'); if (r2) burst(r2.p, col, 2, 3, 0.07, 0.3, 3); } else beam2Mesh.visible = false;
+  reveal('power'); return r;
+}
+function beamOff() { beamMesh.visible = beamCore.visible = beam2Mesh.visible = false; if (PW.beamOn) { PW.beamOn = false; fxOut('beam', { on: 0 }); } CITY_U.uHeat.value.w = Math.max(0, CITY_U.uHeat.value.w - 0.05); }
+function beamOn(o, c, w, b) { if (!PW.beamOn) { PW.beamOn = true; sfx('beam'); fxOut('beam', { on: 1, o, c, w, b: b ? 1 : 0 }); } }
+const eyesAt = (out) => { headWorld(out); return out.addScaledVector(lookDir(_v), 0.14).addScaledVector(Y_UP, -0.02); };
+function hnTick(dt) {
+  flyCheck((mode === 'vr' && hands[0].trig > 0.6 && hands[1].trig > 0.6) || (mode === 'desk' && DESK.fly && (ME.hero === 'hn' || ME.hero === 'rx')));
+  headWorld(tD); PW.heat = Math.max(0, PW.heat - dt*0.35);
+  // HEAT VISION: grips squeezed, hands down by your sides
+  const sides = mode === 'vr' && hands.every(h => h.grip > 0.6 && h.trig < 0.5 && h.pos.y < tD.y - 0.5);
+  if ((sides || (mode === 'desk' && DESK.keys.has('KeyE'))) && PW.heat < 1) {
+    const o = eyesAt(new V3()), d = lookDir(new V3()); beamFire(o, d, '#ff3a20', 0.045, 12*powerK(), 0, false, dt); PW.heat += dt*0.28; beamOn('eyes', '#ff3a20', 0.045); if (sides) for (const h of hands) pulse(h, 0.25, 30);
+  } else beamOff();
+  // FREEZE BREATH: both hands cupped in front of your mouth
+  lookDir(headFwd); const mouth = tC.copy(tD).addScaledVector(headFwd, 0.1).addScaledVector(Y_UP, -0.09);
+  const cupped = mode === 'vr' && hands.every(h => h.pos.distanceTo(mouth) < 0.2 && h.grip < 0.5 && h.trig < 0.5);
+  PW.frostT = (PW.frostT || 0) - dt;
+  if (cupped || (mode === 'desk' && DESK.keys.has('KeyG'))) { for (let k = 0; k < 4; k++) spark(_fxw.copy(mouth).addScaledVector(headFwd, 0.2), _fxv.copy(headFwd).multiplyScalar(9 + Math.random()*5).add(_r3().multiplyScalar(1.6)), Math.random() < 0.5 ? '#e8f8ff' : '#a8dcff', 0.07, 0.7, -1, 1.5);
+    if (PW.frostT <= 0) { PW.frostT = 0.5; frostCone(mouth.clone(), headFwd.clone(), false); } reveal('power'); }
   if (clapped(dt) || deskPress('KeyR')) { headWorld(tA); flashAt(tA, '#fff6d0', 1.4); burst(tA.addScaledVector(lookDir(tB), 0.5), '#fff6d0', 40, 9, 0.1, 0.5, 0); stunCone(tA, tB, 16, 6); sfx('flash'); reveal('power'); fxOut('flash', {}); }
+}
+function frostCone(o, d, remote) {
+  for (let k = 0; k < 18; k++) puff(_fxw.copy(o).addScaledVector(d, 1 + Math.random()*6).add(_r3().multiplyScalar(0.8)), _fxv.copy(d).multiplyScalar(3), '#dff4ff', 0.6, 1.2, 0.35, 2);
+  sfx('glide', o); if (remote) return; stunCone(o, d, 10, 5); fxOut('frost', {});
+  for (const T of TARGETS) if (T.alive && T.p.distanceTo(o) < 10) for (let k = 0; k < 6; k++) spark(_fxw.copy(T.p).add(_r3().multiplyScalar(0.5)), _fxv.set(0, 0.5, 0), '#c8ecff', 0.06, 1.5);
 }
 // a clap: hands meeting fast
 function clapped(dt) {
@@ -1947,7 +2496,7 @@ CON.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side:
   fragmentShader: `uniform vec3 uC; uniform float uT, uA; varying vec3 vP; varying vec3 vN; varying vec3 vW; void main(){ vec3 g = abs(fract(vW*1.2) - 0.5); float grid = 1.0 - smoothstep(0.0, 0.05, min(min(g.x, g.y), g.z)); float rim = pow(1.0 - abs(vN.z), 2.0); float scan = 0.5 + 0.5*sin(vW.y*8.0 - uT*6.0); gl_FragColor = vec4(uC*(0.18 + grid*0.8 + rim*0.6 + scan*0.08)*uA, 1.0); }` });
 const conGeo = new THREE.BoxGeometry(1, 1, 1);
 function conMat(col) { const m = CON.mat.clone(); m.uniforms.uC.value = new THREE.Color(col); return m; }
-function heroGlow() { const S = HERO_BY[ME.hero].suits[suitOf(ME.hero)]; return ME.hero === 'bp' ? (S.c2 || '#3ad0ff') : HERO_BY[ME.hero].col; }
+function heroGlow() { const S = HERO_BY[ME.hero].suits[suitOf(ME.hero)]; return S.g || S.c4 || HERO_BY[ME.hero].col; }
 // a solid thing at any angle is a run of small boxes along it (the city's solids are all square to the world)
 function conSolid(c, a, b, w, thick, yTop) {
   const n = Math.max(1, Math.ceil(a.distanceTo(b)/0.6)), side = _v3.copy(b).sub(a).setY(0).normalize(), px = -side.z, pz = side.x;
@@ -2056,52 +2605,175 @@ function csTick(dt) {
 }
 // a hard landing makes a crater of a shockwave
 impactFn = (s, n) => { if (ME.hero === 'cs' && s > 14 && n.y > 0.6) { headWorld(tA); tA.y = rig.position.y; hurtArea(tA, 6, s*1.5, 10); dustRing(tA, 4); sfx('slam', tA); rumble(1, 150); } };
-// =====================================================================================================================
-// HUSHWING: in the air, spread your arms wide to GLIDE (dip a hand to turn, hands lower to dive faster). Pull in to drop.
-// Trigger: GRAPPLE and zip to where it lands. Grip + a flick: SMOKE pellet.
-// =====================================================================================================================
-const grapMesh = makeBeam('#2a2a2a', 0.015, false);
-function hwGlide(dt) {
-  headWorld(tA); lookDir(headFwd); headFwd.y = 0; headFwd.normalize();
-  let dive = 0, roll = 0;
-  if (mode === 'vr') { const sh = tA.y - 0.35; dive = clamp((sh - (hands[0].pos.y + hands[1].pos.y)/2)/0.5, 0, 1); roll = clamp((hands[1].pos.y - hands[0].pos.y)/0.5, -1, 1); }
-  else dive = DESK.keys.has('KeyW') ? 0.5 : 0;
-  if (roll) { const a = roll*1.4*dt; headFwd.applyAxisAngle(Y_UP, a); }
-  const sp = (13 + dive*20)*powerK(), hv = Math.hypot(vel.x, vel.z);
-  const ns = lerp(hv, sp, 1 - Math.exp(-1.2*dt)); vel.x = headFwd.x*ns; vel.z = headFwd.z*ns;
-  vel.y = Math.max(vel.y - GRAVITY*dt, -2.2 - dive*9); if (vel.y < -2.2 - dive*9) vel.y = lerp(vel.y, -2.2 - dive*9, 0.2);
-  grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt)); storeVelocities(dt); for (const h of hands) { h.wasTouch = false; if (h.ctrl) curHand(h, h.last); }
-  if (grounded) PW.glide = false; reveal('power');
-  return true;
-}
-function hwZip(dt) {
-  const Z = PW.zip; headWorld(tA); tB.copy(Z.p).sub(tA); const d = tB.length();
-  if (d < 1.3 || Z.t > 3) { PW.zip = null; grapMesh.visible = false; vel.copy(tB.normalize()).multiplyScalar(3); vel.y = 5; sfx('release'); fxOut('line', { i: 2, a: null }); return false; }
-  Z.t += dt; vel.copy(tB.multiplyScalar(1/d)).multiplyScalar(Math.min(30*powerK(), 6 + Z.t*60)); grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
-  storeVelocities(dt); for (const h of hands) { h.wasTouch = false; if (h.ctrl) curHand(h, h.last); }
-  setBeam(grapMesh, hands[Z.i].pos, Z.p); return true;
-}
-function hwTick(dt) {
-  headWorld(tA);
-  // spread arms in the air
-  const spread = mode === 'vr' ? hands[0].pos.distanceTo(hands[1].pos) > 1.05 && Math.abs(hands[0].pos.y - (tA.y - 0.35)) < 0.45 && Math.abs(hands[1].pos.y - (tA.y - 0.35)) < 0.45 : DESK.keys.has('Space');
-  if (!PW.glide && spread && airT > 0.3 && vel.y < -1.5 && !PW.zip) { PW.glide = true; sfx('glide'); fxOut('glide', { on: 1 }); }
-  if (PW.glide && (!spread || grounded)) { PW.glide = false; fxOut('glide', { on: 0 }); }
-  for (const i of [0, 1]) { const h = hands[i]; if (mode === 'vr' && pressed(h, 'trig') && !PW.zip) { const d = handAim(h, tB).clone(), r = rayCast(h.pos, d, 60*powerK()); if (r) { PW.zip = { p: r.p.clone(), i, t: 0 }; PW.glide = false; sfx('grapple', h.pos); reveal('power'); fxOut('line', { i: 2, a: [r.p.x, r.p.y, r.p.z] }); } else sfx('miss'); }
-    if (mode === 'vr' && h.grip > 0.6 && h.vel.length() > 4.5 && !(PW.smokeCool > performance.now()) && h.trig < 0.3) { PW.smokeCool = performance.now() + 2500; shoot({ kind: 'smoke', o: h.pos.clone(), v: h.vel.clone().multiplyScalar(1.4), col: '#444', size: 0.12, grav: 9.8, life: 0.9 }); sfx('throw', h.pos); } }
-  if (mode === 'desk') { if (deskPress('KeyE') && !PW.zip) { const d = lookDir(tB).clone(), r = rayCast(headWorld(tC).clone(), d, 60); if (r) { PW.zip = { p: r.p.clone(), i: 1, t: 0 }; sfx('grapple'); fxOut('line', { i: 2, a: [r.p.x, r.p.y, r.p.z] }); } } if (deskPress('KeyR')) { shoot({ kind: 'smoke', o: hands[1].pos.clone(), v: lookDir(tB).clone().multiplyScalar(14), col: '#444', size: 0.12, grav: 9.8, life: 0.9 }); } }
-  if (!PW.zip) grapMesh.visible = false;
-}
+// smoke (a cloud nobody can see into: see SECRET IDENTITY)
 function smokeCloud(p, remote) { for (let k = 0; k < 40; k++) puff(p.clone().add(_r3().multiplyScalar(1.5)).setY(p.y + Math.random()*2), _r3().multiplyScalar(2.5), '#5a5a5e', 2.2, 6 + Math.random()*2, 0.8, 1.5); SMOKES.push({ p: p.clone(), t: 7 }); sfx('smoke', p); if (!remote) { fxOut('smoke', { p: [p.x, p.y, p.z] }); stunCone(p, Y_UP, 6, 6); } }
 const SMOKES = [];   // (inside one, nobody can see who you are)
 const inSmoke = p => SMOKES.some(s => s.t > 0 && s.p.distanceTo(p) < 6);
+// =====================================================================================================================
+// REACTOR: both triggers held: fly on your thrusters (like HIGHNOON, push your hands the way you want to go). One open hand out and
+// its trigger: a REPULSOR blast from the palm. Both fists squeezed at your chest: the CHEST BEAM (it overheats if you hold it too long)
+// =====================================================================================================================
+function rxTick(dt) {
+  flyCheck((mode === 'vr' && hands[0].trig > 0.6 && hands[1].trig > 0.6) || (mode === 'desk' && DESK.fly));
+  headWorld(tD); PW.heat = Math.max(0, PW.heat - dt*0.3); const glow = heroGlow();
+  // the repulsor: a short wait, so pulling both triggers to fly doesn't fire one
+  for (const i of [0, 1]) { const h = hands[i], o = hands[1 - i];
+    if (mode === 'vr' && pressed(h, 'trig') && h.grip < 0.4 && o.trig < 0.3 && !PW.fly) PW.rep = { i, t: 0.12 };
+  }
+  if (PW.rep) { PW.rep.t -= dt; const h = hands[PW.rep.i], o = hands[1 - PW.rep.i]; if (o.trig > 0.6) PW.rep = null; else if (PW.rep.t <= 0) { repulsor(h.pos.clone(), handAim(h, tA).clone(), h); PW.rep = null; } }
+  if (deskPress('KeyE')) repulsor(hands[1].pos.clone(), lookDir(tA).clone(), null);
+  // the chest beam
+  const chest = mode === 'vr' && hands.every(h => h.grip > 0.6 && h.pos.distanceTo(chestPt) < 0.32);
+  if ((chest || (mode === 'desk' && DESK.keys.has('KeyR'))) && PW.heat < 1) { const o = chestPt.clone().addScaledVector(lookDir(tB), 0.15), d = lookDir(new V3()); beamFire(o, d, glow, 0.14, 16*powerK(), 0, false, dt); PW.heat += dt*0.32; beamOn('chest', glow, 0.14); }
+  else beamOff();
+  // the palms glow while a trigger is half pulled
+  if (mode === 'vr') for (const h of hands) if (h.trig > 0.2 && !PW.fly && Math.random() < 0.5) spark(h.pos, _fxv.set(0, 0, 0), glow, 0.04, 0.15);
+}
+function repulsor(o, d, h) {
+  shoot({ kind: 'repulsor', o: o.addScaledVector(d, 0.1), v: d.clone().multiplyScalar(55), col: heroGlow(), size: 0.11, dmg: 34*powerK(), push: 14, grav: 0, life: 1.6 });
+  sfx('beam', o); burst(o, heroGlow(), 8, 3, 0.05, 0.2, 0); if (h) pulse(h, 0.8, 60); vel.addScaledVector(d, -0.6); reveal('power');
+}
+// =====================================================================================================================
+// STORMWARDEN: squeeze the right grip and the HAMMER flies to your hand. Swing hard and let go: THROW. Squeeze again: it comes back.
+// Hammer up over your head + trigger: LIGHTNING where you look. Hammer out in front + trigger held: it pulls you through the air.
+// =====================================================================================================================
+function makeHammer() {
+  const g = new THREE.Group(), metal = new THREE.MeshLambertMaterial({ color: '#9aa0a8', emissive: '#1a1e24' }), grip = new THREE.MeshLambertMaterial({ color: '#4a2e1c' });
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.22), metal); head.position.y = 0.3; const band = new THREE.Mesh(new THREE.BoxGeometry(0.104, 0.124, 0.03), grip); band.position.y = 0.3;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.36, 8), grip); shaft.position.y = 0.1; const loop = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.006, 4, 10), grip); loop.position.y = -0.1;
+  g.add(head, band, shaft, loop); g.visible = false; scene.add(g); return g;
+}
+const HAMMER = makeHammer(), HAM_GRIP = new Q4().setFromAxisAngle(new V3(1, 0, 0), -Math.PI/2);   // (the handle runs through your fist, head forward)
+function hammerToHand(h) { if (mode === 'vr' && h.ctrl) { HAMMER.position.copy(h.last); HAMMER.quaternion.copy(h.q).multiply(HAM_GRIP); HAMMER.translateY(-0.04); }
+  else { camera.getWorldQuaternion(HAMMER.quaternion); HAMMER.position.copy(h.pos).addScaledVector(Y_UP, -0.12); HAMMER.quaternion.multiply(_hq.setFromAxisAngle(new V3(1, 0, 0), -0.5)); } }
+const _hq = new Q4();
+function swTick(dt) {
+  const h = hands[1], K = powerK(); headWorld(tD); PW.boltCool = (PW.boltCool || 0) - dt;
+  if (!PW.ham) PW.ham = 'away';
+  const call = (mode === 'vr' && pressed(h, 'grip')) || deskPress('KeyQ');
+  if (call) { if (PW.ham === 'away') { PW.ham = 'hand'; hammerToHand(h); burst(h.pos, '#cfe8ff', 14, 3, 0.05, 0.3, 0); sfx('thunder', h.pos); reveal('power'); } else if (PW.ham === 'stuck' || PW.ham === 'fly') { PW.ham = 'back'; PW.hamV.set(0, 0, 0); sfx('glide', PW.hamP); } }
+  if (PW.ham === 'hand') {
+    hammerToHand(h); HAMMER.visible = true;
+    const sp = h.vel.length(), hh = HAMMER.localToWorld(_v.set(0, 0.3, 0)); if (sp > 3) for (const T of TARGETS) if (T.alive && T.p.distanceTo(hh) < T.r + 0.4 && !(hitCool.get(T) > performance.now())) { hitCool.set(T, performance.now() + 400); T.onHit(sp*10*K, h.vel.clone().setLength(Math.min(30, sp*4)), 'hammer'); burst(_v, '#cfe8ff', 18, 5); sfx('smash', _v); pulse(h, 1, 80); reveal('power'); }
+    // let go: thrown if you were swinging, back to wherever it lives if not
+    const letGo = mode === 'vr' ? h.grip < 0.3 : deskPress('KeyE');
+    if (letGo) { if (sp > 3 || mode === 'desk') { const v = mode === 'vr' ? h.vel.clone().normalize() : lookDir(new V3()); PW.ham = 'fly'; PW.hamP = HAMMER.position.clone(); PW.hamV = v.multiplyScalar(42*K); PW.hamT = 0; sfx('throw', h.pos); fxOut('shot', { kk: 'hammer', o: [PW.hamP.x, PW.hamP.y, PW.hamP.z], v: [PW.hamV.x, PW.hamV.y, PW.hamV.z], c: '#9aa0a8', z: 0.2, g: 0, l: 1.2 }); reveal('power'); }
+      else { PW.ham = 'away'; burst(h.pos, '#cfe8ff', 8, 2, 0.04, 0.3, 0); } }
+    // LIGHTNING: held up over your head, trigger
+    if (((mode === 'vr' && h.pos.y > tD.y + 0.12 && pressed(h, 'trig')) || deskPress('KeyR')) && PW.boltCool <= 0) { PW.boltCool = 1.4; const r = rayCast(tD.clone(), lookDir(tB).clone(), 140); const at = r ? r.p.clone() : tD.clone().addScaledVector(tB, 60); lightningAt(at, false); }
+    // FLIGHT: held out in front, trigger held
+    PW.swFly = (mode === 'vr' && h.trig > 0.6 && h.pos.y <= tD.y + 0.12 && h.pos.distanceTo(tD) > 0.45) || (mode === 'desk' && DESK.fly);
+  } else { PW.swFly = false; if (PW.ham === 'away') HAMMER.visible = false; }
+  if (PW.ham === 'fly' || PW.ham === 'back') {
+    HAMMER.visible = true; PW.hamT += dt;
+    if (PW.ham === 'back') { tA.copy(h.pos).sub(PW.hamP); const d = tA.length(); if (d < 0.35) { if (h.grip > 0.5 || mode === 'desk') { PW.ham = 'hand'; pulse(h, 1, 90); sfx('block', h.pos); } else PW.ham = 'away'; } else PW.hamV.lerp(tA.multiplyScalar(1/d*Math.min(55, 12 + PW.hamT*60)), 1 - Math.exp(-8*dt)); }
+    const step = PW.hamV.clone().multiplyScalar(dt), r = PW.ham === 'fly' ? rayCast(PW.hamP, step.clone().normalize(), step.length() + 0.1) : null;
+    for (const T of TARGETS) if (T.alive && T.p.distanceTo(PW.hamP) < T.r + 0.35 && !(hitCool.get(T) > performance.now())) { hitCool.set(T, performance.now() + 500); T.onHit(55*K, PW.hamV.clone().setLength(18), 'hammer'); burst(PW.hamP, '#cfe8ff', 20, 5); sfx('smash', PW.hamP); }
+    if (r) { PW.ham = 'stuck'; PW.hamP.copy(r.p); burst(r.p, '#cfe8ff', 20, 5); dustRing(r.p, 1.5, 12); sfx('slam', r.p); hurtArea(r.p, 3, 25*K, 10); }
+    else PW.hamP.add(step); if (PW.ham === 'fly' && PW.hamT > 1.4) { PW.ham = 'back'; }
+    HAMMER.position.copy(PW.hamP); HAMMER.rotation.x += dt*18; if (Math.random() < 0.5) spark(PW.hamP, _fxv.set(0, 0, 0), '#cfe8ff', 0.05, 0.3);
+  }
+}
+function swFly(dt) {
+  const h = hands[1], d = mode === 'vr' ? handAim(h, tB) : lookDir(tB), want = 32*powerK();
+  vel.lerp(tC.copy(d).multiplyScalar(want), 1 - Math.exp(-2.2*dt)); grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
+  storeVelocities(dt); for (const q of hands) { q.wasTouch = false; if (q.ctrl) curHand(q, q.last); }
+  if (Math.random() < 0.5) spark(HAMMER.position, _fxv.copy(vel).multiplyScalar(-0.1), '#cfe8ff', 0.05, 0.3); reveal('power'); return true;
+}
+// lightning: a jagged bolt from the sky (several glowing segments), a flash, thunder, and everyone where it lands knocked flat
+const BOLT = Array.from({ length: 9 }, () => makeBeam('#d8ecff', 0.1)); let boltT = 0;
+function lightningAt(p, remote) {
+  let a = p.clone().add(_v.set((Math.random() - 0.5)*6, 45, (Math.random() - 0.5)*6)); const n = BOLT.length;
+  for (let i = 0; i < n; i++) { const t = (i + 1)/n, b = i === n - 1 ? p.clone() : a.clone().lerp(p, 1/(n - i)).add(_v.set((Math.random() - 0.5)*2.4, 0, (Math.random() - 0.5)*2.4)); setBeam(BOLT[i], a, b, 0.09 + 0.08*(1 - t)); a = b; }
+  boltT = 0.28; flashAt(p.clone().add(_v.set(0, 3, 0)), '#cfe8ff', 2.2); sfx('thunder', p); burst(p, '#e0f0ff', 40, 9, 0.1, 0.6, 6); dustRing(p, 3, 20);
+  if (remote) return; hurtArea(p, 5*powerK(), 55*powerK(), 14, 'bolt'); for (const T of TARGETS) if (T.alive && T.p.distanceTo(p) < 6) T.onHit(1, _v.set(0, 2, 0), 'stun', 4); fxOut('bolt', { p: [p.x, p.y, p.z] }); reveal('power'); rumble(1, 150);
+}
+onTick(6, dt => { if (boltT > 0) { boltT -= dt; for (const b of BOLT) b.material.opacity = Math.random() < 0.3 ? 0.3 : 0.95; if (boltT <= 0) for (const b of BOLT) b.visible = false; } });
+// =====================================================================================================================
+// CINDERSKULL: a trigger held and that arm swung: a burning CHAIN lashes out. An open hand held out, grip squeezed: HELLFIRE pours from it
+// =====================================================================================================================
+const CHAIN = [makeBeam('#ff8a30', 0.022), makeBeam('#ff8a30', 0.022)];
+function cxTick(dt) {
+  const K = powerK(), fire = heroGlow(); headWorld(tD); PW.chainTip ||= [new V3(), new V3()]; PW.chainOn ||= [0, 0]; PW.fireOn ||= [0, 0];
+  for (const i of [0, 1]) { const h = hands[i];
+    // the chain
+    const on = (mode === 'vr' && h.trig > 0.6) || (mode === 'desk' && i === 1 && DESK.keys.has('KeyE'));
+    if (on) { const aim = mode === 'vr' ? handAim(h, tA) : lookDir(tA), r = rayCast(h.pos, aim, 7.5), want = r ? r.p : _v.copy(h.pos).addScaledVector(aim, 7.5);
+      if (!PW.chainOn[i]) { PW.chainTip[i].copy(h.pos); sfx('grapple', h.pos); fxOut('chain', { i, on: 1 }); } PW.chainOn[i] = 1;
+      PW.chainTip[i].lerp(want, 1 - Math.exp(-14*dt)); CHAIN[i].material.color.set(fire); setBeam(CHAIN[i], h.pos, PW.chainTip[i], 0.02);
+      for (let k = 0; k < 2; k++) spark(_fxw.lerpVectors(h.pos, PW.chainTip[i], Math.random()), _fxv.set(0, 1.5, 0), Math.random() < 0.6 ? fire : '#ffd060', 0.06, 0.3, -2);
+      const sp = h.vel.length(); if (sp > 2.2 || mode === 'desk') { const d = _v.copy(PW.chainTip[i]).sub(h.pos), L = d.length(); if (L > 0.3) hurtRay(h.pos, d.multiplyScalar(1/L), L, 0.45, (10 + sp*3)*K, 'fire'); }
+      reveal('power');
+    } else if (PW.chainOn[i]) { PW.chainOn[i] = 0; CHAIN[i].visible = false; fxOut('chain', { i, on: 0 }); }
+    // hellfire
+    const pour = (mode === 'vr' && h.grip > 0.6 && h.trig < 0.3 && h.pos.distanceTo(tD) > 0.45) || (mode === 'desk' && i === 1 && DESK.keys.has('KeyR'));
+    if (pour) { const aim = mode === 'vr' ? handAim(h, tB).clone() : lookDir(tB).clone(); hellfire(h.pos, aim, fire, false); hurtRay(h.pos, aim, 9, 0.9, 9*K, 'fire'); if (!PW.fireOn[i]) { PW.fireOn[i] = 1; fxOut('fire', { i, on: 1 }); sfx('beam', h.pos); } pulse(h, 0.3, 20); reveal('power'); }
+    else if (PW.fireOn[i]) { PW.fireOn[i] = 0; fxOut('fire', { i, on: 0 }); }
+  }
+}
+function hellfire(o, d, col, remote) {
+  for (let k = 0; k < (remote ? 3 : 5); k++) spark(_fxw.copy(o).addScaledVector(d, 0.1), _fxv.copy(d).multiplyScalar(10 + Math.random()*6).add(_r3().multiplyScalar(1.4)), Math.random() < 0.5 ? col : Math.random() < 0.5 ? '#ffd060' : '#ffffff', 0.1 + Math.random()*0.08, 0.55, -3, 1);
+  if (Math.random() < 0.15) puff(_fxw.copy(o).addScaledVector(d, 6), _fxv.set(0, 1.5, 0), '#2a2420', 0.6, 1.8, 0.35, 2);
+}
+// =====================================================================================================================
+// FERALBLADE: the CLAWS come out while you squeeze a grip (and punches slash for three times the damage). HEALING (see hurtMe).
+// Both clawed fists raised over your head: ROAR. Everyone close is stunned, and you hit twice as hard for six seconds
+// =====================================================================================================================
+function fbTick(dt) {
+  headWorld(tD); const was = PW.claws; PW.claws = ME.suited && (mode !== 'vr' || hands[0].grip > 0.5 || hands[1].grip > 0.5);
+  if (PW.claws && !was && mode === 'vr') { sfx('block', hands[1].pos); rumble(0.6, 60); }
+  PW.berserk = Math.max(0, (PW.berserk || 0) - dt); PW.roarCool = (PW.roarCool || 0) - dt;
+  const up = mode === 'vr' && hands.every(h => h.grip > 0.6 && h.pos.y > tD.y + 0.15);
+  if ((up || deskPress('KeyR')) && PW.roarCool <= 0) { PW.roarCool = 10; PW.berserk = 6; roarFx(tD.clone(), false); }
+  if (PW.berserk > 0 && Math.random() < 0.3) spark(_fxw.copy(tD).add(_r3().multiplyScalar(0.4)).addScaledVector(Y_UP, -0.4), _fxv.set(0, 1, 0), '#ff4020', 0.05, 0.4);
+}
+function roarFx(o, remote) {
+  sfx('roar', o); burst(o, '#ffd040', 30, 6, 0.08, 0.5, 0); dustRing(_v.copy(o).setY(o.y - 1.4), 3, 18);
+  if (remote) return; flashAt(o, '#ffb040', 0.5); rumble(1, 250); fxOut('roar', {}); reveal('power');
+  for (const T of TARGETS) if (T.alive && T.p.distanceTo(o) < 9) T.onHit(4, _v.copy(T.p).sub(o).setY(0.4).setLength(8), 'stun', 5);
+}
+// =====================================================================================================================
+// SIGHTLINE: a hand touching the side of your visor and that trigger pulled: OPTIC BLAST where you look, bouncing once off what it
+// hits. Both hands, both triggers: WIDE BLAST. Blast the ground right under you and it launches you up
+// =====================================================================================================================
+function slTick(dt) {
+  headWorld(tD); const near = h => h.pos.distanceTo(tD) < 0.2, glow = heroGlow();
+  const on = hands.filter(h => mode === 'vr' && near(h) && h.trig > 0.6).length, wide = on === 2 || (mode === 'desk' && DESK.keys.has('KeyR'));
+  if (on || wide || (mode === 'desk' && DESK.keys.has('KeyE'))) {
+    const o = eyesAt(new V3()), d = lookDir(new V3()), w = wide ? 0.32 : 0.07;
+    const r = beamFire(o, d, glow, w, (wide ? 24 : 14)*powerK(), 0, true, dt); beamOn('eyes', glow, w, true);
+    if (wide) for (const T of TARGETS) if (T.alive) { _v.copy(T.p).sub(o); const t = _v.dot(d); if (t > 0 && t < 40 && _v.addScaledVector(d, -t).length() < T.r + 1) T.onHit(0.5, d.clone().multiplyScalar(18), 'blast'); }
+    // aimed at the ground right under you: it throws you up
+    if (r && r.d < 4.5 && d.y < -0.45) { vel.addScaledVector(d, -(wide ? 70 : 38)*dt); xrHold = 0; for (const h of hands) h.wasTouch = false; }
+    for (const h of hands) if (near(h)) pulse(h, 0.3, 25);
+  } else beamOff();
+}
+// =====================================================================================================================
+// what everyone else's powers look like (their beams, chains, fire, hammer, burning head)
+// =====================================================================================================================
+const _pa = new V3(), _pb = new V3();
+function peerPowerTick(p, dt, vis, far) {
+  const L = p.A.look, B = p.fx.beam;
+  if (B && vis) { const hi = B.o === 'h0' ? 0 : 1, eyes = B.o === 'eyes' || B.o === 'chest', d = eyes ? _pa.set(0, 0, -1).applyQuaternion(p.hq) : _pa.set(0, 0, -1).applyQuaternion(p.tHandQ[hi]);
+    const o = eyes ? _pb.copy(p.head).addScaledVector(d, 0.14).addScaledVector(Y_UP, B.o === 'chest' ? -0.3 : -0.02) : _pb.copy(p.hand[hi]);
+    const r = rayCast(o, d, 90), end = r ? r.p.clone() : o.clone().addScaledVector(d, 90); p.beam.material.color.set(B.c); setBeam(p.beam, o, end, B.w*(0.85 + Math.random()*0.3)); if (r) burst(r.p, B.c, 2, 3, 0.08, 0.3, 3);
+    if (B.b && r) { const n = RAY.n.clone(), rd = d.clone().addScaledVector(n, -2*d.dot(n)), o2 = r.p.clone().addScaledVector(n, 0.05), r2 = rayCast(o2, rd, 45); p.beam2.material.color.set(B.c); setBeam(p.beam2, o2, r2 ? r2.p : o2.clone().addScaledVector(rd, 45), B.w*0.8); } else p.beam2.visible = false;
+  } else { p.beam.visible = false; p.beam2.visible = false; }
+  for (const i of [0, 1]) { const ch = p.fx.chain?.[i] && vis, aim = _pa.set(0, 0, -1).applyQuaternion(p.tHandQ[i]);
+    if (ch) { const r = rayCast(p.hand[i], aim, 7.5); p.chain[i].material.color.set(L?.c4 || '#ff8a30'); setBeam(p.chain[i], p.hand[i], r ? r.p : _pb.copy(p.hand[i]).addScaledVector(aim, 7.5)); } else p.chain[i].visible = false;
+    if (p.fx.fire?.[i] && vis && far < 60) hellfire(p.hand[i], aim.clone(), L?.c4 || '#ff7a1a', true); }
+  // the burning skull
+  if (vis && far < 45 && L?.suit && L.hero === 'cx' && Math.random() < 0.9) spark(_pa.copy(p.head).add(_pb.set((Math.random() - 0.5)*0.18, 0.08 + Math.random()*0.08, (Math.random() - 0.5)*0.18)), _pb.set(0, 1.2 + Math.random(), 0), Math.random() < 0.6 ? L.c4 : '#ffd060', 0.07 + Math.random()*0.05, 0.4, -2);
+  // their hammer, in their hand
+  const hm = vis && (p.flags & 32); p.ham.visible = !!hm; if (hm) { p.ham.position.copy(p.hand[1]); p.ham.quaternion.copy(p.tHandQ[1]).multiply(HAM_GRIP); p.ham.translateY(-0.04); }
+}
 // =====================================================================================================================
 // things that fly: nets, fists of light, smoke pellets (and the crooks' shots, see the emergencies)
 // =====================================================================================================================
 const SHOTS = [];
 const shotGeo = new THREE.SphereGeometry(1, 8, 6);
 function shoot(s) {
-  s.t = 0; s.life = s.life ?? 3; s.mesh = s.mesh || new THREE.Mesh(shotGeo, new THREE.MeshBasicMaterial({ color: s.col })); if (!s.mesh.parent) scene.add(s.mesh); if (s.mesh.geometry === shotGeo) s.mesh.scale.setScalar(s.size);
+  s.t = 0; s.life = s.life ?? 3; s.mesh = s.mesh || (s.kind === 'hammer' ? makeHammer() : new THREE.Mesh(shotGeo, new THREE.MeshBasicMaterial({ color: s.col }))); s.mesh.visible = true; if (!s.mesh.parent) scene.add(s.mesh); if (s.mesh.geometry === shotGeo) s.mesh.scale.setScalar(s.size);
   s.mesh.position.copy(s.o); s.p = s.o.clone(); SHOTS.push(s); if (!s.fake && s.kind !== 'crook') fxOut('shot', { kk: s.kind, o: [s.o.x, s.o.y, s.o.z], v: [s.v.x, s.v.y, s.v.z], c: s.col, z: s.size, g: s.grav || 0, l: s.life });
 }
 function shotTick(dt) {
@@ -2110,11 +2782,11 @@ function shotTick(dt) {
     let hit = null; const r = rayCast(s.p, step.clone().normalize(), len + 0.05);
     if (!s.fake && s.kind !== 'crook') for (const T of TARGETS) if (T.alive && T.p.distanceTo(s.p) < T.r + s.size + 0.1) { hit = T; break; }
     if (s.kind === 'crook') { headWorld(tA); tA.y -= 0.4; if (s.p.distanceTo(tA) < 0.45) { hurtMe(s.dmg, s.o); hit = 1; } }
-    s.p.add(step); s.mesh.position.copy(s.p);
+    s.p.add(step); s.mesh.position.copy(s.p); if (s.kind === 'hammer') s.mesh.rotation.x += dt*18; if (s.kind === 'repulsor' && Math.random() < 0.6) spark(s.p, _fxv.set(0, 0, 0), s.col, 0.06, 0.2);
     if (s.kind === 'net' && Math.random() < 0.5) spark(s.p, _fxv.set(0, 0, 0), '#ffffff', 0.05, 0.3);
     if (hit || r || s.t > s.life) {
       if (hit && hit !== 1) { if (s.kind === 'net') { hit.onHit(1, s.v.clone().multiplyScalar(0.2), 'net', s.stun || 8); sfx('netHit', s.p); } else if (s.dmg) hit.onHit(s.dmg, s.v.clone().setLength(s.push || 6), s.kind); }
-      if (s.kind === 'fist') { burst(s.p, s.col, 20, 6); sfx('smash', s.p); }
+      if (s.kind === 'fist' || s.kind === 'repulsor') { burst(s.p, s.col, 20, 6); sfx('smash', s.p); }
       if (s.kind === 'smoke') smokeCloud(s.p, s.fake);
       if (s.kind === 'crook' && r) burst(s.p, '#ffd080', 4, 2, 0.04, 0.2, 4);
       if (s.kind === 'net' && r && !hit) { const m = new THREE.Mesh(new THREE.CircleGeometry(0.9, 10), new THREE.MeshBasicMaterial({ color: '#ffffff', wireframe: true, transparent: true, opacity: 0.8 })); m.position.copy(s.p).addScaledVector(RAY.n, 0.03); m.lookAt(_v.copy(m.position).add(RAY.n)); scene.add(m); setTimeout(() => scene.remove(m), 8000); }
@@ -2124,7 +2796,7 @@ function shotTick(dt) {
   for (const s of SMOKES) s.t -= dt; while (SMOKES.length && SMOKES[0].t <= 0) SMOKES.shift();
 }
 // ----- on a computer: keys pressed this frame -----
-const DPRESS = new Set(); deskKey = c => { if (mode !== 'desk') return; DPRESS.add(c); if (c === 'KeyT') suitToggle(); if (c === 'Tab') { PHONE.deskOpen = !PHONE.deskOpen; } if (c === 'KeyY' && (isOwner || isAdmin)) { STAFF.open = !STAFF.open; STAFF.dirty = true; } if (/^Digit[1-6]$/.test(c) && window.__dev) setHero(HEROES[+c.slice(5) - 1].id); };
+const DPRESS = new Set(); deskKey = c => { if (mode !== 'desk') return; DPRESS.add(c); if (c === 'KeyT') suitToggle(); if (c === 'Tab') { PHONE.deskOpen = !PHONE.deskOpen; } if (c === 'KeyY' && (isOwner || isAdmin)) { STAFF.open = !STAFF.open; STAFF.dirty = true; } if (/^Digit[0-9]$/.test(c) && window.__dev) setHero(HEROES[(+c.slice(5) + 9) % 10].id); };
 addEventListener('keydown', e => { if (e.code === 'Tab' && started) e.preventDefault(); });
 const deskPress = c => DPRESS.has(c);
 deskClick = () => { if (mode !== 'desk' || !DESK.locked) return; if (panelClick(PHONE) || panelClick(STAFF) || deskButtonClick() || deskPunch()) return; if (ME.hero === 'tj') { if (PW.line[1]) tjRelease(1); else tjFire(1, lookDir(tA).clone(), headWorld(tB).clone()); } };
@@ -2133,15 +2805,15 @@ MOVE.override = dt => {
   if (ME.ko) { vel.set(0, 0, 0); return true; }
   if (ME.hero === 'tj' && (PW.line[0] || PW.line[1])) return tjSwing(dt);
   if (ME.hero === 'hn' && PW.fly) return hnFly(dt);
-  if (ME.hero === 'hw' && PW.zip) return hwZip(dt);
-  if (ME.hero === 'hw' && PW.glide) return hwGlide(dt);
+  if (ME.hero === 'rx' && PW.fly) return hnFly(dt);
+  if (ME.hero === 'sw' && PW.swFly) return swFly(dt);
   return false;
 };
 onTick(10, dt => {
   deskHands(); headWorld(tA); lookDir(headFwd); chestPt.copy(tA).addScaledVector(Y_UP, -0.32).addScaledVector(_v.copy(headFwd).setY(0).normalize(), 0.08);
   bodyTick(); suitGesture(dt);
   if (!ME.ko) { punchTick();
-    switch (ME.hero) { case 'ms': msTick(dt); break; case 'tj': tjTick(dt); break; case 'hn': hnTick(dt); break; case 'bp': bpTick(dt); break; case 'cs': csTick(dt); break; case 'hw': hwTick(dt); break; } }
+    switch (ME.hero) { case 'ms': msTick(dt); break; case 'tj': tjTick(dt); break; case 'hn': hnTick(dt); break; case 'bp': bpTick(dt); break; case 'cs': csTick(dt); break; case 'rx': rxTick(dt); break; case 'sw': swTick(dt); break; case 'cx': cxTick(dt); break; case 'fb': fbTick(dt); break; case 'sl': slTick(dt); break; } }
   conTick(dt); shotTick(dt);
   // keep track of how tall you stand (for crouching)
   const hh = tA.y - rig.position.y; if (grounded && mode === 'vr') ME.stand = Math.max(ME.stand*0.999 + hh*0.001, Math.min(hh, 2.1));
@@ -2150,7 +2822,8 @@ onTick(99, () => DPRESS.clear());   // (last: every system has seen this frame's
 // switching hero drops whatever the old one was doing
 function setHero(id) {
   if (!HERO_BY[id] || id === ME.hero) return; for (const i of [0, 1]) { tjRelease(i); if (PW.held[i]) { PROPS.release(PW.held[i], new V3()); PW.held[i] = null; } }
-  PW.fly = PW.glide = false; PW.zip = null; beamMesh.visible = beamCore.visible = grapMesh.visible = false;
+  PW.fly = PW.glide = PW.swFly = PW.claws = false; PW.zip = null; PW.berserk = 0; PW.rep = null; beamOff(); PW.ham = 'away'; HAMMER.visible = false;
+  for (const i of [0, 1]) { CHAIN[i].visible = false; if (PW.chainOn?.[i]) { PW.chainOn[i] = 0; fxOut('chain', { i, on: 0 }); } if (PW.fireOn?.[i]) { PW.fireOn[i] = 0; fxOut('fire', { i, on: 0 }); } }
   ME.hero = id; store('cc_hero', id); dressSelf(); notify('You are ' + HERO_BY[id].name + '. ' + HERO_BY[id].blurb, 'hero');
 }
 
@@ -2321,7 +2994,7 @@ int M = int(aM + 0.5); vC = M == 0 ? iSkin : M == 1 ? iTop : M == 2 ? iBot : M =
   const P = [], C = new THREE.Color(), M4 = new THREE.Matrix4(), Q = new Q4();
   const TOPS = ['#3a4a6a', '#7a2a2a', '#e8e4da', '#2a2a2a', '#5a3a24', '#4a6a9a', '#22262e', '#1a6a4a', '#c8a040', '#e86a4a', '#8a5a9a', '#d8d0b8', '#2a7a8a'], BOTS = ['#3a4a6a', '#b8a070', '#202024', '#3a3a40', '#6a7a4a', '#4a3a30'];
   for (let i = 0; i < N; i++) { const p = { i, blk: -1, s: Math.random(), dir: Math.random() < 0.5 ? 1 : -1, sp: 1.1 + Math.random()*0.5, act: 0, actT: 0, pos: new V3(0, -100, 0), yaw: 0, h: 0.9 + Math.random()*0.16, ph: Math.random()*6, cheer: 0, look: null };
-    P.push(p); C.set(WARD.skin[Math.floor(Math.random()*WARD.skin.length)]).toArray(iSkin.array, i*3); C.set(TOPS[i % TOPS.length]).toArray(iTop.array, i*3); C.set(BOTS[Math.floor(Math.random()*BOTS.length)]).toArray(iBot.array, i*3); }
+    P.push(p); C.set(HUMAN.skin[Math.floor(Math.random()*HUMAN.skin.length)]).toArray(iSkin.array, i*3); C.set(TOPS[i % TOPS.length]).toArray(iTop.array, i*3); C.set(BOTS[Math.floor(Math.random()*BOTS.length)]).toArray(iBot.array, i*3); }
   // round the block at pavement distance: s (0-1) -> a point and the way it faces
   const RING = 33.6;
   function ringAt(b, s, out) { const per = s*4 % 4, k = Math.floor(per), f = per - k, a = -RING + f*2*RING; switch (k) { case 0: out.set(b.cx + a, 0.15, b.cz - RING); return 0; case 1: out.set(b.cx + RING, 0.15, b.cz + a); return 1; case 2: out.set(b.cx - a, 0.15, b.cz + RING); return 2; default: out.set(b.cx - RING, 0.15, b.cz - a); return 3; } }
@@ -2443,54 +3116,54 @@ function furnish(H) {
 let HOME_UI = null;
 // each wall station is one touch screen (one draw call), not a pile of separate buttons
 function buildHomeUI(H) {
-  if (HOME_UI) { HOME_UI.g.parent?.remove(HOME_UI.g); for (const P of HOME_UI.pods) { scene.remove(P.A.root); P.A.cape && scene.remove(P.A.cape.mesh); } }
+  if (HOME_UI) { HOME_UI.g.parent?.remove(HOME_UI.g); for (const P of HOME_UI.pods) disposePlayer(P.A); }
   const F = H.F, g = new THREE.Group(), pods = [], panels = [], y0 = 0.15;
   const place = (o, a, y, b, face) => { const [x, z] = F.at(a, b); o.position.set(x, y, z); o.rotation.y = F.rot + face; g.add(o); return o; };
-  const station = (w, h, a, y, b, face, draw) => { const P = makePanel(w, h, Math.round(Math.min(2048, 900*w/Math.min(w, h*1.0)))); P.draw = draw; P.g.visible = true; place(P.g, a, y, b, face); panels.push(P); return P; };
-  const { a0, a1, b1, mid } = F, side = -Math.PI/2;
+  const station = (w, h, a, y, b, face, draw, px) => { const P = makePanel(w, h, px || Math.round(Math.min(2048, 900*w/Math.min(w, h*1.0)))); P.draw = draw; P.g.visible = true; place(P.g, a, y, b, face); panels.push(P); return P; };
+  const { a0, a1, b1, mid } = F, side = Math.PI/2;   // (facing into the room from the left wall)
   // THE WARDROBE (left wall, near the front) and its screen: your street clothes, piece by piece
   const wd = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.2, 1.8), new THREE.MeshLambertMaterial({ color: '#6a4a30' })); place(wd, a0 + 0.3, y0 + 1.1, 2.6, 0);
   { const [wx, wz] = F.at(a0 + 0.3, 2.6), s = Math.abs(Math.sin(F.rot)) > 0.5; addBox([wx - (s ? 0.9 : 0.3), 0, wz - (s ? 0.3 : 0.9), wx + (s ? 0.9 : 0.3), 2.35, wz + (s ? 0.3 : 0.9)]); }
-  const W_ROWS = [['TOP', 'top', WARD.top], ['TROUSERS', 'legs', WARD.legs], ['SHOES', 'shoes', WARD.shoes], ['HAIR', 'hair', WARD.hair], ['HAIR COLOUR', 'hairC', WARD.hairC], ['SKIN', 'skin', WARD.skin]];
+  const W_ROWS = [['TOP', 'top', WARD.top.map(t => [t[0], t[2]])], ['HAT', 'hat', WARD.hat.map(h => [h[1], null])], ['HAT COLOUR', 'hatC', WARD.hatC], ['GLASSES', 'glasses', WARD.glasses.map(g => [g[1], null])], ['FUR', 'fur', WARD.fur]];
   const civChanged = () => { store('cc_civ', JSON.stringify(ME.civ)); if (ME.suited) suitToggle(false); else dressSelf(); };
   station(1.5, 1.5, a0 + 0.62, 1.25, 2.6, side, P => {
     const X = P.x; X.fillStyle = '#2a2018'; X.fillRect(0, 0, P.W, P.H); pText(P, 'WARDROBE', P.W/2, 70, 90, '#ffd447', 'center', 0, '{s}px Bangers, Impact, sans-serif');
     pText(P, ME.suited ? 'Touch any arrow to take your suit off' : 'Your street clothes', P.W/2, 140, 34, '#d8c8a8', 'center');
-    W_ROWS.forEach(([n, k, L], i) => { const y = 180 + i*112, v = ME.civ[k] % L.length, val = Array.isArray(L[v]) ? L[v][0] : null;
-      pBtn(P, 30, y, 110, 96, '◀', () => { ME.civ[k] = (ME.civ[k] - 1 + L.length) % L.length; civChanged(); }, { bg: '#2a5a8a', size: 56 });
+    W_ROWS.forEach(([n, k, L], i) => { const y = 190 + i*128, v = ((ME.civ[k] | 0) % L.length + L.length) % L.length, val = Array.isArray(L[v]) ? L[v][0] : null;
+      pBtn(P, 30, y, 110, 96, '◀', () => { ME.civ[k] = (v - 1 + L.length) % L.length; civChanged(); }, { bg: '#2a5a8a', size: 56 });
       X.fillStyle = '#3a2e24'; X.beginPath(); X.roundRect(156, y, P.W - 312, 96, 20); X.fill();
       pText(P, n, 180, y + 30, 28, '#b8a888'); if (val) pText(P, val, P.W/2 + 40, y + 62, 40, '#fff', 'center', P.W - 420);
       const sw = typeof L[v] === 'string' ? L[v] : Array.isArray(L[v]) ? L[v][1] : null; if (sw && /^#/.test(sw)) { X.fillStyle = sw; X.beginPath(); X.roundRect(val ? P.W - 250 : P.W/2 - 60, y + 36, val ? 70 : 160, 48, 12); X.fill(); }
-      pBtn(P, P.W - 140, y, 110, 96, '▶', () => { ME.civ[k] = (ME.civ[k] + 1) % L.length; civChanged(); }, { bg: '#2a5a8a', size: 56 }); });
+      pBtn(P, P.W - 140, y, 110, 96, '▶', () => { ME.civ[k] = (v + 1) % L.length; civChanged(); }, { bg: '#2a5a8a', size: 56 }); });
   });
   // THE MIRROR, beside it
   { const mir = new Reflector(new THREE.PlaneGeometry(0.9, 1.9), { textureWidth: 512, textureHeight: 1024, color: 0x9a9a9a, clipBias: 0.003 }); place(mir, a0 + 0.06, y0 + 1.1, 4.4, side); H.mirror = mir;
-    const ob = mir.onBeforeRender; mir.onBeforeRender = function (...a) { if (!SELF) return ob.apply(this, a); const v = SELF.root.visible, hs = SELF.bones[BI.head].scale.x; SELF.root.visible = true; SELF.bones[BI.head].scale.setScalar(1); ob.apply(this, a); SELF.root.visible = v; SELF.bones[BI.head].scale.setScalar(hs); };
+    const ob = mir.onBeforeRender; mir.onBeforeRender = function (...a) { if (!SELF) return ob.apply(this, a); const v = SELF.root.visible, cv = SELF.cape?.mesh.visible; SELF.root.visible = true; if (SELF.cape) SELF.cape.mesh.visible = !!(SELF.look?.suit && SELF.look.cape); ob.apply(this, a); SELF.root.visible = v; if (SELF.cape) SELF.cape.mesh.visible = cv; };
     const fr = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.0, 1.0), new THREE.MeshLambertMaterial({ color: '#c8a040' })); place(fr, a0 + 0.03, y0 + 1.1, 4.4, 0); }
   // THE SUIT PODS (along the back wall): one glass pod per hero, wearing your chosen suit. One long screen under them all
   const podMat = new THREE.MeshLambertMaterial({ color: '#a8d8ff', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }), baseMat = new THREE.MeshLambertMaterial({ color: '#2a2e34' });
-  const podGeo = mergeGeometries([new THREE.CylinderGeometry(0.42, 0.44, 0.15, 16).translate(0, 0.08, 0), new THREE.CylinderGeometry(0.42, 0.44, 0.15, 16).translate(0, 2.3, 0)]), glassGeo = new THREE.CylinderGeometry(0.38, 0.38, 2.1, 16, 1, true).translate(0, 1.2, 0);
-  const podA = i => a0 + 3.4 + i*0.95, nPods = HEROES.filter((h, i) => podA(i) < a1 - 2.3).length;
-  HEROES.slice(0, nPods).forEach((Hh, i) => {
-    const a = podA(i), b = b1 - 0.55; place(new THREE.Mesh(podGeo, baseMat), a, y0, b, 0); place(new THREE.Mesh(glassGeo, podMat), a, y0, b, 0);
-    const A = makeAvatar(), [px, pz] = F.at(a, b), q = new Q4().setFromAxisAngle(Y_UP, F.rot + Math.PI); A.yaw = F.rot + Math.PI;
-    const P = { head: new V3(px, 1.85, pz), hq: q, hand: [], handQ: [], vel: new V3(), ground: true, fly: 0, gy: y0 + 0.15 }; const right = new V3(1, 0, 0).applyQuaternion(q);
-    for (const s of [-1, 1]) { P.hand.push(P.head.clone().addScaledVector(right, s*0.25).add(new V3(0, -0.85, 0))); P.handQ.push(q.clone().multiply(FIX_HAND)); }
+  const podGeo = mergeGeometries([new THREE.CylinderGeometry(0.25, 0.27, 0.12, 16).translate(0, 0.06, 0), new THREE.CylinderGeometry(0.25, 0.27, 0.12, 16).translate(0, 2.0, 0)]), glassGeo = new THREE.CylinderGeometry(0.235, 0.235, 1.88, 16, 1, true).translate(0, 1.06, 0);
+  const PODW = 0.54, podA = i => a0 + 3.3 + i*PODW, nPods = HEROES.length;
+  HEROES.forEach((Hh, i) => {
+    const a = podA(i), b = b1 - 0.4; place(new THREE.Mesh(podGeo, baseMat), a, y0, b, 0); place(new THREE.Mesh(glassGeo, podMat), a, y0, b, 0);
+    const A = makePlayer(), [px, pz] = F.at(a, b), q = new Q4().setFromAxisAngle(Y_UP, F.rot); A.yaw = F.rot;   // (facing out into the room)
+    const P = { head: new V3(px, y0 + 1.42, pz), hq: q, hand: [], handQ: [], grip: [0.5, 0.5], trig: [0.4, 0.4], vel: new V3(), fly: 0 }; const right = new V3(1, 0, 0).applyQuaternion(q), fwd = new V3(0, 0, -1).applyQuaternion(q);
+    for (const s of [-1, 1]) { P.hand.push(P.head.clone().addScaledVector(right, s*0.17).addScaledVector(fwd, 0.08).add(new V3(0, -0.92, 0))); P.handQ.push(q.clone().multiply(new Q4().setFromAxisAngle(new V3(1, 0, 0), -1.35))); }
     pods.push({ A, P, hero: Hh.id, i });
   });
   const cycleSuit = (id, d) => { let k = suitOf(id); for (let t = 0; t < 3; t++) { k = (k + d + 3) % 3; if (suitUnlocked(id, k)) break; } ME.suits[id] = k; store('cc_suits', JSON.stringify(ME.suits)); refreshPods(); if (id === ME.hero && ME.suited) dressSelf(); };
-  const podPanel = station(nPods*0.95, 0.5, podA(0) + (nPods - 1)*0.95/2, 0.55, b1 - 1.05, Math.PI, P => {
-    const X = P.x, cw = P.W/nPods; X.fillStyle = '#101218'; X.fillRect(0, 0, P.W, P.H);
-    pods.forEach((pd, i) => { const Hh = HERO_BY[pd.hero], S = Hh.suits, k = suitOf(pd.hero), x = i*cw, me = pd.hero === ME.hero;
-      X.fillStyle = me ? '#2a2410' : '#181c26'; X.fillRect(x + 6, 6, cw - 12, P.H - 12); X.fillStyle = Hh.col; X.fillRect(x + 6, 6, cw - 12, 10);
-      pText(P, Hh.name, x + cw/2, 56, 46, Hh.col, 'center', cw - 30, '{s}px Bangers, Impact, sans-serif'); pText(P, Hh.power, x + cw/2, 96, 22, '#9aa6d0', 'center', cw - 30);
-      pBtn(P, x + 14, 120, 60, 70, '◀', () => cycleSuit(pd.hero, -1), { bg: '#3a3a4a', size: 36 }); pText(P, S[k].n, x + cw/2, 156, 26, '#fff', 'center', cw - 170); pBtn(P, x + cw - 74, 120, 60, 70, '▶', () => cycleSuit(pd.hero, 1), { bg: '#3a3a4a', size: 36 });
-      const nl = S.findIndex((s, j) => !suitUnlocked(pd.hero, j)); pText(P, nl >= 0 ? 'NEXT SUIT AT LEVEL ' + S[nl].lv : 'ALL SUITS UNLOCKED', x + cw/2, 206, 18, nl >= 0 ? '#b0a070' : '#80c890', 'center', cw - 30);
-      pBtn(P, x + 14, 226, cw - 28, 74, me ? '★ YOU ARE ' + Hh.name : 'BE ' + Hh.name, () => { setHero(pd.hero); refreshPods(); }, { bg: me ? '#c8a020' : Hh.col, size: 30, font: '{s}px Bangers, Impact, sans-serif' }); });
-  });
-  function refreshPods() { for (const P of pods) { dressAvatar(P.A, heroLook(P.hero, suitOf(P.hero))); for (let q = 0; q < 8; q++) poseAvatar(P.A, P.P, 0.05); if (P.A.cape) for (let q = 0; q < 30; q++) capeTick(P.A, 0.03); } podPanel.dirty = true; }
+  // each pod has its own small screen in front of it: the hero, their suit (arrows to change it) and a button to become them
+  const podPanels = pods.map(pd => station(PODW - 0.04, 0.4, podA(pd.i), 0.62, b1 - 0.75, Math.PI, P => {
+    const X = P.x, W = P.W, Hh = HERO_BY[pd.hero], S = Hh.suits, k = suitOf(pd.hero), me = pd.hero === ME.hero;
+    X.fillStyle = me ? '#2a2410' : '#141824'; X.fillRect(0, 0, W, P.H); X.fillStyle = Hh.col; X.fillRect(0, 0, W, 12);
+    pText(P, Hh.name, W/2, 62, 64, Hh.col, 'center', W - 30, '{s}px Bangers, Impact, sans-serif'); pText(P, Hh.power, W/2, 110, 26, '#9aa6d0', 'center', W - 30);
+    pBtn(P, 12, 138, 92, 96, '◀', () => cycleSuit(pd.hero, -1), { bg: '#3a3a4a', size: 46 }); pText(P, S[k].n, W/2, 190, 32, '#fff', 'center', W - 230); pBtn(P, W - 104, 138, 92, 96, '▶', () => cycleSuit(pd.hero, 1), { bg: '#3a3a4a', size: 46 });
+    const nl = S.findIndex((s, j) => !suitUnlocked(pd.hero, j)); pText(P, nl >= 0 ? 'NEXT SUIT: LEVEL ' + S[nl].lv : 'ALL SUITS UNLOCKED', W/2, 262, 24, nl >= 0 ? '#b0a070' : '#80c890', 'center', W - 30);
+    pBtn(P, 12, 288, W - 24, 92, me ? '★ YOU' : 'BE ' + Hh.name, () => { setHero(pd.hero); refreshPods(); }, { bg: me ? '#c8a020' : Hh.col, size: 40, font: '{s}px Bangers, Impact, sans-serif' });
+  }, 512));
+  function refreshPods() { for (const P of pods) { dressPlayer(P.A, heroLook(P.hero, suitOf(P.hero))); for (let q = 0; q < 12; q++) posePlayer(P.A, P.P, 0.05); if (P.A.cape) for (let q = 0; q < 30; q++) capeTick(P.A, 0.03); } for (const pp of podPanels) pp.dirty = true; }
   // THE BOARD (right wall): what's going on in the city, and how you're doing
-  const boardTex = canvasTex(1024, 640, () => {}); place(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ map: boardTex })), a1 - 0.06, 1.75, 7.2, Math.PI/2); H.boardTex = boardTex;
+  const boardTex = canvasTex(1024, 640, () => {}); place(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ map: boardTex })), a1 - 0.06, 1.75, 7.2, -Math.PI/2); H.boardTex = boardTex;
   // THE TV (the news) and, by the bed, the bedside panel: sleep, and the radio
   const tvTex = canvasTex(1024, 576, () => {}); place(new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), new THREE.MeshBasicMaterial({ map: tvTex })), a0 + 3.4, 1.55, 1.9, Math.PI); place(new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.0, 0.06), new THREE.MeshLambertMaterial({ color: '#111' })), a0 + 3.4, 1.55, 1.86, 0); H.tvTex = tvTex;
   station(0.5, 0.3, a1 - 2.4, 1.2, b1 - 0.06, Math.PI, P => { const X = P.x; X.fillStyle = '#1a1c24'; X.fillRect(0, 0, P.W, P.H);
@@ -2539,7 +3212,7 @@ function homeTick(dt, at) {
     if (H.mirror) H.mirror.visible = H.n === ME.home && atHome(at);
   }
   const H = myHome(); if (H && H.built && (!HOME_UI || HOME_UI.H !== H)) buildHomeUI(H);
-  if (HOME_UI) { const show = !!H && Math.hypot(H.B.x0 - at.x, H.B.z0 - at.z) < 30; HOME_UI.g.visible = show; for (const P of HOME_UI.pods) P.A.root.visible = show; }
+  if (HOME_UI) { const show = !!H && Math.hypot(H.B.x0 - at.x, H.B.z0 - at.z) < 30; HOME_UI.g.visible = show; for (const P of HOME_UI.pods) showPlayer(P.A, show, show); }
   // the city forgets
   const home = atHome(at); ME.atHome = home;
   ME.heat = Math.max(0, ME.heat - dt*(home ? 0.6 : 0.08)); if (ME.known && ME.heat < 15) { ME.known = false; store('cc_known', '0'); newsItem('OLD NEWS: NOBODY REMEMBERS WHO ' + HERO_BY[ME.hero].name + ' REALLY IS', 'id'); notify('Your secret is safe again. The city has moved on.', 'id'); netProfile?.(); }
@@ -2618,7 +3291,7 @@ const CROOK_LOOKS = [
   { suit: false, skin: '#e0b090', hair: 'S', head: '', gearC: '#2a3a2a', hairC: '#3a2a1a', c1: '#3a4a3a', c2: '#3a3a40', c3: '#1a1a1a', sleeves: 'short', mask: 1, maskC: '#1a1a1a' },
 ];
 const BRUISER_LOOK = { suit: true, skin: '#a87050', c1: '#4a4a52', c2: '#d86a1a', c3: '#222', hairC: '#111', gearC: '#d86a1a', head: 'helm', emblem: 'stone', embC: '#d86a1a', embBg: '#2a2a2e', pat: 2, sleeves: false, gaunt: 1, boots: 1, pads: 1, lensC: '#ff7a20' };
-const VICTIM_LOOK = (r) => civLook({ skin: Math.floor(r()*6), hair: Math.floor(r()*4), hairC: Math.floor(r()*5), top: Math.floor(r()*8), legs: Math.floor(r()*5), shoes: Math.floor(r()*4) });
+const VICTIM_LOOK = (r) => humanLook({ skin: Math.floor(r()*6), hair: Math.floor(r()*4), hairC: Math.floor(r()*5), top: Math.floor(r()*8), legs: Math.floor(r()*5), shoes: Math.floor(r()*4) });
 const EMS = { list: [], byId: new Map(), next: 0, active: null };
 // ----- a person in an emergency: crook, villain or someone to save. A posed avatar with a little mind -----
 function emPerson(E, k, look, at, role) {
@@ -3065,13 +3738,16 @@ onTick(35, dt => {
   STAFF.redrawT = (STAFF.redrawT || 0) - dt; if (STAFF.dirty || STAFF.redrawT <= 0) { STAFF.redrawT = 1; drawStaff(); }
   panelTick(STAFF, dt);
 });
-// ----- you, in your own body: look down and you see your suit (and in the mirror at home, all of you) -----
-const SELF_P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], vel: new V3(), ground: true, fly: 0, gy: 0 };
+// ----- you, in your own body. In first person you see your own arms and hands, exactly where your controllers are (your hands stop
+// at walls, like they do for everyone else); your head and body would only get in your eyes, so they're drawn just in the mirror -----
+const SELF_P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], grip: [0, 0], trig: [0, 0], vel: new V3(), fly: 0, claws: false };
 onTick(60, (dt, at) => {
-  if (!SELF) return; const P = SELF_P; P.head.copy(at); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.ground = grounded; P.fly = PW.fly || PW.glide ? 1 : 0; P.gy = rig.position.y;
-  for (const i of [0, 1]) { P.hand[i].copy(hands[i].pos); if (mode === 'vr' && hands[i].ctrl) P.handQ[i].copy(hands[i].ctrl.getWorldQuaternion(_q2)).multiply(FIX_HAND); else P.handQ[i].copy(P.hq).multiply(FIX_HAND); SELF.curl[i] = hands[i].grip || 0; }
-  poseAvatar(SELF, P, dt); if (SELF.cape) capeTick(SELF, dt);
-  SELF.root.visible = mode === 'vr' || ME.atHome; if (SELF.cape) SELF.cape.mesh.visible = SELF.root.visible && !!SELF.look?.cape;
+  if (!SELF) return; const P = SELF_P; P.head.copy(at); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.fly = PW.fly ? 1 : 0; P.claws = !!PW.claws;
+  for (const i of [0, 1]) { const h = hands[i], live = mode === 'vr' && h.ctrl && !h.lost;
+    P.hand[i].copy(live ? h.last : h.pos); if (live) h.ctrl.getWorldQuaternion(P.handQ[i]); else P.handQ[i].copy(P.hq);
+    P.grip[i] = mode === 'vr' ? h.grip || 0 : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
+  posePlayer(SELF, P, dt);
+  showPlayer(SELF, false, !!mode && !ME.ko);
 });
 
 // ===== 85-audio.js =====
@@ -3209,23 +3885,23 @@ function netWatch(run) {
 // ---------- other players ----------
 function addPeer(id) {
   if (peers.has(id)) return peers.get(id);
-  const A = makeAvatar(); scene.add(A.root);
+  const A = makePlayer();
   const p = { id, A, name: 'Player', hero: 'ms', suit: 0, suited: false, civ: civDefault(), level: 1, known: false, home: -1, joinT: Infinity,
     head: new V3(0, -50, 0), tHead: new V3(0, -50, 0), hq: new Q4(), tHq: new Q4(), hand: [new V3(), new V3()], tHand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], tHandQ: [new Q4(), new Q4()],
     vel: new V3(), last: new V3(), has: false, flags: 0, fx: { line: [null, null, null], beam: false, fly: false } };
-  p.P = { head: p.head, hq: p.hq, hand: p.hand, handQ: p.handQ, vel: p.vel, ground: true, fly: 0, gy: 0 };
-  p.lines = [makeBeam('#eaf6ff', 0.012, false), makeBeam('#eaf6ff', 0.012, false), makeBeam('#2a2a2a', 0.015, false)]; p.beam = makeBeam('#ffd060', 0.09);
+  p.P = { head: p.head, hq: p.hq, hand: p.hand, handQ: p.handQ, grip: [0, 0], trig: [0, 0], vel: p.vel, fly: 0, claws: false };
+  p.lines = [makeBeam('#eaf6ff', 0.012, false), makeBeam('#eaf6ff', 0.012, false), makeBeam('#2a2a2a', 0.015, false)]; p.beam = makeBeam('#ffd060', 0.09); p.beam2 = makeBeam('#ffd060', 0.09); p.chain = [makeBeam('#ff8a30', 0.02), makeBeam('#ff8a30', 0.02)]; p.ham = makeHammer();
   p.tag = makeTag(); scene.add(p.tag);
   peers.set(id, p); dressPeer(p); return p;
 }
 function removePeer(id) {
   const p = peers.get(id); if (!p) return;
-  scene.remove(p.A.root); p.A.cape && scene.remove(p.A.cape.mesh); scene.remove(p.tag); for (const l of [...p.lines, p.beam]) l.visible = false;
+  disposePlayer(p.A); scene.remove(p.tag, p.ham); for (const l of [...p.lines, p.beam, p.beam2, ...p.chain]) l.visible = false;
   detachVoice(p); peers.delete(id);
   if ((p.owner || p.admin) && !isOwner && !isAdmin && ![...peers.values()].some(q => q.owner || q.admin)) ownerGone();
   phoneDirty = true; claimHome();
 }
-function dressPeer(p) { dressAvatar(p.A, p.suited ? heroLook(p.hero, p.suit, WARD.skin[p.civ.skin % WARD.skin.length]) : civLook(p.civ)); drawTag(p); }
+function dressPeer(p) { dressPlayer(p.A, p.suited ? heroLook(p.hero, p.suit) : civLook(p.civ)); drawTag(p); }
 // the name over their head: their hero name in a suit, their own name out of it. If their secret's out, both
 function makeTag() { const t = canvasTex(512, 128, () => {}); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true })); s.scale.set(0.9, 0.225, 1); s.userData.t = t; return s; }
 function drawTag(p) {
@@ -3240,7 +3916,7 @@ netProfile = () => sendProf?.(myProf());
 function onProf(d, id) {
   if (!d || typeof d !== 'object') return; const p = addPeer(id);
   p.name = String(d.n || 'Player').slice(0, 14); p.hero = HERO_BY[d.h] ? d.h : 'ms'; p.suit = clamp(d.s | 0, 0, 2); p.suited = !!d.su; p.level = clamp(d.l | 0, 1, MAX_LEVEL); p.known = !!d.k; p.seen = Math.min(99, +d.p || 0);
-  if (d.c && typeof d.c === 'object') { const c = {}; for (const k of ['skin', 'hair', 'hairC', 'top', 'legs', 'shoes']) c[k] = Math.max(0, d.c[k] | 0); p.civ = c; }
+  if (d.c && typeof d.c === 'object') { const c = {}; for (const k of ['top', 'hat', 'hatC', 'glasses', 'fur']) c[k] = Math.max(0, d.c[k] | 0); p.civ = c; }
   const ho = Number.isInteger(d.ho) ? d.ho : -1, jt = +d.j || Infinity; if (p.home !== ho || p.joinT !== jt) { p.home = ho; p.joinT = jt; claimHome(); }
   if (/^[0-9a-f]{64}$/.test(d.dk || '')) p.devPub = d.dk;
   dressPeer(p); phoneDirty = true; if (buildNum(d.b) > buildNum(BUILD)) checkUpdate();
@@ -3251,15 +3927,15 @@ let poseTimer = 0;
 const _pq = new Q4(), _pe = new THREE.Euler();
 function poseMsg() {
   headWorld(tA); camera.getWorldQuaternion(_pq); const out = [r3(tA.x), r3(tA.y), r3(tA.z), r3(_pq.x), r3(_pq.y), r3(_pq.z), r3(_pq.w)];
-  for (const h of hands) { out.push(r3(h.pos.x), r3(h.pos.y), r3(h.pos.z)); const q = mode === 'vr' && h.ctrl ? h.ctrl.getWorldQuaternion(_q2) : _pq; out.push(r3(q.x), r3(q.y), r3(q.z), r3(q.w)); }
-  out.push(r2(hands[0].grip || 0), r2(hands[1].grip || 0), (PW.fly ? 1 : 0) | (PW.glide ? 2 : 0) | (ME.ko ? 4 : 0) | (ME.atHome ? 8 : 0), r2(vel.x), r2(vel.y), r2(vel.z));
+  for (const i of [0, 1]) { const P = SELF_P.hand[i], q = SELF_P.handQ[i]; out.push(r3(P.x), r3(P.y), r3(P.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w)); }
+  out.push(r2(SELF_P.grip[0]), r2(SELF_P.grip[1]), (PW.fly ? 1 : 0) | (ME.ko ? 4 : 0) | (ME.atHome ? 8 : 0) | (PW.claws ? 16 : 0) | (PW.ham === 'hand' ? 32 : 0), r2(vel.x), r2(vel.y), r2(vel.z), r2(SELF_P.trig[0]), r2(SELF_P.trig[1]));
   return out;
 }
 function onPose(d, id) {
   if (!Array.isArray(d) || d.length < 27 || !d.slice(0, 27).every(Number.isFinite)) return; const p = addPeer(id);
   p.tHead.set(d[0], d[1], d[2]); p.tHq.set(d[3], d[4], d[5], d[6]).normalize();
   for (const i of [0, 1]) { const o = 7 + i*7; p.tHand[i].set(d[o], d[o + 1], d[o + 2]); p.tHandQ[i].set(d[o + 3], d[o + 4], d[o + 5], d[o + 6]).normalize(); }
-  p.grip = [d[21], d[22]]; p.flags = d[23] | 0; p.vel.set(d[24], d[25], d[26]);
+  p.P.grip[0] = d[21]; p.P.grip[1] = d[22]; p.flags = d[23] | 0; p.vel.set(d[24], d[25], d[26]); p.P.trig[0] = +d[27] || 0; p.P.trig[1] = +d[28] || 0; p.P.claws = !!(p.flags & 16);
   if (!p.has || p.head.distanceTo(p.tHead) > 8) { p.head.copy(p.tHead); p.hq.copy(p.tHq); for (const i of [0, 1]) { p.hand[i].copy(p.tHand[i]); p.handQ[i].copy(p.tHandQ[i]); } }
   p.has = true; p.seenAt = performance.now();
 }
@@ -3269,14 +3945,14 @@ function netTick(dt) {
   const k = 1 - Math.exp(-15*dt);
   headWorld(tA);
   for (const p of peers.values()) {
-    if (!p.has) { p.A.root.visible = p.tag.visible = false; continue; }
+    if (!p.has) { showPlayer(p.A, false, false); p.tag.visible = false; continue; }
     p.head.lerp(p.tHead, k); p.hq.slerp(p.tHq, k); for (const i of [0, 1]) { p.hand[i].lerp(p.tHand[i], k); p.handQ[i].slerp(p.tHandQ[i], k); }
-    const far = p.head.distanceTo(tA); const vis = far < 260; p.A.root.visible = vis; if (p.A.cape) p.A.cape.mesh.visible = vis && !!p.A.look?.cape;
+    const far = p.head.distanceTo(tA); const vis = far < 260; showPlayer(p.A, vis, vis && far < 70);
     p.tag.visible = vis && far < 60; p.tag.position.copy(p.head).setY(p.head.y + 0.42);
-    if (vis) { p.P.ground = Math.abs(p.vel.y) < 0.5; p.P.fly = p.flags & 3 ? 1 : 0; p.P.gy = groundAt(p.head.x, p.head.z); for (const i of [0, 1]) _q.copy(p.handQ[i]).multiply(FIX_HAND), p.handQ[i].copy(_q); if (far < 90 || (frameN & 3) === 0) poseAvatar(p.A, p.P, far < 90 ? dt : dt*4); for (const i of [0, 1]) p.handQ[i].multiply(_q.copy(FIX_HAND).invert()); if (p.A.cape && far < 40) capeTick(p.A, dt); }
+    if (vis) { p.P.fly = p.flags & 1 ? 1 : 0; if (far < 90 || (frameN & 3) === 0) posePlayer(p.A, p.P, far < 90 ? dt : dt*4); }
+    peerPowerTick(p, dt, vis, far);
     // their powers, as everyone sees them
     for (const i of [0, 1, 2]) { const a = p.fx.line[i]; if (a && vis) setBeam(p.lines[i], p.hand[i === 2 ? 1 : i], a); else p.lines[i].visible = false; }
-    if (p.fx.beam && vis) { const d = _v.set(0, 0, -1).applyQuaternion(p.tHandQ[1]), r = rayCast(p.hand[1], d, 80), end = r ? r.p : _v2.copy(p.hand[1]).addScaledVector(d, 80); setBeam(p.beam, p.hand[1], end, 0.07 + Math.random()*0.03); if (r) burst(r.p, '#ffb030', 2, 3, 0.08, 0.3, 3); } else p.beam.visible = false;
     if ((p.flags & 1) && vis && Math.random() < 0.4) spark(_v.copy(p.head).setY(p.head.y - 1), _fxv.set(0, 0, 0), '#fff0c0', 0.06, 0.4);
   }
 }
@@ -3287,7 +3963,12 @@ function onFx(d, id) {
   const p = peers.get(id); if (!p || !d || typeof d.k !== 'string') return; const V = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite) ? new V3(...a) : null;
   switch (d.k) {
     case 'line': { const i = clamp(d.i | 0, 0, 2); p.fx.line[i] = V(d.a); if (p.fx.line[i]) sfx('thwip', p.hand[i === 2 ? 1 : i]); break; }
-    case 'beam': p.fx.beam = !!d.on; if (d.on) sfx('beam', p.head); break;
+    case 'beam': p.fx.beam = d.on ? { o: ['h0', 'h1', 'eyes', 'chest'].includes(d.o) ? d.o : 'h1', c: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#ffd060', w: clamp(+d.w || 0.08, 0.02, 1.5), b: !!d.b } : null; if (d.on) sfx('beam', p.head); break;
+    case 'chain': { const i = clamp(d.i | 0, 0, 1); p.fx.chain = p.fx.chain || [0, 0]; p.fx.chain[i] = d.on ? 1 : 0; if (d.on) sfx('grapple', p.hand[i]); break; }
+    case 'fire': { const i = clamp(d.i | 0, 0, 1); p.fx.fire = p.fx.fire || [0, 0]; p.fx.fire[i] = d.on ? 1 : 0; break; }
+    case 'frost': frostCone(p.head.clone(), _v.set(0, 0, -1).applyQuaternion(p.hq).clone(), true); break;
+    case 'bolt': { const at = V(d.p); if (at) lightningAt(at, true); break; }
+    case 'roar': roarFx(p.head.clone(), true); break;
     case 'fly': p.fx.fly = !!d.on; if (d.on) sfx('takeoff', p.head); break;
     case 'dash': burst(p.head, HERO_BY[p.hero].col, 20, 6); sfx('dash', p.head); break;
     case 'suit': burst(_v.copy(p.head).setY(p.head.y - 0.6), HERO_BY[p.hero].col, 40, 3, 0.07, 0.9, 0); flashAt(p.head, HERO_BY[p.hero].col, 0.25); sfx(d.on ? 'suitup' : 'suitdown', p.head); break;
@@ -3296,7 +3977,7 @@ function onFx(d, id) {
     case 'clap': sfx('thunder', p.head); break;
     case 'smoke': { const at = V(d.p); if (at) smokeCloud(at, true); break; }
     case 'con': { const o = V(d.o), dir = V(d.d), f = V(d.f); if (o && dir && f && typeof d.kind === 'string') { const c = buildConstruct(d.kind, d.i | 0, o, dir, { col: /^#[0-9a-f]{6}$/i.test(d.col) ? d.col : '#3ad0ff', f: [f.x, f.y, f.z] }); if (c) { c.remote = id; if (c.hand !== undefined) { c.follow = p; } } } break; }
-    case 'shot': { const o = V(d.o), v = V(d.v); if (o && v && ['net', 'fist', 'smoke'].includes(d.kk)) shoot({ kind: d.kk, o, v, col: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#ffffff', size: clamp(+d.z || 0.2, 0.02, 0.5), grav: +d.g || 0, life: clamp(+d.l || 3, 0.2, 4), fake: true }); break; }
+    case 'shot': { const o = V(d.o), v = V(d.v); if (o && v && ['net', 'fist', 'smoke', 'repulsor', 'hammer'].includes(d.kk)) shoot({ kind: d.kk, o, v, col: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#ffffff', size: clamp(+d.z || 0.2, 0.02, 0.5), grav: +d.g || 0, life: clamp(+d.l || 3, 0.2, 4), fake: true }); break; }
     case 'throw': { const at = V(d.p), v = V(d.v); if (at && v && CAR_KINDS[d.kk]) { const o = PROPS.make(d.kk, at, 0, /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : null); o.v.copy(v); o.rest = false; o.thrown = 2; o.temp = true; o.t = 0; o.spin = 2; } break; }
   }
 }

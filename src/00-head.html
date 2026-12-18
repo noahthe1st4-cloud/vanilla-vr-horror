@@ -38,10 +38,12 @@ canvas{display:block}
     <div class="foot"><span id="ver">Building the city</span> &bull; best played in VR</div>
   </div>
 </div>
-<p class="credit">Movement: a port of <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a> (MIT). Sounds: <a href="https://kenney.nl">Kenney</a> (CC0) and public-domain / CC0 recordings from <a href="https://commons.wikimedia.org">Wikimedia Commons</a>; music: US Air Force Band (public domain). Full list: <a href="CREDITS.txt">CREDITS.txt</a>.</p>
+<p class="credit">Movement: a port of <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a> (MIT). Player model: <a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">gorilla tag fangame player model</a> by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (CC-BY 4.0), suits painted on in the game. Sounds: <a href="https://kenney.nl">Kenney</a> (CC0) and public-domain / CC0 recordings from <a href="https://commons.wikimedia.org">Wikimedia Commons</a>; music: US Air Force Band (public domain). Full list: <a href="CREDITS.txt">CREDITS.txt</a>.</p>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 {
