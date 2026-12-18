@@ -96,13 +96,19 @@ function flyCheck(on) {
   if (PW.fly && !was) { sfx('takeoff'); fxOut('fly', { on: 1 }); } if (!PW.fly && was) { PW.flySp = 0; fxOut('fly', { on: 0 }); }
 }
 // a beam: from o along d, as far as it goes. bounce: once off whatever it hits. Draws it, hurts what's in it, scorches where it lands
-function beamFire(o, d, col, w, dmg, push, bounce, dt) {
+const _eyeR = new V3(), _eA = new V3(), _eB = new V3();
+function beamFire(o, d, col, w, dmg, push, bounce, dt, twin) {
   const r = rayCast(o, d, 90), end = r ? r.p.clone() : o.clone().addScaledVector(d, 90);
-  beamMesh.material.color.set(col); setBeam(beamMesh, o, end, w*(0.85 + Math.random()*0.3)); setBeam(beamCore, o, end, w*0.4);
+  // drawn from a hand's length in front of you (a beam from inside your own eyes would only blind you)
+  const s0 = _eA.copy(o).addScaledVector(d, Math.min(0.3, o.distanceTo(end)*0.5)).addScaledVector(Y_UP, -0.05);   // (and a touch below your eyeline, so you see it go)
+  beamMesh.material.color.set(col);
+  if (twin) { _eyeR.set(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(_q)).multiplyScalar(0.032);   // one from each eye, meeting where you look
+    setBeam(beamMesh, _eB.copy(s0).sub(_eyeR), end, w*(0.85 + Math.random()*0.3)); beam2Mesh.material.color.set(col); setBeam(beam2Mesh, _eB.copy(s0).add(_eyeR), end, w*(0.85 + Math.random()*0.3)); setBeam(beamCore, s0, end, w*0.25); }
+  else { setBeam(beamMesh, s0, end, w*(0.85 + Math.random()*0.3)); setBeam(beamCore, s0, end, w*0.4); }
   hurtRay(o, d, o.distanceTo(end), 0.4 + w*2, dmg, 'beam');
-  if (r) { burst(r.p, col, 3, 4, 0.08, 0.4, 3); if (Math.random() < 0.3) puff(r.p, _fxv.set(0, 1, 0), '#3a3430', 0.5, 1.6, 0.4); CITY_U.uHeat.value.set(r.p.x, r.p.y, r.p.z, 2.5); }
+  if (r) { burst(r.p, col, 3, 4, 0.08, 0.4, 3); if (Math.random() < 0.3) puff(r.p, _fxv.set(0, 1, 0), '#3a3430', 0.5, 1.6, 0.4); CITY_U.uHeat.value.set(r.p.x, r.p.y, r.p.z, 0.9); }
   if (bounce && r) { const n = RAY.n.clone(), rd = d.clone().addScaledVector(n, -2*d.dot(n)).normalize(), o2 = r.p.clone().addScaledVector(n, 0.05), r2 = rayCast(o2, rd, 45), e2 = r2 ? r2.p : o2.clone().addScaledVector(rd, 45);
-    beam2Mesh.material.color.set(col); setBeam(beam2Mesh, o2, e2, w*0.8); hurtRay(o2, rd, o2.distanceTo(e2), 0.4 + w*2, dmg*0.7, 'beam'); if (r2) burst(r2.p, col, 2, 3, 0.07, 0.3, 3); } else beam2Mesh.visible = false;
+    beam2Mesh.material.color.set(col); setBeam(beam2Mesh, o2, e2, w*0.8); hurtRay(o2, rd, o2.distanceTo(e2), 0.4 + w*2, dmg*0.7, 'beam'); if (r2) burst(r2.p, col, 2, 3, 0.07, 0.3, 3); } else if (!twin) beam2Mesh.visible = false;
   reveal('power'); return r;
 }
 function beamOff() { beamMesh.visible = beamCore.visible = beam2Mesh.visible = false; if (PW.beamOn) { PW.beamOn = false; fxOut('beam', { on: 0 }); } CITY_U.uHeat.value.w = Math.max(0, CITY_U.uHeat.value.w - 0.05); }
@@ -114,7 +120,7 @@ function hnTick(dt) {
   // HEAT VISION: grips squeezed, hands down by your sides
   const sides = mode === 'vr' && hands.every(h => h.grip > 0.6 && h.trig < 0.5 && h.pos.y < tD.y - 0.5);
   if ((sides || (mode === 'desk' && DESK.keys.has('KeyE'))) && PW.heat < 1) {
-    const o = eyesAt(new V3()), d = lookDir(new V3()); beamFire(o, d, '#ff3a20', 0.045, 12*powerK(), 0, false, dt); PW.heat += dt*0.28; beamOn('eyes', '#ff3a20', 0.045); if (sides) for (const h of hands) pulse(h, 0.25, 30);
+    const o = eyesAt(new V3()), d = lookDir(new V3()); beamFire(o, d, '#ff3a20', 0.03, 12*powerK(), 0, false, dt, true); PW.heat += dt*0.28; beamOn('eyes', '#ff3a20', 0.045); if (sides) for (const h of hands) pulse(h, 0.25, 30);
   } else beamOff();
   // FREEZE BREATH: both hands cupped in front of your mouth
   lookDir(headFwd); const mouth = tC.copy(tD).addScaledVector(headFwd, 0.1).addScaledVector(Y_UP, -0.09);
@@ -264,14 +270,29 @@ const inSmoke = p => SMOKES.some(s => s.t > 0 && s.p.distanceTo(p) < 6);
 // REACTOR: both triggers held: fly on your thrusters (like HIGHNOON, push your hands the way you want to go). One open hand out and
 // its trigger: a REPULSOR blast from the palm. Both fists squeezed at your chest: the CHEST BEAM (it overheats if you hold it too long)
 // =====================================================================================================================
+// your palms: the way each open hand faces (the jets and repulsors are in them)
+const _pq2 = new Q4(); function palmDir(h, out) { return out.set(h.i ? -1 : 1, 0, 0).applyQuaternion(h.ctrl ? h.ctrl.getWorldQuaternion(_pq2) : camera.getWorldQuaternion(_pq2)); }
+// REACTOR flies on the jets in his palms: each pushes you the opposite way to where that palm faces, as hard as its trigger is pulled.
+// Palms down: you lift (half triggers hover). Palms back: you shoot forward. Let go of the triggers and you fall
+function rxFly(dt) {
+  tB.set(0, 0, 0); const K = powerK();
+  if (mode === 'vr') { for (const h of hands) tB.addScaledVector(palmDir(h, tC), -h.trig); }
+  else { lookDir(tB); tB.multiplyScalar(DESK.keys.has('KeyW') ? 1.6 : 0.2); tB.y += 1.0; }
+  vel.addScaledVector(tB, 13*K*dt); vel.y -= GRAVITY*dt; vel.multiplyScalar(Math.exp(-0.55*dt));
+  const sp = vel.length(), top = 42*K; if (sp > top) vel.multiplyScalar(top/sp);
+  PW.flySp = vel.length(); grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
+  storeVelocities(dt); for (const h of hands) { h.wasTouch = false; if (h.ctrl) curHand(h, h.last); }
+  const glow = heroGlow(); for (const h of hands) if (mode !== 'vr' || h.trig > 0.15) { palmDir(h, tC); for (let k = 0; k < 2; k++) spark(_fxw.copy(h.pos).addScaledVector(tC, 0.06), _fxv.copy(tC).multiplyScalar(7 + Math.random()*4).add(_r3()), k ? glow : '#ffffff', 0.06, 0.18); }
+  if (PW.flySp > 3) reveal('power'); return true;
+}
 function rxTick(dt) {
-  flyCheck((mode === 'vr' && hands[0].trig > 0.6 && hands[1].trig > 0.6) || (mode === 'desk' && DESK.fly));
+  flyCheck((mode === 'vr' && hands[0].trig > 0.35 && hands[1].trig > 0.35) || (mode === 'desk' && DESK.fly));
   headWorld(tD); PW.heat = Math.max(0, PW.heat - dt*0.3); const glow = heroGlow();
   // the repulsor: a short wait, so pulling both triggers to fly doesn't fire one
   for (const i of [0, 1]) { const h = hands[i], o = hands[1 - i];
     if (mode === 'vr' && pressed(h, 'trig') && h.grip < 0.4 && o.trig < 0.3 && !PW.fly) PW.rep = { i, t: 0.12 };
   }
-  if (PW.rep) { PW.rep.t -= dt; const h = hands[PW.rep.i], o = hands[1 - PW.rep.i]; if (o.trig > 0.6) PW.rep = null; else if (PW.rep.t <= 0) { repulsor(h.pos.clone(), handAim(h, tA).clone(), h); PW.rep = null; } }
+  if (PW.rep) { PW.rep.t -= dt; const h = hands[PW.rep.i], o = hands[1 - PW.rep.i]; if (o.trig > 0.6) PW.rep = null; else if (PW.rep.t <= 0) { repulsor(h.pos.clone(), palmDir(h, tA).clone(), h); PW.rep = null; } }
   if (deskPress('KeyE')) repulsor(hands[1].pos.clone(), lookDir(tA).clone(), null);
   // the chest beam
   const chest = mode === 'vr' && hands.every(h => h.grip > 0.6 && h.pos.distanceTo(chestPt) < 0.32);
@@ -343,19 +364,34 @@ onTick(6, dt => { if (boltT > 0) { boltT -= dt; for (const b of BOLT) b.material
 // =====================================================================================================================
 // CINDERSKULL: a trigger held and that arm swung: a burning CHAIN lashes out. An open hand held out, grip squeezed: HELLFIRE pours from it
 // =====================================================================================================================
-const CHAIN = [makeBeam('#ff8a30', 0.022), makeBeam('#ff8a30', 0.022)];
+// a chain: links that hang from your hand, swing and whip with it (and burn)
+const CH_N = 12, CH_L = 0.3;
+function makeChain(col) { const C = { on: false, p: Array.from({ length: CH_N }, () => new V3()), o: Array.from({ length: CH_N }, () => new V3()), seg: [], col };
+  for (let i = 0; i < CH_N - 1; i++) { const m = makeBeam(col, 0.016); C.seg.push(m); } return C; }
+function chainTick(C, hand, dt, on, col) {
+  if (!on) { if (C.on) { C.on = false; for (const m of C.seg) m.visible = false; } return 0; }
+  if (!C.on) { C.on = true; for (let i = 0; i < CH_N; i++) { C.p[i].copy(hand).addScaledVector(Y_UP, -i*0.05); C.o[i].copy(C.p[i]); } }
+  const st = Math.min(dt, 1/30); let tipSp = 0;
+  for (let i = 1; i < CH_N; i++) { const P = C.p[i], O = C.o[i]; _v.copy(P).sub(O).multiplyScalar(0.985); O.copy(P); P.add(_v); P.y -= 9.8*st*st; const g = groundAt(P.x, P.z) + 0.03; if (P.y < g) P.y = g; }
+  C.p[0].copy(hand); C.o[0].copy(hand);
+  for (let it = 0; it < 4; it++) for (let i = 0; i < CH_N - 1; i++) { const a = C.p[i], b = C.p[i + 1]; _v.copy(b).sub(a); const d = _v.length() || 1e-4, f = (d - CH_L)/d; if (i === 0) b.addScaledVector(_v, -f); else { a.addScaledVector(_v, f*0.5); b.addScaledVector(_v, -f*0.5); } }
+  tipSp = C.p[CH_N - 1].distanceTo(C.o[CH_N - 1])/st;
+  for (let i = 0; i < CH_N - 1; i++) { C.seg[i].material.color.set(col); setBeam(C.seg[i], C.p[i], C.p[i + 1], 0.014 + 0.006*Math.random()); }
+  if (Math.random() < 0.9) { const k = 1 + Math.floor(Math.random()*(CH_N - 1)); spark(C.p[k], _fxv.set(0, 1.2, 0).add(_r3().multiplyScalar(0.5)), Math.random() < 0.6 ? col : '#ffd060', 0.07, 0.35, -2); }
+  return tipSp;
+}
+const CHAIN = [makeChain('#ff8a30'), makeChain('#ff8a30')];
 function cxTick(dt) {
   const K = powerK(), fire = heroGlow(); headWorld(tD); PW.chainTip ||= [new V3(), new V3()]; PW.chainOn ||= [0, 0]; PW.fireOn ||= [0, 0];
   for (const i of [0, 1]) { const h = hands[i];
     // the chain
     const on = (mode === 'vr' && h.trig > 0.6) || (mode === 'desk' && i === 1 && DESK.keys.has('KeyE'));
-    if (on) { const aim = mode === 'vr' ? handAim(h, tA) : lookDir(tA), r = rayCast(h.pos, aim, 7.5), want = r ? r.p : _v.copy(h.pos).addScaledVector(aim, 7.5);
-      if (!PW.chainOn[i]) { PW.chainTip[i].copy(h.pos); sfx('grapple', h.pos); fxOut('chain', { i, on: 1 }); } PW.chainOn[i] = 1;
-      PW.chainTip[i].lerp(want, 1 - Math.exp(-14*dt)); CHAIN[i].material.color.set(fire); setBeam(CHAIN[i], h.pos, PW.chainTip[i], 0.02);
-      for (let k = 0; k < 2; k++) spark(_fxw.lerpVectors(h.pos, PW.chainTip[i], Math.random()), _fxv.set(0, 1.5, 0), Math.random() < 0.6 ? fire : '#ffd060', 0.06, 0.3, -2);
-      const sp = h.vel.length(); if (sp > 2.2 || mode === 'desk') { const d = _v.copy(PW.chainTip[i]).sub(h.pos), L = d.length(); if (L > 0.3) hurtRay(h.pos, d.multiplyScalar(1/L), L, 0.45, (10 + sp*3)*K, 'fire'); }
-      reveal('power');
-    } else if (PW.chainOn[i]) { PW.chainOn[i] = 0; CHAIN[i].visible = false; fxOut('chain', { i, on: 0 }); }
+    if (on && !PW.chainOn[i]) { PW.chainOn[i] = 1; sfx('grapple', h.pos); fxOut('chain', { i, on: 1 }); } else if (!on && PW.chainOn[i]) { PW.chainOn[i] = 0; fxOut('chain', { i, on: 0 }); }
+    if (mode === 'desk' && on && i === 1) h.pos.addScaledVector(_v.set(Math.sin(performance.now()*0.012), 0, 0).applyQuaternion(camera.quaternion), 0.35);   // (desk testing: wave it about)
+    const sp = chainTick(CHAIN[i], h.pos, dt, on, fire);
+    // the chain hits whatever its fast-moving links pass through (the faster the lash, the harder)
+    if (on && sp > 5) { for (let k = 3; k < CH_N; k++) for (const T of TARGETS) if (T.alive && T.p.distanceTo(CHAIN[i].p[k]) < T.r + 0.35 && !(hitCool.get(T) > performance.now())) { hitCool.set(T, performance.now() + 350); T.onHit((8 + sp*2)*K, _v.copy(CHAIN[i].p[k]).sub(CHAIN[i].o[k]).setLength(Math.min(20, sp)), 'fire'); burst(CHAIN[i].p[k], fire, 14, 4); sfx('punch', CHAIN[i].p[k]); pulse(h, 0.8, 50); }
+      if (sp > 9 && Math.random() < 0.2) sfx('glide', CHAIN[i].p[CH_N - 1]); reveal('power'); }
     // hellfire
     const pour = (mode === 'vr' && h.grip > 0.6 && h.trig < 0.3 && h.pos.distanceTo(tD) > 0.45) || (mode === 'desk' && i === 1 && DESK.keys.has('KeyR'));
     if (pour) { const aim = mode === 'vr' ? handAim(h, tB).clone() : lookDir(tB).clone(); hellfire(h.pos, aim, fire, false); hurtRay(h.pos, aim, 9, 0.9, 9*K, 'fire'); if (!PW.fireOn[i]) { PW.fireOn[i] = 1; fxOut('fire', { i, on: 1 }); sfx('beam', h.pos); } pulse(h, 0.3, 20); reveal('power'); }
@@ -411,7 +447,7 @@ function peerPowerTick(p, dt, vis, far) {
     if (B.b && r) { const n = RAY.n.clone(), rd = d.clone().addScaledVector(n, -2*d.dot(n)), o2 = r.p.clone().addScaledVector(n, 0.05), r2 = rayCast(o2, rd, 45); p.beam2.material.color.set(B.c); setBeam(p.beam2, o2, r2 ? r2.p : o2.clone().addScaledVector(rd, 45), B.w*0.8); } else p.beam2.visible = false;
   } else { p.beam.visible = false; p.beam2.visible = false; }
   for (const i of [0, 1]) { const ch = p.fx.chain?.[i] && vis, aim = _pa.set(0, 0, -1).applyQuaternion(p.tHandQ[i]);
-    if (ch) { const r = rayCast(p.hand[i], aim, 7.5); p.chain[i].material.color.set(L?.c4 || '#ff8a30'); setBeam(p.chain[i], p.hand[i], r ? r.p : _pb.copy(p.hand[i]).addScaledVector(aim, 7.5)); } else p.chain[i].visible = false;
+    if (far < 80 || !ch) chainTick(p.chain[i], p.hand[i], dt, !!ch, L?.c4 || '#ff8a30');
     if (p.fx.fire?.[i] && vis && far < 60) hellfire(p.hand[i], aim.clone(), L?.c4 || '#ff7a1a', true); }
   // the burning skull
   if (vis && far < 45 && L?.suit && L.hero === 'cx' && Math.random() < 0.9) spark(_pa.copy(p.head).add(_pb.set((Math.random() - 0.5)*0.18, 0.08 + Math.random()*0.08, (Math.random() - 0.5)*0.18)), _pb.set(0, 1.2 + Math.random(), 0), Math.random() < 0.6 ? L.c4 : '#ffd060', 0.07 + Math.random()*0.05, 0.4, -2);
@@ -456,7 +492,7 @@ MOVE.override = dt => {
   if (ME.ko) { vel.set(0, 0, 0); return true; }
   if (ME.hero === 'tj' && (PW.line[0] || PW.line[1])) return tjSwing(dt);
   if (ME.hero === 'hn' && PW.fly) return hnFly(dt);
-  if (ME.hero === 'rx' && PW.fly) return hnFly(dt);
+  if (ME.hero === 'rx' && PW.fly) return rxFly(dt);
   if (ME.hero === 'sw' && PW.swFly) return swFly(dt);
   return false;
 };
@@ -474,6 +510,6 @@ onTick(99, () => DPRESS.clear());   // (last: every system has seen this frame's
 function setHero(id) {
   if (!HERO_BY[id] || id === ME.hero) return; for (const i of [0, 1]) { tjRelease(i); if (PW.held[i]) { PROPS.release(PW.held[i], new V3()); PW.held[i] = null; } }
   PW.fly = PW.glide = PW.swFly = PW.claws = false; PW.zip = null; PW.berserk = 0; PW.rep = null; beamOff(); PW.ham = 'away'; HAMMER.visible = false;
-  for (const i of [0, 1]) { CHAIN[i].visible = false; if (PW.chainOn?.[i]) { PW.chainOn[i] = 0; fxOut('chain', { i, on: 0 }); } if (PW.fireOn?.[i]) { PW.fireOn[i] = 0; fxOut('fire', { i, on: 0 }); } }
+  for (const i of [0, 1]) { chainTick(CHAIN[i], null, 0, false); if (PW.chainOn?.[i]) { PW.chainOn[i] = 0; fxOut('chain', { i, on: 0 }); } if (PW.fireOn?.[i]) { PW.fireOn[i] = 0; fxOut('fire', { i, on: 0 }); } }
   ME.hero = id; store('cc_hero', id); dressSelf(); notify('You are ' + HERO_BY[id].name + '. ' + HERO_BY[id].blurb, 'hero');
 }

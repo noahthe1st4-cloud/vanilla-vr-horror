@@ -51,13 +51,13 @@ function addPeer(id) {
     head: new V3(0, -50, 0), tHead: new V3(0, -50, 0), hq: new Q4(), tHq: new Q4(), hand: [new V3(), new V3()], tHand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], tHandQ: [new Q4(), new Q4()],
     vel: new V3(), last: new V3(), has: false, flags: 0, fx: { line: [null, null, null], beam: false, fly: false } };
   p.P = { head: p.head, hq: p.hq, hand: p.hand, handQ: p.handQ, grip: [0, 0], trig: [0, 0], vel: p.vel, fly: 0, claws: false };
-  p.lines = [makeBeam('#eaf6ff', 0.012, false), makeBeam('#eaf6ff', 0.012, false), makeBeam('#2a2a2a', 0.015, false)]; p.beam = makeBeam('#ffd060', 0.09); p.beam2 = makeBeam('#ffd060', 0.09); p.chain = [makeBeam('#ff8a30', 0.02), makeBeam('#ff8a30', 0.02)]; p.ham = makeHammer();
+  p.lines = [makeBeam('#eaf6ff', 0.012, false), makeBeam('#eaf6ff', 0.012, false), makeBeam('#2a2a2a', 0.015, false)]; p.beam = makeBeam('#ffd060', 0.09); p.beam2 = makeBeam('#ffd060', 0.09); p.chain = [makeChain('#ff8a30'), makeChain('#ff8a30')]; p.ham = makeHammer();
   p.tag = makeTag(); scene.add(p.tag);
   peers.set(id, p); dressPeer(p); return p;
 }
 function removePeer(id) {
   const p = peers.get(id); if (!p) return;
-  disposePlayer(p.A); scene.remove(p.tag, p.ham); for (const l of [...p.lines, p.beam, p.beam2, ...p.chain]) l.visible = false;
+  disposePlayer(p.A); scene.remove(p.tag, p.ham); for (const l of [...p.lines, p.beam, p.beam2]) l.visible = false; for (const c of p.chain) { chainTick(c, null, 0, false); for (const m of c.seg) scene.remove(m); }
   detachVoice(p); peers.delete(id);
   if ((p.owner || p.admin) && !isOwner && !isAdmin && ![...peers.values()].some(q => q.owner || q.admin)) ownerGone();
   phoneDirty = true; claimHome();

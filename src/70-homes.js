@@ -18,7 +18,7 @@ function relabelBtn(B, label, o) { B.label = label; if (o) Object.assign(B.opts,
 const isShown = o => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
 const _bp = new V3(), tipW = [new V3(), new V3()];
 function buttonTick(dt) {
-  if (mode === 'vr') for (const h of hands) { if (!h.ctrl) continue; tipW[h.i].copy(h.pos).addScaledVector(handAim(h, _v), 0.07); }
+  if (mode === 'vr') for (const h of hands) { if (!h.ctrl) continue; if (SELF) fingerTip(SELF, h.i, tipW[h.i]); else tipW[h.i].copy(h.pos).addScaledVector(handAim(h, _v), 0.07); }
   for (const B of BTN) { B.cool -= dt; if (B.cool > 0 || !B.live()) continue; B.obj.getWorldPosition(_bp);
     if (mode === 'vr') for (const h of hands) if (h.ctrl && tipW[h.i].distanceTo(_bp) < B.r*0.75) { B.cool = 0.6; pulse(h, 0.6, 30); sfx('click', _bp); B.fn(h); break; } }
 }

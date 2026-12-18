@@ -160,6 +160,8 @@ function setHandCurl(m, g, t, th = 0) {
 }
 // the hand points exactly where the controller points (its aiming ray)
 const HAND_FWD = new Q4().setFromAxisAngle(new V3(1, 0, 0), Math.PI/2);
+// the very tip of the pointing finger, where it is right now (bent or straight): what you press buttons and screens with
+function fingerTip(G, i, out) { const h = G.hands[i], s = h.userData.side; h.updateMatrixWorld(true); return h.userData.bones[2].localToWorld(out.set(-0.003*s, -0.056, -0.003)); }
 const handTip = (m, out) => out.set(-0.004*m.userData.side, -0.140, -0.031).multiply(m.scale).applyQuaternion(m.quaternion).add(m.position);
 // ----- arms: two rounded furry halves, shoulder to elbow and elbow to wrist -----
 function segGeo(prof, thin = () => 1) {

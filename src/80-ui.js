@@ -23,9 +23,20 @@ function panelTouch(P, tip) {
   return [(_pl.x/P.w + 0.5)*P.W, (0.5 - _pl.y/P.h)*P.H];
 }
 function panelHit(P, x, y) { for (const s of P.spots) if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) { sfx('click'); s.fn(); P.dirty = true; return true; } return false; }
+// Touching a screen with your right forefinger: a dot shows where your finger is as it comes close, and it only counts as a press when the
+// finger comes in from the front and touches the glass. Brushing past, or reaching through from behind, does nothing; to press again,
+// lift your finger off first.
+const DOT_GEO = new THREE.RingGeometry(0.0028, 0.0048, 20), DOT_MAT = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, fog: false, transparent: true, opacity: 0.9, depthTest: false });
 function panelTick(P, dt) {
-  P.cool -= dt; if (!P.g.visible || P.cool > 0) return;
-  if (mode === 'vr' && hands[1].ctrl) { const t = panelTouch(P, tipW[1]); if (t) { P.cool = 0.35; pulse(hands[1], 0.5, 25); panelHit(P, t[0], t[1]); } }
+  P.cool -= dt; if (!P.dot) { P.dot = new THREE.Mesh(DOT_GEO, DOT_MAT); P.dot.renderOrder = 10; P.g.add(P.dot); P.lastZ = 1; P.armed = true; }
+  P.dot.visible = false; if (!P.g.visible || mode !== 'vr' || !hands[1].ctrl) { P.lastZ = 1; return; }
+  _pm.copy(P.face.matrixWorld).invert(); _pl.copy(tipW[1]).applyMatrix4(_pm);
+  const inside = Math.abs(_pl.x) < P.w/2 && Math.abs(_pl.y) < P.h/2, z = _pl.z;
+  if (!inside || z > 0.015) P.armed = true;                                   // (lifted off: ready to press again)
+  if (inside && z < 0.06 && z > -0.03) { P.dot.visible = true; P.dot.position.set(_pl.x, _pl.y, 0.0015); P.dot.scale.setScalar(z > 0 ? 1 + z*25 : 1); }
+  if (inside && P.armed && P.cool <= 0 && z < 0.004 && z > -0.03 && P.lastZ >= 0.004) {
+    P.armed = false; P.cool = 0.25; pulse(hands[1], 0.5, 25); panelHit(P, (_pl.x/P.w + 0.5)*P.W, (0.5 - _pl.y/P.h)*P.H); }
+  P.lastZ = z;
 }
 // a click on a computer: what's under the crosshair
 function panelClick(P) {
@@ -112,8 +123,12 @@ function drawPhone() {
     for (const [n, c] of list.slice(0, 8)) { pText(P, '• ' + n, 36, y, 22, c, 'left', W - 70); y += 30; } if (list.length > 8) pText(P, '+' + (list.length - 8) + ' more', 36, y, 20, '#9aa6d0'), y += 30;
     y = Math.max(y + 10, y0 + 360); pText(P, 'PRIVATE ROOM CODE: ' + (PHONE.code || '—'), 30, y, 24, '#ffd040', 'left', W - 60); y += 24;
     const keys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; for (let i = 0; i < keys.length; i++) { const kx = 20 + (i % 9)*53, ky = y + Math.floor(i/9)*50; pBtn(P, kx, ky, 48, 44, keys[i], () => { if (PHONE.code.length < 10) PHONE.code += keys[i]; }, { bg: '#2a3050', size: 24, r: 10 }); }
-    y += 4*50 + 6; pBtn(P, 20, y, 150, 60, '⌫', () => { PHONE.code = PHONE.code.slice(0, -1); }, { bg: '#5a2a2a' }); pBtn(P, 180, y, W - 200, 60, 'JOIN CODE', () => { if (PHONE.code) switchRoom(PHONE.code); }, { bg: '#2a8a4a', size: 30 });
-    pBtn(P, 20, y + 70, W - 40, 60, 'JOIN A PUBLIC LOBBY', () => joinPublic(), { bg: '#2a5ad8', size: 28 });
+    y += 4*50 + 6; pBtn(P, 20, y, 150, 60, '⌫', () => { PHONE.code = PHONE.code.slice(0, -1); }, { bg: '#5a2a2a' });
+    // leaving a room takes two touches (so a stray finger never throws you out), and you can always go back where you were
+    const ask = (k, go) => () => { if (PHONE.ask === k && performance.now() < PHONE.askT) { PHONE.ask = null; PHONE.prev = { name: roomName, pub: matching || /^PUBLIC/i.test(roomName) ? pubNow : 0 }; go(); } else { PHONE.ask = k; PHONE.askT = performance.now() + 3000; setTimeout(() => { phoneDirty = true; }, 3100); } };
+    pBtn(P, 180, y, W - 200, 60, PHONE.ask === 'code' ? 'TOUCH AGAIN TO JOIN' : 'JOIN CODE', ask('code', () => { if (PHONE.code) switchRoom(PHONE.code); }), { bg: PHONE.ask === 'code' ? '#c87a10' : '#2a8a4a', size: 30 });
+    pBtn(P, 20, y + 70, W - 40, 60, PHONE.ask === 'pub' ? 'TOUCH AGAIN TO JOIN A PUBLIC LOBBY' : 'JOIN A PUBLIC LOBBY', ask('pub', () => joinPublic()), { bg: PHONE.ask === 'pub' ? '#c87a10' : '#2a5ad8', size: 28 });
+    if (PHONE.prev && PHONE.prev.name && PHONE.prev.name !== roomName) pBtn(P, 20, y + 140, W - 40, 60, '◀ BACK TO ' + PHONE.prev.name, () => { const v = PHONE.prev; PHONE.prev = null; if (v.pub) joinPublic(v.pub); else switchRoom(v.name); }, { bg: '#5a3a8a', size: 26 });
   }
   if (app === 'SETTINGS') {
     let y = y0 + 10; const row = (label, val, fn) => { pBtn(P, 20, y, W - 40, 74, label + ': ' + val, fn, { bg: '#262c48', al: 'left', size: 28 }); y += 86; };
