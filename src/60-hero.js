@@ -76,6 +76,6 @@ function punchTick() {
   for (const h of hands) {
     if (!(h.grip > 0.5) || !h.ctrl) continue; const sp = h.vel.length(); if (sp < 2.2) continue;
     for (const T of TARGETS) { if (!T.alive || hitCool.get(T) > performance.now()) continue; if (h.pos.distanceTo(T.p) < T.r + 0.18) {
-      hitCool.set(T, performance.now() + 300); const claw = ME.hero === 'fb' && PW.claws, k = (ME.hero === 'cs' ? 3 : claw ? 3 : 1)*(PW.berserk > 0 ? 2 : 1); T.onHit(sp*7*k*powerK(), h.vel.clone().setLength(Math.min(40, sp*2.2*Math.min(k, 3))), claw ? 'slash' : 'punch'); pulse(h, 1, 60); sfx('punch', h.pos); burst(h.pos, claw ? '#e8eef4' : '#ffe6a0', claw ? 18 : 10, claw ? 5 : 3, 0.05, 0.3, 4); reveal('power'); } }
+      hitCool.set(T, performance.now() + 300); const claw = ME.hero === 'fb' && (PW.clawsH ? PW.clawsH[h.i] : PW.claws), k = (ME.hero === 'cs' ? 3 : claw ? 3 : 1)*(PW.berserk > 0 ? 2 : 1); T.onHit(sp*7*k*powerK(), h.vel.clone().setLength(Math.min(40, sp*2.2*Math.min(k, 3))), claw ? 'slash' : 'punch'); pulse(h, 1, 60); sfx('punch', h.pos); burst(h.pos, claw ? '#e8eef4' : '#ffe6a0', claw ? 18 : 10, claw ? 5 : 3, 0.05, 0.3, 4); reveal('power'); } }
   }
 }

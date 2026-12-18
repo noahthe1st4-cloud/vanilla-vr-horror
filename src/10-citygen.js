@@ -210,8 +210,9 @@ function CITYGEN(WORKER) {
       box(G, cx - ex, shopFloor ? (near ? shopFloor : shopFloor) : yb, cz - ez, cx + ex, y1, cz + ez, { c: B.col, l: S.l, w: B.kind === 'home' ? 7 : w, s, v0: base, top: { c: top, l: L.roof }, skip: 4, gy: base });
       if (near) {   // a ledge at each setback and a cornice on top, so a wall ends like a real one
         const t = 0.35, ch = B.h > 40 ? 1.2 : 0.7;
-        box(G, cx - ex - t, y1 - ch, cz - ez - t, cx + ex + t, y1, cz + ez + t, { c: shade(B.col, 0.92), l: S.l === L.metal ? L.conc : S.l, s, top: { c: top, l: L.roof } });
-        if (!i && B.h > 14 && S.w !== 4) box(G, cx - ex - 0.12, 4.4, cz - ez - 0.12, cx + ex + 0.12, 4.75, cz + ez + 0.12, { c: shade(B.col, 0.85), l: S.l, s });
+        box(G, cx - ex - t, y1 - ch, cz - ez - t, cx + ex + t, y1 + 0.025, cz + ez + t, {   // (2.5 cm proud of the roof, so the two tops never flicker)
+           c: shade(B.col, 0.92), l: S.l === L.metal ? L.conc : S.l, s, top: { c: top, l: L.roof } });
+        if (!i && B.h > 14 && S.w !== 4) box(G, cx - ex - 0.12, 4.4, cz - ez - 0.12, cx + ex + 0.12, 4.79, cz + ez + 0.12, { c: shade(B.col, 0.85), l: S.l, s });
         // parapet round the roof
         if (i === tiers.length - 1) { const p = 0.3, ph = 1.0; for (const [a, b2, c2, d2] of [[-ex, -ez, ex, -ez + p], [-ex, ez - p, ex, ez], [-ex, -ez + p, -ex + p, ez - p], [ex - p, -ez + p, ex, ez - p]]) box(G, cx + a, y1, cz + b2, cx + c2, y1 + ph, cz + d2, { c: shade(B.col, 0.9), l: S.l === L.metal ? L.conc : S.l, s, skip: 4 }); }
       }
@@ -219,6 +220,23 @@ function CITYGEN(WORKER) {
     crown(G, B, near);
   }
   const shade = (h, k) => { const c = rgb(h); return (Math.min(255, c[0]*k) << 16) | (Math.min(255, c[1]*k) << 8) | Math.min(255, c[2]*k); };
+  // the solid parts of a crown (so you land on a dome or a water tank instead of falling through it)
+  function crownCols(C, B) {
+    const cx = (B.x0 + B.x1)/2, cz = (B.z0 + B.z1)/2, tiers = B.tiers || [[1, 0]], k = tiers[tiers.length - 1][0], ex = (B.x1 - B.x0)/2*k, ez = (B.z1 - B.z0)/2*k, H = B.h;
+    switch (B.crown) {
+      case 'needle': sb(C, cx - ex*0.6, H, cz - ez*0.6, cx + ex*0.6, H + 8, cz + ez*0.6); sb(C, cx - 2.2, H + 8, cz - 2.2, cx + 2.2, H + 22, cz + 2.2); sb(C, cx - 0.8, H + 22, cz - 0.8, cx + 0.8, H + 60, cz + 0.8); break;
+      case 'pyramid': { const m = Math.min(ex, ez)*0.95, h = Math.min(ex, ez)*1.1; for (let i = 0; i < 4; i++) { const t = m*(1 - i/4); sb(C, cx - t, H + i*h/4, cz - t, cx + t, H + (i + 1)*h/4, cz + t); } break; }
+      case 'crown': for (let i = 0; i < 4; i++) { const t = (i + 1)*0.18; sb(C, cx - ex*(1 - t), H + i*3, cz - ez*(1 - t), cx + ex*(1 - t), H + i*3 + 3, cz + ez*(1 - t)); } break;
+      case 'antenna': sb(C, cx - 4, H, cz - 4, cx + 4, H + 4, cz + 4); for (const [a, b] of [[-0.4, -0.3], [0.3, 0.4]]) sb(C, cx + ex*a - 0.25, H, cz + ez*b - 0.25, cx + ex*a + 0.25, H + 18 + (B.seed % 12), cz + ez*b + 0.25); break;
+      case 'flat': sb(C, cx - ex*0.7, H, cz - ez*0.7, cx + ex*0.7, H + 5, cz + ez*0.7); break;
+      case 'dome': sb(C, cx - 9, H, cz - 9, cx + 9, H + 6, cz + 9); sb(C, cx - 7.5, H + 6, cz - 7.5, cx + 7.5, H + 9.5, cz + 7.5); sb(C, cx - 4.5, H + 9.5, cz - 4.5, cx + 4.5, H + 12.5, cz + 4.5); sb(C, cx - 1.2, H + 12.5, cz - 1.2, cx + 1.2, H + 20, cz + 1.2); break;
+      case 'clock': for (let i = 0; i < 4; i++) { const t = 5.2*(1 - i/4); sb(C, cx - t, H + i*2.5, cz - t, cx + t, H + (i + 1)*2.5, cz + t); } break;
+      case 'stacks': for (let i = 0; i < 3; i++) sb(C, B.x0 + 8 + i*12 - 3, H, B.z1 - 9, B.x0 + 8 + i*12 + 3, H + 52, B.z1 - 3); break;
+      case 'chimney': sb(C, B.x1 - 7.8, H, B.z0 + 4.2, B.x1 - 4.2, H + 26, B.z0 + 7.8); break;
+      case 'tank': { const x = cx + (B.seed % 5 - 2), z = cz + ((B.seed >> 3) % 5 - 2); sb(C, x - 2.2, H + 4, z - 2.2, x + 2.2, H + 8.5, z + 2.2); break; }
+      case 'billboard': { const fx = B.f ? B.f[0] : 0; if (fx) sb(C, cx - 0.2, H, cz - 6, cx + 0.2, H + 9, cz + 6); else sb(C, cx - 6, H, cz - 0.2, cx + 6, H + 9, cz + 0.2); break; }
+    }
+  }
   function crown(G, B, near) {
     const cx = (B.x0 + B.x1)/2, cz = (B.z0 + B.z1)/2, tiers = B.tiers || [[1, 0]], k = tiers[tiers.length - 1][0], ex = (B.x1 - B.x0)/2*k, ez = (B.z1 - B.z0)/2*k, H = B.h;
     switch (B.crown) {
@@ -281,11 +299,11 @@ function CITYGEN(WORKER) {
     for (const h of holes) for (let i = parts.length - 1; i >= 0; i--) { const [a, c, d, e] = parts[i]; if (h.x1 <= a || h.x0 >= d || h.z1 <= c || h.z0 >= e) continue; parts.splice(i, 1); if (h.x0 > a) parts.push([a, c, h.x0, e]); if (h.x1 < d) parts.push([h.x1, c, d, e]); if (h.z0 > c) parts.push([Math.max(a, h.x0), c, Math.min(d, h.x1), h.z0]); if (h.z1 < e) parts.push([Math.max(a, h.x0), h.z1, Math.min(d, h.x1), e]); }
     for (const [a, c, d, e] of parts) box(G, a, -0.6, c, d, 0.15, e, { c: 0xb8b4ac, l: L.conc, top, skip: 4 });
   }
-  function park(G, b, near) {
+  function park(G, b, near, C) {
     const r = rng(b.id*31 + 5);
     if (b.bi === -4 && b.bj === -3) { prim(G, 'cyl', b.cx + 40, -0.4, b.cz + 40, 26, 0.5, 18, 0.3, 0x5a7a68, L.dirt); }   // the pond's bed (the water is drawn by itself)
     for (let i = 0; i < (near ? 26 : 12); i++) { const x = b.cx + (r() - 0.5)*62, z = b.cz + (r() - 0.5)*62, s = 3 + r()*3; if (b.bi === -4 && b.bj === -3 && Math.hypot((x - b.cx - 40)/26, (z - b.cz - 40)/18) < 1.2) continue;
-      tree(G, x, 0.15, z, s*0.8, b.id*100 + i); }
+      tree(G, x, 0.15, z, s*0.8, b.id*100 + i); if (C) sb(C, x - 0.2, 0, z - 0.2, x + 0.2, 3.5, z + 0.2); }
   }
   // typed arrays, ready for the screen
   function pack(G, far) {
@@ -309,7 +327,7 @@ function CITYGEN(WORKER) {
     slab(G, b);
     for (const B of b.bs) { shell(G, B, true); if (B.room) interior(GI, GL, SG, C, B, spots, r); shellDetail(G, GL, SG, C, B, r); }
     streetProps(G, C, b, r, spots);
-    if (b.d === 'park') { park(G, b, true); parkProps(G, C, b, r); }
+    if (b.d === 'park') { park(G, b, true, C); parkProps(G, C, b, r); }
     if (b.sp === 'clock' || b.sp === 'hall' || b.sp === 'market' || b.sp === 'stadium') plaza(G, C, b, r);
     if (b.d === 'down') downPlaza(G, C, b, r);
     if (b.d === 'dock') docks(G, C, b, r);
@@ -350,7 +368,7 @@ function CITYGEN(WORKER) {
       }
       F.bx(G, 0, y0, -0.02, ra, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, W - ra, y0, -0.02, W, top, t, { c: B.col, l: S.l, s: B.seed });
       // the shop front: a dark frame, plate glass either side of the door, a sign band, an awning
-      F.bx(G, ra - 0.15, y0, -0.12, ra + 0.25, top, t, { c: fc, l: L.wood }); F.bx(G, W - ra - 0.25, y0, -0.12, W - ra + 0.15, top, t, { c: fc, l: L.wood });
+      F.bx(G, ra - 0.15, y0, -0.12, ra + 0.25, top - 0.01, t - 0.02, { c: fc, l: L.wood }); F.bx(G, W - ra - 0.25, y0, -0.12, W - ra + 0.15, top - 0.01, t - 0.02, { c: fc, l: L.wood });   // (just inside the wall's own faces: no two faces in one place)
       for (const [p, q] of [[ra, mid - dw/2], [mid + dw/2, W - ra]]) F.bx(G, p, y0, -0.08, q, 0.75, t, { c: fc, l: L.wood });   // the stall riser under the windows (not across the door)
       F.bx(G, ra, dh + 0.25, -0.1, W - ra, top, t, { c: fc, l: L.wood });   // over the windows
       F.bx(G, mid - dw/2 - 0.12, y0, -0.12, mid - dw/2, dh + 0.25, t, { c: fc, l: L.wood }); F.bx(G, mid + dw/2, y0, -0.12, mid + dw/2 + 0.12, dh + 0.25, t, { c: fc, l: L.wood });
@@ -373,6 +391,7 @@ function CITYGEN(WORKER) {
   }
   // ---- on the roofs: what keeps a building running, and where people go to be alone ----
   function roofProps(G, C, B, r) {
+    crownCols(C, B);
     if (B.kind === 'home' || B.kind === 'spire') return;
     const tiers = B.tiers || [[1, 0]], k = tiers[tiers.length - 1][0], cx = (B.x0 + B.x1)/2, cz = (B.z0 + B.z1)/2, ex = (B.x1 - B.x0)/2*k - 1.5, ez = (B.z1 - B.z0)/2*k - 1.5, H = B.h;
     if (ex < 2 || ez < 2) return;
@@ -381,9 +400,9 @@ function CITYGEN(WORKER) {
       const x = cx + (r()*2 - 1)*ex*0.8, z = cz + (r()*2 - 1)*ez*0.8, t = r();
       if (t < 0.35) { box(G, x - 1.2, H, z - 0.8, x + 1.2, H + 1.3, z + 0.8, { c: 0xb8bcc0, l: L.metal }); prim(G, 'cyl', x + 0.4, H + 1.3, z, 0.5, 0.15, 0.5, 0, 0x5a5e62, L.metal); sb(C, x - 1.2, H, z - 0.8, x + 1.2, H + 1.3, z + 0.8); }
       else if (t < 0.55) { box(G, x - 1.6, H, z - 1.6, x + 1.6, H + 2.6, z + 1.6, { c: 0xa0a0a0, l: L.conc, w: 0 }); box(G, x - 0.5, H, z - 1.62, x + 0.5, H + 2.1, z - 1.6, { c: 0x4a4a4a, l: L.metal }); sb(C, x - 1.6, H, z - 1.6, x + 1.6, H + 2.6, z + 1.6); }
-      else if (t < 0.7) { prim(G, 'cyl', x, H, z, 0.35, 1.6, 0.35, 0, 0x8a8a8a, L.metal); prim(G, 'ball', x, H + 1.9, z, 0.9, 0.25, 0.9, r()*6, 0xe0e0e0, L.plain); }
-      else if (t < 0.85) { for (let j = 0; j < 3; j++) box(G, x - 1 + j*0.7, H, z - 0.3, x - 0.5 + j*0.7, H + 0.5, z + 0.3, { c: 0x6a8a4a, l: L.grass }); box(G, x - 1.2, H, z - 0.4, x + 1, H + 0.35, z + 0.4, { c: 0x8a5a3a, l: L.wood }); }
-      else { box(G, x - 1.5, H, z - 1, x + 1.5, H + 0.25, z + 1, { c: 0x9ab8c8, l: L.plain, e: 0 }); }
+      else if (t < 0.7) { prim(G, 'cyl', x, H, z, 0.35, 1.6, 0.35, 0, 0x8a8a8a, L.metal); prim(G, 'ball', x, H + 1.9, z, 0.9, 0.25, 0.9, r()*6, 0xe0e0e0, L.plain); sb(C, x - 0.35, H, z - 0.35, x + 0.35, H + 2.1, z + 0.35); }
+      else if (t < 0.85) { for (let j = 0; j < 3; j++) box(G, x - 1 + j*0.7, H, z - 0.3, x - 0.5 + j*0.7, H + 0.5, z + 0.3, { c: 0x6a8a4a, l: L.grass }); box(G, x - 1.2, H, z - 0.4, x + 1, H + 0.35, z + 0.4, { c: 0x8a5a3a, l: L.wood }); sb(C, x - 1.2, H, z - 0.4, x + 1, H + 0.5, z + 0.4); }
+      else { box(G, x - 1.5, H, z - 1, x + 1.5, H + 0.25, z + 1, { c: 0x9ab8c8, l: L.plain, e: 0 }); sb(C, x - 1.5, H, z - 1, x + 1.5, H + 0.25, z + 1); }
     }
   }
   // ---- inside: every room is made for what it is ----
@@ -395,7 +414,7 @@ function CITYGEN(WORKER) {
       hardware: [L.conc, 0xb0aca4, L.panel, 0xc8a878], jewelry: [L.marble, 0xf0ece4, L.damask, 0x3a2a4a], bakery: [L.ctile, 0xf0e0d0, L.tile, 0xf8f0e0], tailor: [L.parquet, 0x9a6a48, L.stripe, 0xd8c8a8], toys: [L.carpet, 0xd85a5a, L.painted, 0xf0e8a0], pawn: [L.lino, 0xa8a090, L.panel, 0xa88a60], noodles: [L.tile, 0xc83a2a, L.painted, 0xf0e0c0], bank: [L.marble, 0xe8e0d0, L.ashlar, 0xe0d8c0],
       police: [L.lino, 0xb8bcb0, L.painted, 0xc8d0d8], fire: [L.epoxy, 0x8a2a24, L.brick, 0xb07050], museum: [L.marble, 0xe0d8c8, L.ashlar, 0xe8e0d0], cinema: [L.carpet, 0x7a1a2a, L.damask, 0x6a1a24], hospital: [L.lino, 0xe0e8e8, L.painted, 0xe8f0f0], school: [L.lino, 0xc8c0a8, L.painted, 0xe0d8a8], tower: [L.marble, 0xe0dcd4, L.marble, 0xd8d0c0], hotel: [L.marble, 0xe8dcc8, L.damask, 0xa87048], spire: [L.marble, 0xd8dce0, L.metal, 0xc0c8d0], market: [L.cobble, 0xa8a098, L.brick, 0xb87050], home: [L.parquet, 0xb08058, L.painted, 0xe6d8c0] }[kind] || [L.tile, 0xd8d0c0, L.painted, 0xe8e0d0];
     // floor, ceiling, the inside faces of the walls
-    F.bx(G, a0, 0.12, b0, a1, y0 + 0.008, b1, { c: FL[1], l: FL[0], skip: 4, top: { c: FL[1], l: FL[0] } });   // (8 mm proud of the pavement under it, so the two never flicker)
+    F.bx(G, a0, 0.12, b0, a1, y0 + 0.02, b1, { c: FL[1], l: FL[0], skip: 4, top: { c: FL[1], l: FL[0] } });   // (2 cm proud of the pavement under it, so the two never flicker, even far off)
     F.bx(G, a0, h - 0.05, b0, a1, h, b1, { c: 0xe8e4dc, l: L.plain, skip: 8, bot: { c: 0xe8e4dc, l: kind === 'home' ? L.plain : L.panel } });
     for (const [p0, q0, p1, q1] of [[a0 - 0.01, b0, a0, b1], [a1, b0, a1 + 0.01, b1], [a0, b1, a1, b1 + 0.01]]) F.bx(G, p0, y0, q0, p1, h, q1, { c: FL[3], l: FL[2], s: B.seed });
     // the front wall from inside has the door and windows cut in it: (we leave it out, the shell's front pieces do the job)
@@ -411,7 +430,8 @@ function CITYGEN(WORKER) {
     shelf(S, a0, b0, a1, b1, hh = 2.0, rows = 4, goods = [0xd84a3a, 0x3a7ad8, 0xe8c040, 0x4ab86a, 0xf0f0f0, 0x8a4ab8]) {
       S.F.bx(S.G, a0, S.y0, b0, a1, hh, b1, { c: 0x6a5a4a, l: L.wood, skip: 0 }); S.F.col(S.C, a0, 0, b0, a1, hh, b1);
       const along = Math.abs(a1 - a0) > Math.abs(b1 - b0), L2 = along ? a1 - a0 : b1 - b0, front = along ? (b0 < (S.b0 + S.b1)/2 ? b1 : b0) : (a0 < S.mid ? a1 : a0), dir = along ? (b0 < (S.b0 + S.b1)/2 ? 1 : -1) : (a0 < S.mid ? 1 : -1);
-      for (let k = 0; k < rows; k++) { const y = S.y0 + 0.35 + k*(hh - 0.5)/rows; for (let x = 0.1; x < L2 - 0.2; x += 0.22 + S.r()*0.18) { const w = 0.12 + S.r()*0.1, g = goods[Math.floor(S.r()*goods.length)], gh = 0.15 + S.r()*0.22;
+      for (let k = 0; k < rows; k++) { const y = S.y0 + 0.35 + k*(hh - 0.5)/rows; for (let x = 0.1, st = 0; x < L2 - 0.2; x += st) { st = 0.22 + S.r()*0.18; const w = Math.min(0.12 + S.r()*0.1, st - 0.03),   // (a gap between each: no two packets share a face)
+           g = goods[Math.floor(S.r()*goods.length)], gh = 0.15 + S.r()*0.22;
         if (along) S.F.bx(S.G, a0 + x, y, front + dir*0.0 - (dir > 0 ? 0.3 : -0.02), a0 + x + w, y + gh, front + (dir > 0 ? 0.02 : 0.3), { c: g, l: L.plain }); else S.F.bx(S.G, front - (dir > 0 ? 0.3 : -0.02), y, b0 + x, front + (dir > 0 ? 0.02 : 0.3), y + gh, b0 + x + w, { c: g, l: L.plain }); } }
     },
     table(S, a, b, r0 = 0.45, c = 0xe8e0d0, chairs = 2, cc = 0xc83a2a) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.06, 0.72, 0.06, 0, 0x3a3a3a, L.metal); prim(S.G, 'cyl', x, S.y0 + 0.72, z, r0, 0.04, r0, 0, c, L.marble); S.F.col(S.C, a - r0*0.8, 0, b - r0*0.8, a + r0*0.8, 0.76, b + r0*0.8);
@@ -424,7 +444,7 @@ function CITYGEN(WORKER) {
     machine(S, a, b, w, d, hh, c, screen) { S.F.bx(S.G, a - w/2, S.y0, b - d/2, a + w/2, S.y0 + hh, b + d/2, { c, l: L.plain }); if (screen) S.F.bx(S.G, a - w*0.38, S.y0 + hh*0.6, b - d/2 - 0.01, a + w*0.38, S.y0 + hh*0.85, b - d/2, { c: screen, l: L.plain, e: 255 }); S.F.col(S.C, a - w/2, 0, b - d/2, a + w/2, hh, b + d/2); },
     case(S, a0, b0, a1, b1, goods) { S.F.bx(S.G, a0, S.y0, b0, a1, S.y0 + 0.85, b1, { c: 0x3a2a24, l: L.wood }); S.F.bx(S.GL, a0, S.y0 + 0.85, b0, a1, S.y0 + 1.15, b1, { c: 0xd0e0e8, l: L.plain }); for (let x = a0 + 0.15; x < a1 - 0.1; x += 0.3) S.F.bx(S.G, x, S.y0 + 0.86, (b0 + b1)/2 - 0.05, x + 0.1, S.y0 + 0.92, (b0 + b1)/2 + 0.05, { c: goods[Math.floor(S.r()*goods.length)], l: L.plain, e: 30 }); S.F.col(S.C, a0, 0, b0, a1, 1.15, b1); },
     plant(S, a, b, s = 1) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.22*s, 0.4*s, 0.22*s, 0, 0xa85a3a, L.plain); prim(S.G, 'ball', x, S.y0 + 0.7*s, z, 0.4*s, 0.55*s, 0.4*s, 0, 0x4a8a3a, L.grass); },
-    rug(S, a0, b0, a1, b1, c) { S.F.bx(S.G, a0, S.y0, b0, a1, S.y0 + 0.015, b1, { c, l: L.carpet, skip: 4 }); },
+    rug(S, a0, b0, a1, b1, c) { S.F.bx(S.G, a0, S.y0, b0, a1, S.y0 + 0.035, b1, { c, l: L.carpet, skip: 4 }); },
     poster(S, a, b, y, c) { S.F.bx(S.G, a - 0.35, y - 0.5, b, a + 0.35, y + 0.5, b + 0.02, { c, l: L.plain, e: 20 }); },
   };
   const ROOMS = {
@@ -492,7 +512,7 @@ function CITYGEN(WORKER) {
           else if (t2 === 1) { box(G, x - 0.3, 0.15, z - 0.3, x + 0.3, 1.05, z + 0.3, { c: 0x2a5a3a, l: L.metal }); sb(C, x - 0.3, 0, z - 0.3, x + 0.3, 1.05, z + 0.3); }   // a bin
           else if (t2 === 2) { const bx2 = ax ? 0.5 : 1.0, bz2 = ax ? 1.0 : 0.5; box(G, x - bx2*0.9, 0.55, z - bz2*0.9, x + bx2*0.9, 0.62, z + bz2*0.9, { c: 0x6a4a2a, l: L.wood }); box(G, x - bx2*0.9 + (ax ? s*0.35 : 0), 0.62, z - bz2*0.9 + (ax ? 0 : s*0.35), x + bx2*0.9 + (ax ? s*0.45 : 0), 1.1, z + bz2*0.9 + (ax ? 0 : s*0.45), { c: 0x6a4a2a, l: L.wood }); for (const q of [-1, 1]) box(G, x - (ax ? 0.3 : bx2*0.85*q*-1 + 0.04) , 0.15, z - 0.04, x + 0.04, 0.55, z + 0.04, { c: 0x1a1a1a, l: L.metal }); sb(C, x - bx2, 0, z - bz2, x + bx2, 0.62, z + bz2); }   // a bench
           else if (t2 === 3) { box(G, x - 0.25, 0.15, z - 0.22, x + 0.25, 1.15, z + 0.22, { c: [0xd83a2a, 0x2a5ad8, 0xe8c030][Math.floor(h0*30) % 3], l: L.metal }); box(G, x - 0.2, 0.9, z - 0.23, x + 0.2, 1.1, z + 0.23, { c: 0xe8e8e0, l: L.plain }); sb(C, x - 0.25, 0, z - 0.22, x + 0.25, 1.15, z + 0.22); spots.push({ k: 'paper', at: [x, z] }); }   // a newspaper box
-          else if (t2 === 4) { prim(G, 'cyl', x, 0.15, z, 0.04, 1.2, 0.04, 0, 0x3a3a3a, L.metal); box(G, x - 0.1, 1.2, z - 0.08, x + 0.1, 1.5, z + 0.08, { c: 0x5a5a5a, l: L.metal }); }   // a parking meter
+          else if (t2 === 4) { prim(G, 'cyl', x, 0.15, z, 0.04, 1.2, 0.04, 0, 0x3a3a3a, L.metal); box(G, x - 0.1, 1.2, z - 0.08, x + 0.1, 1.5, z + 0.08, { c: 0x5a5a5a, l: L.metal }); sb(C, x - 0.1, 0, z - 0.1, x + 0.1, 1.5, z + 0.1); }   // a parking meter
           else if (t2 === 5) { box(G, x - 0.25, 0.15, z - 0.25, x + 0.25, 1.1, z + 0.25, { c: 0x2a4a8a, l: L.metal }); box(G, x - 0.28, 1.1, z - 0.28, x + 0.28, 1.25, z + 0.28, { c: 0x2a4a8a, l: L.metal }); sb(C, x - 0.25, 0, z - 0.25, x + 0.25, 1.25, z + 0.25); }   // a mailbox
           else { const bx2 = ax ? 1.0 : 1.6, bz2 = ax ? 1.6 : 1.0; box(G, x - bx2, 0.15, z - bz2, x + bx2, 2.4, z + bz2, { c: 0x2a3a3a, l: L.metal, skip: 0 }); box(G, x - bx2 + 0.1, 2.4, z - bz2 + 0.1, x + bx2 - 0.1, 2.5, z + bz2 - 0.1, { c: 0x4a5a5a, l: L.metal }); spots.push({ k: 'stop', at: [x, z] }); sb(C, x - bx2, 2.3, z - bz2, x + bx2, 2.5, z + bz2); }   // a bus shelter's roof
         }
@@ -508,7 +528,7 @@ function CITYGEN(WORKER) {
     for (let i = 0; i < 6; i++) { const t = -LOT + 6 + r()*(2*LOT - 12), [x, z] = alongX ? [b.cx + t, b.cz + (r() < 0.5 ? -2 : 2)] : [b.cx + (r() < 0.5 ? -2 : 2), b.cz + t], k = r();
       if (k < 0.4) { const w = alongX ? 1.8 : 1.1, d = alongX ? 1.1 : 1.8; box(G, x - w/2, 0.15, z - d/2, x + w/2, 1.3, z + d/2, { c: [0x2a5a3a, 0x3a4a6a, 0x5a3a2a][Math.floor(r()*3)], l: L.metal }); box(G, x - w/2 - 0.05, 1.3, z - d/2 - 0.05, x + w/2 + 0.05, 1.38, z + d/2 + 0.05, { c: 0x1a1a1a, l: L.metal }); sb(C, x - w/2, 0, z - d/2, x + w/2, 1.38, z + d/2); }
       else if (k < 0.75) { for (let j = 0; j < 1 + Math.floor(r()*3); j++) { const s = 0.5 + r()*0.4, y = 0.15 + j*0.55; box(G, x - s/2 + j*0.1, y, z - s/2, x + s/2 + j*0.1, y + 0.55, z + s/2, { c: 0x9a7a4a, l: L.wood }); sb(C, x - s/2 + j*0.1, 0, z - s/2, x + s/2 + j*0.1, y + 0.55, z + s/2); } }
-      else { prim(G, 'ball', x, 0.15, z, 0.4, 0.45, 0.4, r()*6, 0x1a1a1a, L.plain); }
+      else { prim(G, 'ball', x, 0.15, z, 0.4, 0.45, 0.4, r()*6, 0x1a1a1a, L.plain); sb(C, x - 0.35, 0, z - 0.35, x + 0.35, 0.55, z + 0.35); }
     }
   }
   function plaza(G, C, b, r) {   // squares: paving, a fountain or a statue, benches round it
@@ -516,7 +536,7 @@ function CITYGEN(WORKER) {
     if (b.sp === 'stadium') return stadium(G, C, b);
     box(G, x - 26, 0.15, z - 26, x + 26, 0.17, z + 26, { c: 0xd8ccb8, l: L.cobble, skip: 4 });
     if (b.sp !== 'clock') { prim(G, 'cyl', x, 0.15, z, 5, 0.7, 5, 0, 0xd8d0c0, L.ashlar); prim(G, 'cyl', x, 0.3, z, 4.6, 0.5, 4.6, 0, 0x5a8aa8, L.plain, 0); prim(G, 'cyl', x, 0.15, z, 0.8, 2.6, 0.8, 0, 0xd8d0c0, L.ashlar); prim(G, 'ball', x, 2.9, z, 0.9, 0.5, 0.9, 0, 0xd8d0c0, L.ashlar); sb(C, x - 5, 0, z - 5, x + 5, 0.85, z + 5); }
-    for (let i = 0; i < 8; i++) { const a = i/8*Math.PI*2, bx2 = x + Math.cos(a)*12, bz2 = z + Math.sin(a)*12; rbox(G, bx2, 0.15, bz2, 2, 0.5, 0.6, -a, 0x6a4a2a, L.wood); }
+    for (let i = 0; i < 8; i++) { const a = i/8*Math.PI*2, bx2 = x + Math.cos(a)*12, bz2 = z + Math.sin(a)*12; rbox(G, bx2, 0.15, bz2, 2, 0.5, 0.6, -a, 0x6a4a2a, L.wood); sb(C, bx2 - 0.7, 0, bz2 - 0.7, bx2 + 0.7, 0.65, bz2 + 0.7); }
     for (let i = 0; i < 4; i++) { const a = i/4*Math.PI*2 + 0.4, tx = x + Math.cos(a)*19, tz = z + Math.sin(a)*19; tree(G, tx, 0.15, tz, 2.4, i + b.id*10); sb(C, tx - 0.2, 0, tz - 0.2, tx + 0.2, 3.6, tz + 0.2); }
     if (b.sp === 'hall') { // a hero's statue in front of city hall. Nobody remembers who
       box(G, x - 1.6, 0.15, z - 1.6 - 12, x + 1.6, 2.6, z + 1.6 - 12, { c: 0xd8d0c0, l: L.ashlar }); const sz = z - 12; prim(G, 'cyl', x, 2.6, sz, 0.35, 2.0, 0.35, 0, 0x5a8a7a, L.metal); prim(G, 'ball', x, 4.9, sz, 0.32, 0.38, 0.32, 0, 0x5a8a7a, L.metal); prim(G, 'cyl', x - 0.55, 4.0, sz, 0.12, 1.4, 0.12, 0, 0x5a8a7a, L.metal); prim(G, 'cone', x, 2.8, sz + 0.25, 0.9, 2.2, 0.2, 0, 0x4a7a6a, L.metal); sb(C, x - 1.6, 0, sz - 1.6, x + 1.6, 5.3, sz + 1.6);
@@ -527,7 +547,7 @@ function CITYGEN(WORKER) {
     const x = b.cx, z = b.cz;
     box(G, x - 24, 0.15, z - 16, x + 24, 0.2, z + 16, { c: 0x4a9a3a, l: L.grass, skip: 4 });
     for (let i = 0; i < 10; i++) { const y = 0.6 + i*1.6, o = 25 + i*0.5; for (const [a, c2, d, e] of [[-o, -17 - i*0.5, o, -17 - i*0.5 + 0.8], [-o, 16.2 + i*0.5, o, 17 + i*0.5], [-o, -17, -o + 0.8, 17], [o - 0.8, -17, o, 17]]) { box(G, x + a, 0.15, z + c2, x + d, y, z + e, { c: i % 2 ? 0x2a5ab8 : 0xd8d8d8, l: L.conc }); sb(C, x + a, 0, z + c2, x + d, y, z + e); } }
-    for (const [p, q] of [[-28, -20], [28, -20], [28, 20], [-28, 20]]) { prim(G, 'cyl', x + p, 0.15, z + q, 0.4, 30, 0.4, 0, 0xb0b0b0, L.metal); box(G, x + p - 2, 30, z + q - 0.4, x + p + 2, 32.5, z + q + 0.4, { c: 0x3a3a3a, l: L.metal, bot: { c: 0xffffff, l: L.plain, e: 140 } }); }
+    for (const [p, q] of [[-28, -20], [28, -20], [28, 20], [-28, 20]]) { prim(G, 'cyl', x + p, 0.15, z + q, 0.4, 30, 0.4, 0, 0xb0b0b0, L.metal); box(G, x + p - 2, 30, z + q - 0.4, x + p + 2, 32.5, z + q + 0.4, { c: 0x3a3a3a, l: L.metal, bot: { c: 0xffffff, l: L.plain, e: 140 } }); sb(C, x + p - 0.4, 0, z + q - 0.4, x + p + 0.4, 30, z + q + 0.4); sb(C, x + p - 2, 30, z + q - 0.4, x + p + 2, 32.5, z + q + 0.4); }
   }
   function downPlaza(G, C, b, r) {   // round the towers: granite paving, planters, a sculpture, benches
     for (let i = 0; i < 6; i++) { const x = b.cx + (r() - 0.5)*56, z = b.cz + (r() - 0.5)*56; if (b.bs.some(B => x > B.x0 - 2 && x < B.x1 + 2 && z > B.z0 - 2 && z < B.z1 + 2)) continue;
@@ -536,12 +556,12 @@ function CITYGEN(WORKER) {
       else { prim(G, 'ball', x, 2.5, z, 1.6, 1.6, 1.6, r()*3, [0xd83a2a, 0x2a6ad8, 0xe8c030][Math.floor(r()*3)], L.metal); prim(G, 'cyl', x, 0.15, z, 0.4, 1.2, 0.4, 0, 0x3a3a3a, L.metal); sb(C, x - 1.6, 0, z - 1.6, x + 1.6, 4.1, z + 1.6); } }
   }
   function parkProps(G, C, b, r) {
-    for (let i = 0; i < 8; i++) { const x = b.cx + (r() - 0.5)*56, z = b.cz + (r() - 0.5)*56; rbox(G, x, 0.15, z, 2, 0.5, 0.6, r()*6, 0x6a4a2a, L.wood); }
+    for (let i = 0; i < 8; i++) { const x = b.cx + (r() - 0.5)*56, z = b.cz + (r() - 0.5)*56; rbox(G, x, 0.15, z, 2, 0.5, 0.6, r()*6, 0x6a4a2a, L.wood); sb(C, x - 0.7, 0, z - 0.7, x + 0.7, 0.65, z + 0.7); }
     // gravel paths crossing the park
     box(G, b.cx - BH, 0.15, b.cz - 1.5, b.cx + BH, 0.17, b.cz + 1.5, { c: 0xc8b898, l: L.dirt, skip: 4 }); box(G, b.cx - 1.5, 0.15, b.cz - BH, b.cx + 1.5, 0.17, b.cz + BH, { c: 0xc8b898, l: L.dirt, skip: 4 });
     if (b.bi === -3 && b.bj === -2) { // the bandstand
       const x = b.cx - 36, z = b.cz - 36; prim(G, 'cyl', x, 0.15, z, 6, 0.8, 6, 0, 0xe8e0d0, L.ashlar); for (let i = 0; i < 8; i++) { const a = i/8*Math.PI*2; prim(G, 'cyl', x + Math.cos(a)*5.4, 0.95, z + Math.sin(a)*5.4, 0.15, 3.4, 0.15, 0, 0xf0ece0, L.plain); sb(C, x + Math.cos(a)*5.4 - 0.15, 0, z + Math.sin(a)*5.4 - 0.15, x + Math.cos(a)*5.4 + 0.15, 4.3, z + Math.sin(a)*5.4 + 0.15); }
-      prim(G, 'cone', x, 4.3, z, 6.6, 2.8, 6.6, 0, 0x3a6a5a, L.metal); sb(C, x - 6, 0, z - 6, x + 6, 0.95, z + 6); landmarks.push({ n: 'BANDSTAND', x, z, y: 9 }); }
+      prim(G, 'cone', x, 4.3, z, 6.6, 2.8, 6.6, 0, 0x3a6a5a, L.metal); sb(C, x - 6, 0, z - 6, x + 6, 0.95, z + 6); sb(C, x - 6.2, 4.3, z - 6.2, x + 6.2, 5.2, z + 6.2); sb(C, x - 3, 5.2, z - 3, x + 3, 6.4, z + 3); landmarks.push({ n: 'BANDSTAND', x, z, y: 9 }); }
   }
   function docks(G, C, b, r) {
     // a pier out into the bay: planks on piles. One of them carries the big wheel
@@ -568,7 +588,7 @@ function CITYGEN(WORKER) {
   }
   function yard(G, C, b, r) {   // the yards of the works: tanks, pipes, pallets
     for (let i = 0; i < 3; i++) { const x = b.cx + 14 + r()*14, z = b.cz - 20 + i*14, s = 3 + r()*2; prim(G, 'cyl', x, 0.15, z, s, 6 + r()*6, s, 0, [0xd8d8d0, 0xb8c0c8, 0xc8b8a0][Math.floor(r()*3)], L.metal); sb(C, x - s, 0, z - s, x + s, 12, z + s); }
-    box(G, b.cx - 30, 4, b.cz + 28, b.cx + 30, 4.6, b.cz + 28.6, { c: 0x8a8a88, l: L.metal });
+    box(G, b.cx - 30, 4, b.cz + 28, b.cx + 30, 4.6, b.cz + 28.6, { c: 0x8a8a88, l: L.metal }); sb(C, b.cx - 30, 4, b.cz + 28, b.cx + 30, 4.6, b.cz + 28.6);
   }
   // ---- stairs down to the subway, under their own little roof ----
   function stairsDown(G, C, h) {
@@ -577,7 +597,7 @@ function CITYGEN(WORKER) {
     for (const x of [h.x0 - 0.2, h.x1]) { box(G, x, SUB.y0, h.z0 - 0.2, x + 0.2, 1.1, h.z1, { c: 0x2a4a3a, l: L.tile }); sb(C, x, SUB.y0, h.z0 - 0.2, x + 0.2, 1.1, h.z1); }
     box(G, h.x0 - 0.2, -2.6, h.z0 - 0.2, h.x1 + 0.2, 1.1, h.z0, { c: 0x2a4a3a, l: L.tile }); sb(C, h.x0 - 0.2, -0.4, h.z0 - 0.2, h.x1 + 0.2, 1.1, h.z0);
     // the green iron entrance arch and its globe lamps
-    for (const x of [h.x0 - 0.1, h.x1 + 0.1]) { prim(G, 'cyl', x, 0.15, h.z0, 0.08, 2.6, 0.08, 0, 0x2a5a3a, L.metal); prim(G, 'ball', x, 2.85, h.z0, 0.22, 0.22, 0.22, 0, 0x8aff9a, L.plain, 255); }
+    for (const x of [h.x0 - 0.1, h.x1 + 0.1]) { prim(G, 'cyl', x, 0.15, h.z0, 0.08, 2.6, 0.08, 0, 0x2a5a3a, L.metal); prim(G, 'ball', x, 2.85, h.z0, 0.22, 0.22, 0.22, 0, 0x8aff9a, L.plain, 255); sb(C, x - 0.1, 0, h.z0 - 0.1, x + 0.1, 3.05, h.z0 + 0.1); }
   }
   // ---- the subway itself: built once, it isn't a block ----
   function subway() {

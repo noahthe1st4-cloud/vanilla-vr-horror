@@ -5,6 +5,9 @@
 //   STRANDED: a window cleaner's platform has snapped, and they're hanging on the side of a tower. Same: bring them down.
 //   RUNAWAY BUS: brakes gone, flying down the avenue. Hit it until it stops (a strong hero can stand in front of it).
 //   BRUISER: a super-strong villain smashing up the bank, with a crew. Stay out of reach of the ground pound.
+//   HOSTAGES: a supervillain and their crew hold people in a shop. Beat them, then carry the hostages out to the street.
+//   SUPERVILLAIN: a named villain tears up a crossroads, throwing energy bolts and leaping at you. Take them down.
+// Everyone in them is the same legless gorilla as the players and the people in the street.
 // =====================================================================================================================
 const EM_TYPES = {
   robbery: { title: 'ROBBERY', xp: 80, n: 25 },
@@ -12,21 +15,31 @@ const EM_TYPES = {
   stranded: { title: 'STRANDED', xp: 90, n: 15 },
   runaway: { title: 'RUNAWAY BUS', xp: 100, n: 15 },
   bruiser: { title: 'BRUISER AT THE BANK', xp: 260, n: 6 },
+  hostage: { title: 'HOSTAGES', xp: 220, n: 10 },
+  villain: { title: 'SUPERVILLAIN', xp: 320, n: 8 },
 };
 const CROOK_LOOKS = [
-  { suit: false, skin: '#c68a62', hair: '', head: 'hood', gearC: '#1a1a1e', hairC: '#1a1a1a', c1: '#26262c', c2: '#2a2a3a', c3: '#111', sleeves: true, mask: 1, maskC: '#111114' },
-  { suit: false, skin: '#8a5a3a', hair: '', head: 'cap', gearC: '#5a1a1a', hairC: '#1a1a1a', c1: '#5a2020', c2: '#202028', c3: '#222', sleeves: true, mask: 1, maskC: '#111114' },
-  { suit: false, skin: '#e0b090', hair: 'S', head: '', gearC: '#2a3a2a', hairC: '#3a2a1a', c1: '#3a4a3a', c2: '#3a3a40', c3: '#1a1a1a', sleeves: 'short', mask: 1, maskC: '#1a1a1a' },
+  { suit: false, fur: '#3a3a3e', top: 0, c1: '#26262c', c2: '#efebe2', c3: '#c8c8c8', hat: 'beanie', hatC: '#111114', glasses: 'shades' },
+  { suit: false, fur: '#5a3a24', top: 2, c1: '#4a1c1c', c2: '#202024', c3: '#c8c8c8', hat: 'cap', hatC: '#1a1a1e', glasses: 'shades' },
+  { suit: false, fur: '#6a6a70', top: 5, c1: '#2a3a2a', c2: '#efebe2', c3: '#111111', hat: 'beanie', hatC: '#3a1a1a', glasses: '' },
 ];
-const BRUISER_LOOK = { suit: true, skin: '#a87050', c1: '#4a4a52', c2: '#d86a1a', c3: '#222', hairC: '#111', gearC: '#d86a1a', head: 'helm', emblem: 'stone', embC: '#d86a1a', embBg: '#2a2a2e', pat: 2, sleeves: false, gaunt: 1, boots: 1, pads: 1, lensC: '#ff7a20' };
-const VICTIM_LOOK = (r) => humanLook({ skin: Math.floor(r()*6), hair: Math.floor(r()*4), hairC: Math.floor(r()*5), top: Math.floor(r()*8), legs: Math.floor(r()*5), shoes: Math.floor(r()*4) });
+// the villains: all original. v1 is heavy armour with glowing chevrons, v2 a long hooded coat with a glowing sigil (SUIT_PAINT 11 and 12)
+const BRUISER_LOOK = { suit: true, hero: 'v1', c1: '#5a5a62', c2: '#2a2a2e', c3: '#d86a1a', c4: '#ff7a20' };
+const VILLAINS = [
+  { n: 'RUSTJAW', look: { suit: true, hero: 'v1', c1: '#4a4440', c2: '#2a2422', c3: '#8a6a4a', c4: '#ff4a1a' }, col: '#ff4a1a' },
+  { n: 'HEXWIRE', look: { suit: true, hero: 'v2', c1: '#2a1a3a', c2: '#120a1a', c3: '#5a4a6a', c4: '#7aff3a', cape: '#120a1a', capeIn: '#2a1a3a' }, col: '#7aff3a' },
+  { n: 'GLOOMCASTER', look: { suit: true, hero: 'v2', c1: '#141a2a', c2: '#0a0c14', c3: '#3a4a6a', c4: '#3ac8ff', cape: '#0a0c14', capeIn: '#1a2a40' }, col: '#3ac8ff' },
+  { n: 'MORDANT', look: { suit: true, hero: 'v1', c1: '#3a3a20', c2: '#1a1a10', c3: '#a8a060', c4: '#d8ff2a' }, col: '#d8ff2a' },
+];
+const VICTIM_LOOK = (r) => { const L = civLook({ top: Math.floor(r()*10), hat: r() < 0.4 ? 1 + Math.floor(r()*4) : 0, hatC: Math.floor(r()*7), glasses: r() < 0.3 ? 1 : 0, fur: Math.floor(r()*8) }); L.c1 = ['#3a4a6a', '#7a2a2a', '#e8e4da', '#c8a040', '#1a6a4a', '#e86a4a', '#8a5a9a', '#2a7a8a'][Math.floor(r()*8)]; return L; };
 const EMS = { list: [], byId: new Map(), next: 0, active: null };
 // ----- a person in an emergency: crook, villain or someone to save. A posed avatar with a little mind -----
-function emPerson(E, k, look, at, role) {
-  const A = makeAvatar(); dressAvatar(A, look); scene.add(A.root); if (A.cape) scene.add(A.cape.mesh);
-  const P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], vel: new V3(), ground: true, fly: 0, gy: at.y };
-  const o = { E, k, A, P, role, p: at.clone().setY(at.y + 1.0), feet: at.clone(), r: 0.5, hp: role === 'boss' ? 700 : 60, alive: true, stun: 0, v: new V3(), yaw: Math.random()*6, cool: 1 + Math.random()*2, state: 'idle', carry: -1, t: 0, big: role === 'boss' ? 1.45 : 1 };
-  if (role === 'boss') A.root.scale.setScalar(o.big);
+function emPerson(E, k, look, at, role, V) {
+  const A = makePlayer(); dressPlayer(A, look);
+  const P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], grip: [0.9, 0.9], trig: [0.9, 0.9], vel: new V3(), ground: true, fly: 0, gy: at.y };
+  const o = { E, k, A, P, role, p: at.clone().setY(at.y + 1.0), feet: at.clone(), r: 0.5, hp: role === 'boss' ? 700 : 60, alive: true, stun: 0, v: new V3(), yaw: Math.random()*6, cool: 1 + Math.random()*2, state: 'idle', carry: -1, t: 0, big: role === 'boss' ? (V ? 1.25 : 1.45) : 1, V };
+  if (V) o.hp = 900;
+  A.k = o.big; A.root.scale.setScalar(o.big);
   o.onHit = (dmg, push, kind, stunS) => emHit(E, k, dmg, push, kind, stunS, true);
   if (role !== 'victim') TARGETS.add(o);
   return o;
@@ -39,13 +52,13 @@ function emHit(E, k, dmg, push, kind, stunS, mine) {
   o.hp -= dmg; if (stunS) { o.stun = Math.max(o.stun, stunS); o.netted = kind === 'net'; }
   o.v.addScaledVector(push, 1/o.big); if (push.y > 2) o.air = true;
   burst(o.p, '#ffe6a0', 6, 3, 0.05, 0.3, 4);
-  if (o.hp <= 0) { o.alive = false; o.state = 'down'; TARGETS.delete(o); sfx('ko', o.p); if (mine) gainXP(o.role === 'boss' ? 120 : 12, null); emCheck(E); }
+  if (o.hp <= 0) { o.alive = false; o.state = 'down'; TARGETS.delete(o); sfx('ko', o.p); if (mine) missionStep('ko'); if (mine) gainXP(o.role === 'boss' ? 120 : 12, null); emCheck(E); }
 }
 // ----- start one: the leader picks, everyone builds the same one from its seed -----
 function emPick(seed) {
   const r = CITY.rng(seed), roll = r();
   const kinds = Object.keys(EM_TYPES), w = kinds.map(k => EM_TYPES[k].n), tot = w.reduce((a, b) => a + b); let x = roll*tot, kind = kinds[0]; for (let i = 0; i < kinds.length; i++) { x -= w[i]; if (x < 0) { kind = kinds[i]; break; } }
-  if (kind === 'bruiser' && EMS.list.some(e => e.kind === 'bruiser')) kind = 'robbery';
+  if ((kind === 'bruiser' || kind === 'villain' || kind === 'hostage') && EMS.list.some(e => e.kind === kind)) kind = 'robbery';
   return kind;
 }
 function emStart(D) {   // D: { id, kind, seed, t0 }
@@ -53,6 +66,20 @@ function emStart(D) {   // D: { id, kind, seed, t0 }
   const shopsOpen = CITY.shops.filter(B => B.shop || B.kind === 'bank');
   if (E.kind === 'robbery') { const B = shopsOpen[Math.floor(r()*shopsOpen.length)]; E.B = B; emFront(E, B); E.where = (typeof B.name === 'number' ? CITY.names[B.name] : B.name) || B.kind.toUpperCase(); E.title = 'ROBBERY'; const n = 3 + Math.floor(r()*2); for (let k = 0; k < n; k++) E.people.push(emPerson(E, k, CROOK_LOOKS[k % 3], E.door.clone().addScaledVector(E.out, 2 + r()*4).addScaledVector(E.side, (r() - 0.5)*8), 'crook')); }
   if (E.kind === 'bruiser') { const B = CITY.buildings.find(b => b.kind === 'bank'); E.B = B; emFront(E, B); E.where = 'FIRST CALLOWAY BANK'; E.title = 'BRUISER'; E.people.push(emPerson(E, 0, BRUISER_LOOK, E.door.clone().addScaledVector(E.out, 6), 'boss')); for (let k = 1; k < 4; k++) E.people.push(emPerson(E, k, CROOK_LOOKS[k % 3], E.door.clone().addScaledVector(E.out, 3).addScaledVector(E.side, (k - 2)*4), 'crook')); }
+  if (E.kind === 'hostage') {   // a villain and two of their crew at the door; three people held inside
+    const B = shopsOpen[Math.floor(r()*shopsOpen.length)]; E.B = B; emFront(E, B); E.where = (typeof B.name === 'number' ? CITY.names[B.name] : B.name) || B.kind.toUpperCase();
+    const V = VILLAINS[Math.floor(r()*VILLAINS.length)]; E.villain = V; E.title = 'HOSTAGES · ' + V.n;
+    E.people.push(emPerson(E, 0, V.look, E.door.clone().addScaledVector(E.out, 2.5), 'boss', V));
+    for (let k = 1; k < 3; k++) E.people.push(emPerson(E, k, CROOK_LOOKS[k % 3], E.door.clone().addScaledVector(E.out, 4).addScaledVector(E.side, (k*2 - 3)*3), 'crook'));
+    for (let k = 3; k < 6; k++) { const o = emPerson(E, k, VICTIM_LOOK(r), E.door.clone().addScaledVector(E.out, -3 - r()*1.5).addScaledVector(E.side, (k - 4)*1.4), 'victim'); o.bound = true; E.people.push(o); }
+  }
+  if (E.kind === 'villain') {   // out in the open, at a crossroads
+    const bl = CITY.blocks.filter(b => b.d !== 'park' && b.d !== 'dock' && b.sp !== 'homes'), b = bl[Math.floor(r()*bl.length)];
+    const V = VILLAINS[Math.floor(r()*VILLAINS.length)]; E.villain = V; E.title = V.n + ' ATTACKS'; E.where = districtName(b.d);
+    const at = new V3(b.cx + 40, 0.0, b.cz + 40); at.y = groundAt(at.x, at.z); E.door = at.clone(); E.out = new V3(0, 0, 1); E.side = new V3(1, 0, 0);
+    E.people.push(emPerson(E, 0, V.look, at.clone(), 'boss', V)); E.people[0].hp = 1100;
+    for (let k = 1; k < 3; k++) E.people.push(emPerson(E, k, CROOK_LOOKS[k % 3], at.clone().addScaledVector(E.side, (k*2 - 3)*5), 'crook'));
+  }
   if (E.kind === 'fire' || E.kind === 'stranded') {
     const tall = CITY.buildings.filter(b => b.kind === 'lot' && (E.kind === 'fire' ? b.h > 14 && b.h < 45 : b.h > 50) && Math.abs(b.x1 - b.x0) > 8 && Math.abs(b.z1 - b.z0) > 8);
     const B = tall[Math.floor(r()*tall.length)]; E.B = B; emFront(E, B); E.where = CITY.names[B.blk % CITY.names.length] ? 'BLOCK ' + (B.blk + 1) : ''; E.title = E.kind === 'fire' ? 'FIRE' : 'STRANDED';
@@ -89,15 +116,16 @@ function emCheck(E) {
 function emDone(E, won, remote) {
   if (E.done) return; E.done = true;
   if (won) { const near = HEAD.distanceTo(E.p) < 120 || E.helped; if (near && E.helped) { gainXP(EM_TYPES[E.kind].xp*(0.8 + myLevel()*0.03), E.title + ' STOPPED'); ME.saves += E.kind === 'fire' || E.kind === 'stranded' ? E.people.length : 1; store('cc_saves', String(ME.saves)); sfx('win'); PEOPLE.scare?.(E.p, 0.1, 0.1); }
+    if (near && E.helped) missionStep(E.kind);
     if (!remote) netEm?.('done', { id: E.id }); newsItem(headline(E), 'em', false); }
   setTimeout(() => emClear(E), won ? 8000 : 0);
 }
 function headline(E) {
   const H = HERO_BY[ME.hero].name, who = E.helped ? (ME.suited ? H : 'A MYSTERY HERO') : 'HEROES';
-  return ({ robbery: who + ' FOILS ROBBERY AT ' + E.where, bruiser: 'BRUISER BEATEN! ' + who + ' SAVES THE BANK', fire: who + ' PULLS FAMILY FROM BLAZING ' + E.where, stranded: 'WINDOW WASHER SAVED BY ' + who, runaway: who + ' STOPS RUNAWAY BUS ON ' + E.where })[E.kind];
+  return ({ robbery: who + ' FOILS ROBBERY AT ' + E.where, bruiser: 'BRUISER BEATEN! ' + who + ' SAVES THE BANK', fire: who + ' PULLS FAMILY FROM BLAZING ' + E.where, stranded: 'WINDOW WASHER SAVED BY ' + who, runaway: who + ' STOPS RUNAWAY BUS ON ' + E.where, hostage: who + ' FREES HOSTAGES HELD BY ' + (E.villain?.n || 'A VILLAIN'), villain: (E.villain?.n || 'SUPERVILLAIN') + ' DEFEATED BY ' + who + ' IN ' + E.where })[E.kind];
 }
 function emClear(E) {
-  for (const o of E.people) { if (o.A) { scene.remove(o.A.root); o.A.cape && scene.remove(o.A.cape.mesh); o.A.mesh.material.dispose(); } TARGETS.delete(o); if (EMS.carry === o) EMS.carry = null; }
+  for (const o of E.people) { if (o.A) disposePlayer(o.A); TARGETS.delete(o); if (EMS.carry === o) EMS.carry = null; }
   for (const f of E.fx) { scene.remove(f); f.dispose?.(); } if (E.bus) PROPS.kill(E.bus);
   EMS.list.splice(EMS.list.indexOf(E), 1); EMS.byId.delete(E.id); homeBoards(); phoneDirty = true;
 }
@@ -117,7 +145,7 @@ function emTick(dt, at) {
     if (E.cradle) { const rope = E.cradle.children[1]; rope.visible = near; if (near) setBeam(rope, _v.set(0, 0, 0).add(E.cradle.position).setY(E.B.h), E.cradle.position); }
     for (const o of E.people) {
       if (o.role === 'bus') { emBus(E, o, dt, at); continue; }
-      if (!near) { o.A.root.visible = false; continue; } o.A.root.visible = true;
+      const vis = near && !(!o.alive && o.role !== 'victim' && (o.downT || 0) > 12); if (vis !== o.shown) { showPlayer(o.A, vis, vis); o.shown = vis; } if (!near) continue;
       o.t += dt; o.stun = Math.max(0, o.stun - dt);
       if (o.role === 'victim') emVictim(E, o, dt, at); else if (o.alive) emCrook(E, o, dt, at); else emDown(o, dt);
       emPose(o, dt);
@@ -138,6 +166,9 @@ function emCrook(E, o, dt, at) {
     o.yaw = Math.atan2(-d.x, -d.z); o.cool -= dt;
     if (!boss && o.cool <= 0 && dist < 30) { o.cool = 1.4 + Math.random()*1.6; const from = o.p.clone().setY(o.p.y + 0.4), aim = _v2.copy(me).setY(me.y - 0.3).sub(from).normalize(); aim.x += (Math.random() - 0.5)*0.08; aim.y += (Math.random() - 0.5)*0.06; aim.normalize(); if (!rayCast(from, aim, dist - 1)) { shoot({ kind: 'crook', o: from, v: aim.multiplyScalar(38), col: crookShotCol, size: 0.04, dmg: 7, life: 1.5 }); sfx('shot', from); flashAt(from, '#ffd080', 0.15); } o.aimT = 0.4; }
     if (boss && o.cool <= 0 && dist < 6) { o.cool = 3.5; o.slamT = 0.9; sfx('roar', o.p); }
+    if (o.V && o.cool <= 0 && dist >= 6 && dist < 40) { o.cool = 1.3 + Math.random()*0.8; const from = o.p.clone().setY(o.p.y + 0.5), aim = _v2.copy(me).setY(me.y - 0.3).sub(from).normalize(); aim.x += (Math.random() - 0.5)*0.05; aim.normalize();
+      if (!rayCast(from, aim, dist - 1)) { shoot({ kind: 'crook', o: from, v: aim.multiplyScalar(30), col: o.V.col, size: 0.13, dmg: 9, life: 2 }); sfx('beam', from); o.aimT = 0.4; } }
+    if (o.V && dist > 14 && dist < 45 && !o.air && Math.random() < dt*0.3) { o.v.addScaledVector(d, 9); o.v.y = 8; o.air = true; sfx('leap', o.p); }
     if (o.slamT > 0) { o.slamT -= dt; if (o.slamT <= 0) { dustRing(o.feet, 6, 40); burst(o.feet, '#ffb050', 20, 6); sfx('slam', o.feet); rumble(0.8, 200); if (dist < 7 && me.y - o.feet.y < 2.5 && !ME.atHome) { hurtMe(30, o.p); vel.addScaledVector(d, 9); vel.y += 6; } } }
   } else { o.v.multiplyScalar(Math.exp(-3*dt)); o.yaw += Math.sin(o.t*0.3 + o.k)*dt*0.4; }
   emPhys(o, dt, g);
@@ -157,11 +188,13 @@ function emVictim(E, o, dt, at) {
     const h = hands[o.carryHand]; o.p.copy(h.pos).setY(h.pos.y - 0.25); o.feet.copy(o.p).setY(o.p.y - 1.0); o.yaw = rig.rotation.y;
     const still = mode === 'vr' ? h.grip > 0.3 : !deskPress('KeyE');
     if (!still) { EMS.carry = null; const g = groundAt(o.p.x, o.p.z), onStreet = o.p.y - g < 2.2 && (!E.B || !inside(o.p, E.B, 3)) && (!E.fire || o.p.distanceTo(E.door) > 6);
-      if (onStreet) { o.safe = true; netEm?.('safe', { id: E.id, k: o.k }); E.helped = true; gainXP(25, 'SAVED A LIFE'); sfx('thanks', o.p); notify('"Thank you! Thank you!"', 'em'); emCheck(E); }
+      if (onStreet) { o.safe = true; netEm?.('safe', { id: E.id, k: o.k }); E.helped = true; missionStep('save'); gainXP(25, 'SAVED A LIFE'); sfx('thanks', o.p); notify('"Thank you! Thank you!"', 'em'); emCheck(E); }
       else { o.carriedBy = undefined; o.floor = o.p.y - 1.0; netEm?.('drop', { id: E.id, k: o.k, p: [o.p.x, o.p.y, o.p.z] }); } }
     return;
   }
-  o.v.set(0, 0, 0); if (!o.hang) emPhys(o, dt, Math.max(groundAt(o.p.x, o.p.z), E.B && inside(o.p, E.B, 0) ? E.B.h + 0.15 : -99));
+  if (o.bound && !E.people.some(q => q.role !== 'victim' && q.alive)) { o.bound = false; o.t = 0; }
+  o.v.set(0, 0, 0); if (!o.hang) emPhys(o, dt, Math.max(groundAt(o.p.x, o.p.z), E.kind === 'fire' && E.B && inside(o.p, E.B, 0) ? E.B.h + 0.15 : E.B && inside(o.p, E.B, 0) ? E.B.y0 ?? 0.15 : -99));
+  if (o.bound) { if (at.distanceTo(o.p) < 3 && !(E.toldT > performance.now())) { E.toldT = performance.now() + 8000; notify('"Get us out! But ' + (E.villain?.n || 'they') + '\'s crew are still out there!" Stop them first.', 'em'); } if (Math.random() < dt*0.15 && at.distanceTo(o.p) < 40) sfx('help', o.p); return; }
   o.yaw = Math.atan2(-(at.x - o.p.x), -(at.z - o.p.z)); o.wave = true;
   if (Math.random() < dt*0.25 && at.distanceTo(o.p) < 50) sfx('help', o.p);
   // grab them
@@ -185,30 +218,54 @@ function emBus(E, T, dt, at) {
 // posing them: walking, aiming, waving for help, being carried, lying flat
 function emPose(o, dt) {
   const P = o.P, A = o.A, s = o.big; P.vel.copy(o.v); P.ground = !o.air;
-  const q = P.hq.setFromAxisAngle(Y_UP, o.yaw); P.head.copy(o.feet).setY(o.feet.y + 1.65*s);
+  const q = P.hq.setFromAxisAngle(Y_UP, o.yaw); P.head.copy(o.feet).setY(o.feet.y + 1.15*s); let dn = true;
   const fwd = _v.set(0, 0, -1).applyQuaternion(q), right = _v2.set(1, 0, 0).applyQuaternion(q);
   if (!o.alive && o.role !== 'victim') {   // down: flat on their back
     P.head.copy(o.feet).addScaledVector(fwd, -1.5*s).setY(o.feet.y + 0.25); P.hq.setFromEuler(_e.set(1.4, o.yaw, 0, 'YXZ'));
     for (const i of [0, 1]) { P.hand[i].copy(P.head).addScaledVector(right, (i ? 0.6 : -0.6)*s).addScaledVector(fwd, 0.4); P.handQ[i].copy(P.hq); }
-    if (o.downT > 0.05 && !o.posedDown) { o.posedDown = true; } A.root.visible = (o.downT || 0) < 12;
-  } else if (EMS.carry === o || o.carriedBy !== undefined && !o.safe) {
+
+  } else if (o.bound) {   // kneeling, hands behind their back
+    P.head.y -= 0.3; P.hq.setFromEuler(_e.set(-0.35 + Math.sin(o.t*1.3)*0.1, o.yaw + Math.sin(o.t*0.7)*0.3, 0, 'YXZ'));
+    for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(P.head.y - 0.55).addScaledVector(right, (i ? 0.08 : -0.08)).addScaledVector(fwd, -0.28); P.handQ[i].copy(q); }
+  } else if (EMS.carry === o || o.carriedBy !== undefined && !o.safe) { dn = false;
     for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(P.head.y + 0.35).addScaledVector(right, (i ? 0.15 : -0.15)); P.handQ[i].copy(q); }
-  } else if (o.wave || o.cheer) {
+  } else if (o.wave || o.cheer) { dn = false;
     const w = Math.sin(o.t*(o.cheer ? 9 : 6))*0.25;
     for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(P.head.y + 0.3 + (i ? w : -w)*0.3).addScaledVector(right, (i ? 0.45 + w : -0.45 + w)); P.handQ[i].copy(q); }
     if (o.hang) { P.hand[0].copy(P.head).setY(P.head.y + 0.55).addScaledVector(fwd, -0.25); P.hand[1].copy(P.hand[0]).addScaledVector(right, 0.2); }
-  } else if (o.stun > 0) {
+  } else if (o.stun > 0) { dn = false;
     for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(P.head.y - 0.05).addScaledVector(right, (i ? 0.18 : -0.18)).addScaledVector(fwd, 0.15); P.handQ[i].copy(q); }
   } else if (o.role === 'boss') {
     const up = o.slamT > 0 ? clamp(o.slamT/0.9, 0, 1) : 0;
-    for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(P.head.y - 0.7*s + up*1.4*s).addScaledVector(right, (i ? 0.45 : -0.45)*s).addScaledVector(fwd, 0.3*s); P.handQ[i].copy(q); }
+    const aim = o.aimT > 0; o.aimT = (o.aimT || 0) - dt;
+    for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(o.feet.y + 0.1*s + up*2.0*s).addScaledVector(right, (i ? 0.4 : -0.4)*s).addScaledVector(fwd, 0.3*s); P.handQ[i].copy(q); }
+    if (aim) { P.hand[1].copy(P.head).addScaledVector(fwd, 0.6*s).addScaledVector(right, 0.1).setY(P.head.y - 0.1); dn = false; }
   } else {
-    const aim = o.aimT > 0; o.aimT = (o.aimT || 0) - dt; const sw = Math.sin(o.t*7)*0.2*Math.min(1, o.v.length()/2);
-    P.hand[1].copy(P.head).setY(P.head.y - (aim ? 0.2 : 0.75)).addScaledVector(right, aim ? 0.15 : 0.28).addScaledVector(fwd, aim ? 0.55 : sw); P.handQ[1].copy(q);
-    P.hand[0].copy(P.head).setY(P.head.y - 0.75).addScaledVector(right, -0.28).addScaledVector(fwd, -sw); P.handQ[0].copy(q);
+    const aim = o.aimT > 0; o.aimT = (o.aimT || 0) - dt; const mv = Math.min(1, Math.hypot(o.v.x, o.v.z)/2), ph = o.t*8;
+    for (const i of [0, 1]) { const c = i ? Math.PI : 0; P.hand[i].copy(o.feet).addScaledVector(right, (i ? 0.3 : -0.3)).addScaledVector(fwd, 0.08 + Math.sin(ph + c)*0.24*mv).setY(o.feet.y + 0.07 + Math.max(0, Math.cos(ph + c))*0.1*mv); P.handQ[i].copy(q); }
+    if (aim) { P.hand[1].copy(P.head).setY(P.head.y - 0.2).addScaledVector(right, 0.15).addScaledVector(fwd, 0.55); }
   }
-  for (const i of [0, 1]) P.handQ[i].multiply(FIX_HAND);
-  P.gy = o.feet.y; poseAvatar(A, P, dt); if (A.cape) capeTick(A, dt);
+  if (dn) for (const i of [0, 1]) P.handQ[i].multiply(EM_DN);
+  posePlayer(A, P, dt);
+}
+const EM_DN = new Q4().setFromAxisAngle(new V3(1, 0, 0), -1.4);
+// =====================================================================================================================
+// MISSIONS: three goals at a time on your phone (stop robberies, save people, beat a supervillain...). Finish one for renown and a new one
+// takes its place
+// =====================================================================================================================
+const MISSION_POOL = [
+  { k: 'robbery', t: 'Stop 3 robberies', n: 3, xp: 160 }, { k: 'save', t: 'Save 5 people', n: 5, xp: 160 }, { k: 'villain', t: 'Defeat a supervillain', n: 1, xp: 260 },
+  { k: 'hostage', t: 'Free hostages twice', n: 2, xp: 240 }, { k: 'runaway', t: 'Stop a runaway bus', n: 1, xp: 120 }, { k: 'fire', t: 'Rescue people from 2 fires', n: 2, xp: 170 },
+  { k: 'ko', t: 'Knock out 10 crooks', n: 10, xp: 150 }, { k: 'bruiser', t: 'Beat the Bruiser at the bank', n: 1, xp: 220 }, { k: 'stranded', t: 'Bring down a stranded window washer', n: 1, xp: 120 },
+];
+let MISSIONS = (() => { try { const a = JSON.parse(stored('cc_missions') || '[]'); if (Array.isArray(a) && a.length === 3 && a.every(m => MISSION_POOL.some(q => q.k === m.k))) return a; } catch (e) {} return []; })();
+function missionNew() { const free = MISSION_POOL.filter(q => !MISSIONS.some(m => m.k === q.k)); const q = free[Math.floor(Math.random()*free.length)]; return { k: q.k, t: q.t, n: q.n, xp: q.xp, p: 0 }; }
+while (MISSIONS.length < 3) MISSIONS.push(missionNew());
+const saveMissions = () => store('cc_missions', JSON.stringify(MISSIONS));
+function missionStep(k) {
+  for (let i = 0; i < MISSIONS.length; i++) { const m = MISSIONS[i]; if (m.k !== k || m.p >= m.n) continue; m.p++;
+    if (m.p >= m.n) { notify('MISSION COMPLETE: ' + m.t + ' (+' + m.xp + ')', 'level'); gainXP(m.xp, 'MISSION COMPLETE'); sfx('win'); setTimeout(() => { const j = MISSIONS.indexOf(m); if (j >= 0) { MISSIONS[j] = missionNew(); saveMissions(); phoneDirty = true; } }, 6000); } }
+  saveMissions(); phoneDirty = true;
 }
 // ----- the network: everyone keeps the same emergencies -----
 let netEm = null;

@@ -7,14 +7,42 @@ function vcGeo(parts) {   // parts: [geometry, colour, glow]
   return mergeGeometries(G);
 }
 const B3 = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-const wheel = (x, z, r = 0.33) => new THREE.CylinderGeometry(r, r, 0.24, 12).rotateZ(Math.PI/2).translate(x, r, z);
+// a wheel: tyre, a silver rim with spokes, a dark hub (facing out of the side it's on)
+const wheel = (x, z, r = 0.33) => { const s = Math.sign(x) || 1, w = 0.24;
+  return [[new THREE.CylinderGeometry(r, r, w, 18).rotateZ(Math.PI/2).translate(x, r, z), '#161616'], [new THREE.CylinderGeometry(r*0.62, r*0.62, w + 0.02, 14).rotateZ(Math.PI/2).translate(x + s*0.005, r, z), '#b8bcc4'],
+    [new THREE.CylinderGeometry(r*0.2, r*0.2, w + 0.05, 8).rotateZ(Math.PI/2).translate(x + s*0.01, r, z), '#3a3a3e'], ...[0, 1, 2, 3, 4].map(k => [B3(0.02, r*1.1, 0.05).rotateX(k*Math.PI*2/5).translate(x + s*(w/2 + 0.012), r, z), '#8a8e96'])]; };
+// a body from its side profile (z along the car, y up; the car faces -z), pushed out to its width, with rounded edges
+function sideBody(pts, w, bev = 0.06) { const sh = new THREE.Shape(); pts.forEach(([z, y], i) => i ? sh.lineTo(z, y) : sh.moveTo(z, y)); sh.closePath();
+  return new THREE.ExtrudeGeometry(sh, { depth: w - bev*2, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 4 }).rotateY(-Math.PI/2).translate(w/2 - bev, 0, 0); }
+// a car: lower body in the paint, a glass cabin on top with the roof and pillars painted, bumpers, grille, lamps, mirrors, plates and wheels
+function carGeo(o) {
+  const { L, W, body, cabin, wr, wz, extra = [] } = o, hw = W/2;
+  const P = [[sideBody(body, W), '#ffffff'], [sideBody(cabin, W - 0.16, 0.05), '#1a222a'],
+    [sideBody(o.roof, W - 0.12, 0.04), '#ffffff'],
+    [B3(0.08, o.pillar[1] - o.pillar[0], 0.12, -hw + 0.1, (o.pillar[0] + o.pillar[1])/2, o.pillar[2]), '#ffffff'], [B3(0.08, o.pillar[1] - o.pillar[0], 0.12, hw - 0.1, (o.pillar[0] + o.pillar[1])/2, o.pillar[2]), '#ffffff'],
+    [B3(W + 0.04, 0.22, 0.16, 0, 0.42, -L/2 + 0.02), '#2a2a2e'], [B3(W + 0.04, 0.22, 0.16, 0, 0.42, L/2 - 0.02), '#2a2a2e'],              // bumpers
+    [B3(W*0.42, 0.16, 0.04, 0, o.lampY - 0.02, -L/2 - 0.02), '#121214'],                                                                    // grille
+    ...[-1, 1].map(sd => [B3(0.34, 0.11, 0.05, sd*(hw - 0.26), o.lampY, -L/2 - 0.01), '#fff6d8', 1]),                                        // headlamps
+    ...[-1, 1].map(sd => [B3(0.34, 0.1, 0.05, sd*(hw - 0.26), o.lampY + 0.02, L/2 + 0.01), '#ff2a20', 0.8]),                                // tail lamps
+    ...[-1, 1].map(sd => [B3(0.34, 0.1, 0.03, 0, 0.42, sd*(L/2 + 0.09)), '#e8e8e0']),                                                       // number plates
+    ...[-1, 1].map(sd => [B3(0.16, 0.1, 0.1, sd*(hw + 0.07), o.mirror[0], o.mirror[1]), '#ffffff']),                                      // mirrors
+    [B3(W - 0.1, 0.16, L - 0.5, 0, 0.3, 0), '#1a1a1a'],                                                                                      // the dark underside between the wheels
+    ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([sx, sz]) => wheel(sx*(hw - 0.12), sz*wz, wr)), ...extra];
+  return vcGeo(P.map(p => p.length === 2 ? [p[0], p[1], 0] : p));
+}
+const SEDAN = { L: 4.5, W: 1.8, wr: 0.33, wz: 1.38, lampY: 0.74,
+  body: [[-2.25, 0.3], [-2.3, 0.62], [-2.18, 0.8], [-1.05, 0.92], [1.35, 0.96], [2.15, 0.92], [2.28, 0.72], [2.25, 0.3]],
+  cabin: [[-1.02, 0.9], [-0.42, 1.36], [0.72, 1.38], [1.42, 0.94]], roof: [[-0.48, 1.33], [-0.4, 1.42], [0.7, 1.44], [0.78, 1.35]], pillar: [0.92, 1.38, 0.14], mirror: [1.0, -0.95] };
 // cars face -z. 'BODY' is painted per car
 const CAR_KINDS = {
-  sedan: { e: [0.9, 0.72, 2.25], g: () => vcGeo([[B3(1.8, 0.62, 4.4, 0, 0.62, 0), '#ffffff'], [B3(1.62, 0.5, 2.2, 0, 1.17, 0.25), '#ffffff'], [B3(1.56, 0.44, 2.1, 0, 1.18, 0.25), '#1a2026'], [B3(1.7, 0.16, 0.08, 0, 0.72, -2.2), '#fff6d0', 1], [B3(1.7, 0.14, 0.08, 0, 0.74, 2.2), '#ff2a20', 0.8], [B3(1.84, 0.2, 4.5, 0, 0.38, 0), '#2a2a2a'], wheel(-0.82, -1.35), wheel(0.82, -1.35), wheel(-0.82, 1.35), wheel(0.82, 1.35)].map(p => Array.isArray(p) ? p : [p, '#141414'])) },
-  taxi: { e: [0.9, 0.8, 2.3], body: '#f2c21b', g: () => vcGeo([[B3(1.82, 0.66, 4.6, 0, 0.64, 0), '#ffffff'], [B3(1.64, 0.52, 2.3, 0, 1.22, 0.2), '#ffffff'], [B3(1.58, 0.46, 2.2, 0, 1.23, 0.2), '#1a2026'], [B3(0.6, 0.18, 0.25, 0, 1.56, 0.2), '#fff8e0', 1], [B3(1.7, 0.16, 0.08, 0, 0.74, -2.3), '#fff6d0', 1], [B3(1.7, 0.14, 0.08, 0, 0.76, 2.3), '#ff2a20', 0.8], [B3(1.86, 0.06, 4.62, 0, 0.82, 0), '#111111'], wheel(-0.82, -1.4), wheel(0.82, -1.4), wheel(-0.82, 1.4), wheel(0.82, 1.4)].map(p => Array.isArray(p) ? p : [p, '#141414'])) },
-  van: { e: [1.0, 1.15, 2.6], g: () => vcGeo([[B3(2.0, 1.9, 5.2, 0, 1.3, 0), '#ffffff'], [B3(1.9, 0.6, 0.1, 0, 1.75, -2.6), '#1a2026'], [B3(1.8, 0.18, 0.08, 0, 0.8, -2.62), '#fff6d0', 1], [B3(1.8, 0.16, 0.08, 0, 0.8, 2.62), '#ff2a20', 0.8], wheel(-0.92, -1.7, 0.38), wheel(0.92, -1.7, 0.38), wheel(-0.92, 1.7, 0.38), wheel(0.92, 1.7, 0.38)].map(p => Array.isArray(p) ? p : [p, '#141414'])) },
-  bus: { e: [1.25, 1.5, 5.5], body: '#d8382a', g: () => vcGeo([[B3(2.5, 2.7, 11, 0, 1.75, 0), '#ffffff'], [B3(2.52, 0.9, 10.4, 0, 2.3, 0.2), '#1a2026'], [B3(2.2, 0.4, 0.06, 0, 2.9, -5.52), '#ffb020', 1], [B3(2.2, 0.18, 0.08, 0, 0.9, -5.52), '#fff6d0', 1], wheel(-1.15, -3.6, 0.48), wheel(1.15, -3.6, 0.48), wheel(-1.15, 3.6, 0.48), wheel(1.15, 3.6, 0.48)].map(p => Array.isArray(p) ? p : [p, '#141414'])) },
-  police: { e: [0.9, 0.8, 2.3], body: '#f0f0f0', g: () => vcGeo([[B3(1.82, 0.66, 4.6, 0, 0.64, 0), '#ffffff'], [B3(1.84, 0.3, 2.4, 0, 0.62, 0.1), '#1a2a5a'], [B3(1.64, 0.52, 2.3, 0, 1.22, 0.2), '#ffffff'], [B3(1.58, 0.46, 2.2, 0, 1.23, 0.2), '#1a2026'], [B3(0.5, 0.14, 0.28, -0.3, 1.55, 0.2), '#ff2020', 1], [B3(0.5, 0.14, 0.28, 0.3, 1.55, 0.2), '#2050ff', 1], [B3(1.7, 0.16, 0.08, 0, 0.74, -2.3), '#fff6d0', 1], wheel(-0.82, -1.4), wheel(0.82, -1.4), wheel(-0.82, 1.4), wheel(0.82, 1.4)].map(p => Array.isArray(p) ? p : [p, '#141414'])) },
+  sedan: { e: [0.9, 0.72, 2.25], g: () => carGeo(SEDAN) },
+  taxi: { e: [0.9, 0.8, 2.3], body: '#f2c21b', g: () => carGeo({ ...SEDAN, extra: [[B3(0.62, 0.18, 0.28, 0, 1.53, 0.15), '#fff8e0', 1], [B3(1.86, 0.08, 1.6, 0, 0.7, 0.05), '#111111']] }) },
+  van: { e: [1.0, 1.15, 2.6], g: () => carGeo({ L: 5.2, W: 2.0, wr: 0.38, wz: 1.75, lampY: 0.85,
+    body: [[-2.6, 0.35], [-2.66, 0.85], [-2.45, 1.15], [-1.95, 1.3], [2.58, 1.3], [2.62, 0.35]],
+    cabin: [[-1.95, 1.26], [-1.5, 2.0], [-0.6, 2.05], [-0.6, 1.26]], roof: [[-1.55, 1.95], [-1.45, 2.32], [2.6, 2.32], [2.6, 1.28], [-0.62, 1.28], [-0.62, 1.95]], pillar: [1.3, 2.0, -1.6], mirror: [1.55, -1.75],
+    extra: [[B3(0.02, 0.9, 2.6, -1.0, 1.75, 1.0), '#c8c8c8'], [B3(0.02, 0.9, 2.6, 1.0, 1.75, 1.0), '#c8c8c8']] }) },
+  bus: { e: [1.25, 1.5, 5.5], body: '#d8382a', g: () => vcGeo([[sideBody([[-5.5, 0.45], [-5.55, 2.6], [-5.35, 3.05], [5.45, 3.05], [5.55, 2.6], [5.5, 0.45]], 2.5, 0.1), '#ffffff', 0], [B3(2.52, 0.9, 9.6, 0, 2.3, 0.4), '#1a2026', 0], [B3(2.3, 1.2, 0.06, 0, 2.2, -5.56), '#1a2026', 0], [B3(2.2, 0.3, 0.06, 0, 2.85, -5.6), '#ffb020', 1], ...[-1, 1].map(sd => [B3(0.4, 0.16, 0.06, sd*0.9, 0.9, -5.58), '#fff6d0', 1]), [B3(2.54, 0.12, 10.9, 0, 1.6, 0), '#e8e8e8', 0], ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([sx, sz]) => wheel(sx*1.1, sz*3.6, 0.5)).map(p => [p[0], p[1], 0])]) },
+  police: { e: [0.9, 0.8, 2.3], body: '#f0f0f0', g: () => carGeo({ ...SEDAN, extra: [[B3(1.84, 0.3, 2.4, 0, 0.62, 0.1), '#1a2a5a'], [B3(0.5, 0.14, 0.28, -0.3, 1.5, 0.15), '#ff2020', 1], [B3(0.5, 0.14, 0.28, 0.3, 1.5, 0.15), '#2050ff', 1]] }) },
   dumpster: { e: [0.95, 0.65, 0.6], g: () => vcGeo([[B3(1.9, 1.15, 1.2, 0, 0.62, 0), '#2a5a3a'], [B3(1.96, 0.08, 1.26, 0, 1.22, 0), '#1a2a1e'], [B3(1.9, 0.1, 0.1, 0, 0.9, -0.62), '#1a1a1a']]) },
   crate: { e: [0.5, 0.5, 0.5], g: () => vcGeo([[B3(1, 1, 1, 0, 0.5, 0), '#a07a48'], [B3(1.02, 0.12, 1.02, 0, 0.12, 0), '#7a5a32'], [B3(1.02, 0.12, 1.02, 0, 0.88, 0), '#7a5a32']]) },
   girder: { e: [0.2, 0.25, 3], g: () => vcGeo([[B3(0.4, 0.06, 6, 0, 0.03, 0), '#c84a2a'], [B3(0.06, 0.4, 6, 0, 0.25, 0), '#c84a2a'], [B3(0.4, 0.06, 6, 0, 0.47, 0), '#c84a2a']]) },

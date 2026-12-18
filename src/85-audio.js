@@ -13,7 +13,7 @@ const SND = {
   thwip: [['thwip'], 0.6, 0.15], release: [['release'], 0.4], miss: [['miss'], 0.4], grapple: [['grapple'], 0.7], netHit: [['net'], 0.8],
   beam: [['beam'], 0.8], flash: [['flash'], 1], construct: [['construct'], 0.7, 0.1], block: [['block'], 0.8], smoke: [['smoke'], 0.8], glide: [['glide'], 0.4],
   suitup: [['suitup', 'suit'], 0.8], suitdown: [['suitdown'], 0.7], level: [['level'], 0.9], win: [['win'], 0.8], alert: [['buzz'], 0.7], sleep: [['sleep'], 0.6],
-  gasp: [['gasp'], 0.8], thanks: [['cheer'], 0.6], cheer: [['cheer'], 0.7], help: [[], 0], horn: [['horn'], 0.7, 0.05], shot: [['shot'], 0.7, 0.15], roar: [['roar'], 1, 0],
+  gasp: [[], 0], thanks: [['cheer'], 0.6], cheer: [[], 0], help: [[], 0], horn: [['horn'], 0.7, 0.05], shot: [['shot'], 0.7, 0.15], roar: [['roar'], 1, 0],
   doorOpen: [['door'], 0.5], doorClose: [['door'], 0.6], tap: [['tap0', 'step0', 'step1'], 0.35, 0.15], grass: [['grass'], 0.35, 0.15], wood: [['wood'], 0.35, 0.15],
 };
 const AMB = { city: 'city', gulls: 'gulls', train: 'train', siren: 'siren', alarm: 'alarm', wind: 'wind', heli: 'heli' };

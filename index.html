@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cape Calloway</title>
+<title>Metahuman</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
 <style>
@@ -31,7 +31,7 @@ canvas{display:block}
 <div id="splash" role="button" tabindex="0" aria-label="Enter the game">
   <div class="sky"></div>
   <div class="card">
-    <h1 class="logo">CAPE CALLOWAY</h1>
+    <h1 class="logo">METAHUMAN</h1>
     <div class="tag">A city that needs you &bull; VR superhero sandbox</div>
     <div id="bar"><i></i></div>
     <div id="status">Loading…</div>
@@ -49,7 +49,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 {
 
 // ===== 05-base.js =====
-const BUILD = 'b97';
+const BUILD = 'b98';
 let netProfile = null, phoneDirty = true, watchDirty = true;   // (set later: tell the room about you; redraw the phone; redraw the watch)
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, $ = s => document.getElementById(s);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a)*t, smooth = t => t*t*(3 - 2*t);
@@ -362,8 +362,9 @@ function CITYGEN(WORKER) {
       box(G, cx - ex, shopFloor ? (near ? shopFloor : shopFloor) : yb, cz - ez, cx + ex, y1, cz + ez, { c: B.col, l: S.l, w: B.kind === 'home' ? 7 : w, s, v0: base, top: { c: top, l: L.roof }, skip: 4, gy: base });
       if (near) {   // a ledge at each setback and a cornice on top, so a wall ends like a real one
         const t = 0.35, ch = B.h > 40 ? 1.2 : 0.7;
-        box(G, cx - ex - t, y1 - ch, cz - ez - t, cx + ex + t, y1, cz + ez + t, { c: shade(B.col, 0.92), l: S.l === L.metal ? L.conc : S.l, s, top: { c: top, l: L.roof } });
-        if (!i && B.h > 14 && S.w !== 4) box(G, cx - ex - 0.12, 4.4, cz - ez - 0.12, cx + ex + 0.12, 4.75, cz + ez + 0.12, { c: shade(B.col, 0.85), l: S.l, s });
+        box(G, cx - ex - t, y1 - ch, cz - ez - t, cx + ex + t, y1 + 0.025, cz + ez + t, {   // (2.5 cm proud of the roof, so the two tops never flicker)
+           c: shade(B.col, 0.92), l: S.l === L.metal ? L.conc : S.l, s, top: { c: top, l: L.roof } });
+        if (!i && B.h > 14 && S.w !== 4) box(G, cx - ex - 0.12, 4.4, cz - ez - 0.12, cx + ex + 0.12, 4.79, cz + ez + 0.12, { c: shade(B.col, 0.85), l: S.l, s });
         // parapet round the roof
         if (i === tiers.length - 1) { const p = 0.3, ph = 1.0; for (const [a, b2, c2, d2] of [[-ex, -ez, ex, -ez + p], [-ex, ez - p, ex, ez], [-ex, -ez + p, -ex + p, ez - p], [ex - p, -ez + p, ex, ez - p]]) box(G, cx + a, y1, cz + b2, cx + c2, y1 + ph, cz + d2, { c: shade(B.col, 0.9), l: S.l === L.metal ? L.conc : S.l, s, skip: 4 }); }
       }
@@ -371,6 +372,23 @@ function CITYGEN(WORKER) {
     crown(G, B, near);
   }
   const shade = (h, k) => { const c = rgb(h); return (Math.min(255, c[0]*k) << 16) | (Math.min(255, c[1]*k) << 8) | Math.min(255, c[2]*k); };
+  // the solid parts of a crown (so you land on a dome or a water tank instead of falling through it)
+  function crownCols(C, B) {
+    const cx = (B.x0 + B.x1)/2, cz = (B.z0 + B.z1)/2, tiers = B.tiers || [[1, 0]], k = tiers[tiers.length - 1][0], ex = (B.x1 - B.x0)/2*k, ez = (B.z1 - B.z0)/2*k, H = B.h;
+    switch (B.crown) {
+      case 'needle': sb(C, cx - ex*0.6, H, cz - ez*0.6, cx + ex*0.6, H + 8, cz + ez*0.6); sb(C, cx - 2.2, H + 8, cz - 2.2, cx + 2.2, H + 22, cz + 2.2); sb(C, cx - 0.8, H + 22, cz - 0.8, cx + 0.8, H + 60, cz + 0.8); break;
+      case 'pyramid': { const m = Math.min(ex, ez)*0.95, h = Math.min(ex, ez)*1.1; for (let i = 0; i < 4; i++) { const t = m*(1 - i/4); sb(C, cx - t, H + i*h/4, cz - t, cx + t, H + (i + 1)*h/4, cz + t); } break; }
+      case 'crown': for (let i = 0; i < 4; i++) { const t = (i + 1)*0.18; sb(C, cx - ex*(1 - t), H + i*3, cz - ez*(1 - t), cx + ex*(1 - t), H + i*3 + 3, cz + ez*(1 - t)); } break;
+      case 'antenna': sb(C, cx - 4, H, cz - 4, cx + 4, H + 4, cz + 4); for (const [a, b] of [[-0.4, -0.3], [0.3, 0.4]]) sb(C, cx + ex*a - 0.25, H, cz + ez*b - 0.25, cx + ex*a + 0.25, H + 18 + (B.seed % 12), cz + ez*b + 0.25); break;
+      case 'flat': sb(C, cx - ex*0.7, H, cz - ez*0.7, cx + ex*0.7, H + 5, cz + ez*0.7); break;
+      case 'dome': sb(C, cx - 9, H, cz - 9, cx + 9, H + 6, cz + 9); sb(C, cx - 7.5, H + 6, cz - 7.5, cx + 7.5, H + 9.5, cz + 7.5); sb(C, cx - 4.5, H + 9.5, cz - 4.5, cx + 4.5, H + 12.5, cz + 4.5); sb(C, cx - 1.2, H + 12.5, cz - 1.2, cx + 1.2, H + 20, cz + 1.2); break;
+      case 'clock': for (let i = 0; i < 4; i++) { const t = 5.2*(1 - i/4); sb(C, cx - t, H + i*2.5, cz - t, cx + t, H + (i + 1)*2.5, cz + t); } break;
+      case 'stacks': for (let i = 0; i < 3; i++) sb(C, B.x0 + 8 + i*12 - 3, H, B.z1 - 9, B.x0 + 8 + i*12 + 3, H + 52, B.z1 - 3); break;
+      case 'chimney': sb(C, B.x1 - 7.8, H, B.z0 + 4.2, B.x1 - 4.2, H + 26, B.z0 + 7.8); break;
+      case 'tank': { const x = cx + (B.seed % 5 - 2), z = cz + ((B.seed >> 3) % 5 - 2); sb(C, x - 2.2, H + 4, z - 2.2, x + 2.2, H + 8.5, z + 2.2); break; }
+      case 'billboard': { const fx = B.f ? B.f[0] : 0; if (fx) sb(C, cx - 0.2, H, cz - 6, cx + 0.2, H + 9, cz + 6); else sb(C, cx - 6, H, cz - 0.2, cx + 6, H + 9, cz + 0.2); break; }
+    }
+  }
   function crown(G, B, near) {
     const cx = (B.x0 + B.x1)/2, cz = (B.z0 + B.z1)/2, tiers = B.tiers || [[1, 0]], k = tiers[tiers.length - 1][0], ex = (B.x1 - B.x0)/2*k, ez = (B.z1 - B.z0)/2*k, H = B.h;
     switch (B.crown) {
@@ -433,11 +451,11 @@ function CITYGEN(WORKER) {
     for (const h of holes) for (let i = parts.length - 1; i >= 0; i--) { const [a, c, d, e] = parts[i]; if (h.x1 <= a || h.x0 >= d || h.z1 <= c || h.z0 >= e) continue; parts.splice(i, 1); if (h.x0 > a) parts.push([a, c, h.x0, e]); if (h.x1 < d) parts.push([h.x1, c, d, e]); if (h.z0 > c) parts.push([Math.max(a, h.x0), c, Math.min(d, h.x1), h.z0]); if (h.z1 < e) parts.push([Math.max(a, h.x0), h.z1, Math.min(d, h.x1), e]); }
     for (const [a, c, d, e] of parts) box(G, a, -0.6, c, d, 0.15, e, { c: 0xb8b4ac, l: L.conc, top, skip: 4 });
   }
-  function park(G, b, near) {
+  function park(G, b, near, C) {
     const r = rng(b.id*31 + 5);
     if (b.bi === -4 && b.bj === -3) { prim(G, 'cyl', b.cx + 40, -0.4, b.cz + 40, 26, 0.5, 18, 0.3, 0x5a7a68, L.dirt); }   // the pond's bed (the water is drawn by itself)
     for (let i = 0; i < (near ? 26 : 12); i++) { const x = b.cx + (r() - 0.5)*62, z = b.cz + (r() - 0.5)*62, s = 3 + r()*3; if (b.bi === -4 && b.bj === -3 && Math.hypot((x - b.cx - 40)/26, (z - b.cz - 40)/18) < 1.2) continue;
-      tree(G, x, 0.15, z, s*0.8, b.id*100 + i); }
+      tree(G, x, 0.15, z, s*0.8, b.id*100 + i); if (C) sb(C, x - 0.2, 0, z - 0.2, x + 0.2, 3.5, z + 0.2); }
   }
   // typed arrays, ready for the screen
   function pack(G, far) {
@@ -461,7 +479,7 @@ function CITYGEN(WORKER) {
     slab(G, b);
     for (const B of b.bs) { shell(G, B, true); if (B.room) interior(GI, GL, SG, C, B, spots, r); shellDetail(G, GL, SG, C, B, r); }
     streetProps(G, C, b, r, spots);
-    if (b.d === 'park') { park(G, b, true); parkProps(G, C, b, r); }
+    if (b.d === 'park') { park(G, b, true, C); parkProps(G, C, b, r); }
     if (b.sp === 'clock' || b.sp === 'hall' || b.sp === 'market' || b.sp === 'stadium') plaza(G, C, b, r);
     if (b.d === 'down') downPlaza(G, C, b, r);
     if (b.d === 'dock') docks(G, C, b, r);
@@ -502,7 +520,7 @@ function CITYGEN(WORKER) {
       }
       F.bx(G, 0, y0, -0.02, ra, top, t, { c: B.col, l: S.l, s: B.seed }); F.bx(G, W - ra, y0, -0.02, W, top, t, { c: B.col, l: S.l, s: B.seed });
       // the shop front: a dark frame, plate glass either side of the door, a sign band, an awning
-      F.bx(G, ra - 0.15, y0, -0.12, ra + 0.25, top, t, { c: fc, l: L.wood }); F.bx(G, W - ra - 0.25, y0, -0.12, W - ra + 0.15, top, t, { c: fc, l: L.wood });
+      F.bx(G, ra - 0.15, y0, -0.12, ra + 0.25, top - 0.01, t - 0.02, { c: fc, l: L.wood }); F.bx(G, W - ra - 0.25, y0, -0.12, W - ra + 0.15, top - 0.01, t - 0.02, { c: fc, l: L.wood });   // (just inside the wall's own faces: no two faces in one place)
       for (const [p, q] of [[ra, mid - dw/2], [mid + dw/2, W - ra]]) F.bx(G, p, y0, -0.08, q, 0.75, t, { c: fc, l: L.wood });   // the stall riser under the windows (not across the door)
       F.bx(G, ra, dh + 0.25, -0.1, W - ra, top, t, { c: fc, l: L.wood });   // over the windows
       F.bx(G, mid - dw/2 - 0.12, y0, -0.12, mid - dw/2, dh + 0.25, t, { c: fc, l: L.wood }); F.bx(G, mid + dw/2, y0, -0.12, mid + dw/2 + 0.12, dh + 0.25, t, { c: fc, l: L.wood });
@@ -525,6 +543,7 @@ function CITYGEN(WORKER) {
   }
   // ---- on the roofs: what keeps a building running, and where people go to be alone ----
   function roofProps(G, C, B, r) {
+    crownCols(C, B);
     if (B.kind === 'home' || B.kind === 'spire') return;
     const tiers = B.tiers || [[1, 0]], k = tiers[tiers.length - 1][0], cx = (B.x0 + B.x1)/2, cz = (B.z0 + B.z1)/2, ex = (B.x1 - B.x0)/2*k - 1.5, ez = (B.z1 - B.z0)/2*k - 1.5, H = B.h;
     if (ex < 2 || ez < 2) return;
@@ -533,9 +552,9 @@ function CITYGEN(WORKER) {
       const x = cx + (r()*2 - 1)*ex*0.8, z = cz + (r()*2 - 1)*ez*0.8, t = r();
       if (t < 0.35) { box(G, x - 1.2, H, z - 0.8, x + 1.2, H + 1.3, z + 0.8, { c: 0xb8bcc0, l: L.metal }); prim(G, 'cyl', x + 0.4, H + 1.3, z, 0.5, 0.15, 0.5, 0, 0x5a5e62, L.metal); sb(C, x - 1.2, H, z - 0.8, x + 1.2, H + 1.3, z + 0.8); }
       else if (t < 0.55) { box(G, x - 1.6, H, z - 1.6, x + 1.6, H + 2.6, z + 1.6, { c: 0xa0a0a0, l: L.conc, w: 0 }); box(G, x - 0.5, H, z - 1.62, x + 0.5, H + 2.1, z - 1.6, { c: 0x4a4a4a, l: L.metal }); sb(C, x - 1.6, H, z - 1.6, x + 1.6, H + 2.6, z + 1.6); }
-      else if (t < 0.7) { prim(G, 'cyl', x, H, z, 0.35, 1.6, 0.35, 0, 0x8a8a8a, L.metal); prim(G, 'ball', x, H + 1.9, z, 0.9, 0.25, 0.9, r()*6, 0xe0e0e0, L.plain); }
-      else if (t < 0.85) { for (let j = 0; j < 3; j++) box(G, x - 1 + j*0.7, H, z - 0.3, x - 0.5 + j*0.7, H + 0.5, z + 0.3, { c: 0x6a8a4a, l: L.grass }); box(G, x - 1.2, H, z - 0.4, x + 1, H + 0.35, z + 0.4, { c: 0x8a5a3a, l: L.wood }); }
-      else { box(G, x - 1.5, H, z - 1, x + 1.5, H + 0.25, z + 1, { c: 0x9ab8c8, l: L.plain, e: 0 }); }
+      else if (t < 0.7) { prim(G, 'cyl', x, H, z, 0.35, 1.6, 0.35, 0, 0x8a8a8a, L.metal); prim(G, 'ball', x, H + 1.9, z, 0.9, 0.25, 0.9, r()*6, 0xe0e0e0, L.plain); sb(C, x - 0.35, H, z - 0.35, x + 0.35, H + 2.1, z + 0.35); }
+      else if (t < 0.85) { for (let j = 0; j < 3; j++) box(G, x - 1 + j*0.7, H, z - 0.3, x - 0.5 + j*0.7, H + 0.5, z + 0.3, { c: 0x6a8a4a, l: L.grass }); box(G, x - 1.2, H, z - 0.4, x + 1, H + 0.35, z + 0.4, { c: 0x8a5a3a, l: L.wood }); sb(C, x - 1.2, H, z - 0.4, x + 1, H + 0.5, z + 0.4); }
+      else { box(G, x - 1.5, H, z - 1, x + 1.5, H + 0.25, z + 1, { c: 0x9ab8c8, l: L.plain, e: 0 }); sb(C, x - 1.5, H, z - 1, x + 1.5, H + 0.25, z + 1); }
     }
   }
   // ---- inside: every room is made for what it is ----
@@ -547,7 +566,7 @@ function CITYGEN(WORKER) {
       hardware: [L.conc, 0xb0aca4, L.panel, 0xc8a878], jewelry: [L.marble, 0xf0ece4, L.damask, 0x3a2a4a], bakery: [L.ctile, 0xf0e0d0, L.tile, 0xf8f0e0], tailor: [L.parquet, 0x9a6a48, L.stripe, 0xd8c8a8], toys: [L.carpet, 0xd85a5a, L.painted, 0xf0e8a0], pawn: [L.lino, 0xa8a090, L.panel, 0xa88a60], noodles: [L.tile, 0xc83a2a, L.painted, 0xf0e0c0], bank: [L.marble, 0xe8e0d0, L.ashlar, 0xe0d8c0],
       police: [L.lino, 0xb8bcb0, L.painted, 0xc8d0d8], fire: [L.epoxy, 0x8a2a24, L.brick, 0xb07050], museum: [L.marble, 0xe0d8c8, L.ashlar, 0xe8e0d0], cinema: [L.carpet, 0x7a1a2a, L.damask, 0x6a1a24], hospital: [L.lino, 0xe0e8e8, L.painted, 0xe8f0f0], school: [L.lino, 0xc8c0a8, L.painted, 0xe0d8a8], tower: [L.marble, 0xe0dcd4, L.marble, 0xd8d0c0], hotel: [L.marble, 0xe8dcc8, L.damask, 0xa87048], spire: [L.marble, 0xd8dce0, L.metal, 0xc0c8d0], market: [L.cobble, 0xa8a098, L.brick, 0xb87050], home: [L.parquet, 0xb08058, L.painted, 0xe6d8c0] }[kind] || [L.tile, 0xd8d0c0, L.painted, 0xe8e0d0];
     // floor, ceiling, the inside faces of the walls
-    F.bx(G, a0, 0.12, b0, a1, y0 + 0.008, b1, { c: FL[1], l: FL[0], skip: 4, top: { c: FL[1], l: FL[0] } });   // (8 mm proud of the pavement under it, so the two never flicker)
+    F.bx(G, a0, 0.12, b0, a1, y0 + 0.02, b1, { c: FL[1], l: FL[0], skip: 4, top: { c: FL[1], l: FL[0] } });   // (2 cm proud of the pavement under it, so the two never flicker, even far off)
     F.bx(G, a0, h - 0.05, b0, a1, h, b1, { c: 0xe8e4dc, l: L.plain, skip: 8, bot: { c: 0xe8e4dc, l: kind === 'home' ? L.plain : L.panel } });
     for (const [p0, q0, p1, q1] of [[a0 - 0.01, b0, a0, b1], [a1, b0, a1 + 0.01, b1], [a0, b1, a1, b1 + 0.01]]) F.bx(G, p0, y0, q0, p1, h, q1, { c: FL[3], l: FL[2], s: B.seed });
     // the front wall from inside has the door and windows cut in it: (we leave it out, the shell's front pieces do the job)
@@ -563,7 +582,8 @@ function CITYGEN(WORKER) {
     shelf(S, a0, b0, a1, b1, hh = 2.0, rows = 4, goods = [0xd84a3a, 0x3a7ad8, 0xe8c040, 0x4ab86a, 0xf0f0f0, 0x8a4ab8]) {
       S.F.bx(S.G, a0, S.y0, b0, a1, hh, b1, { c: 0x6a5a4a, l: L.wood, skip: 0 }); S.F.col(S.C, a0, 0, b0, a1, hh, b1);
       const along = Math.abs(a1 - a0) > Math.abs(b1 - b0), L2 = along ? a1 - a0 : b1 - b0, front = along ? (b0 < (S.b0 + S.b1)/2 ? b1 : b0) : (a0 < S.mid ? a1 : a0), dir = along ? (b0 < (S.b0 + S.b1)/2 ? 1 : -1) : (a0 < S.mid ? 1 : -1);
-      for (let k = 0; k < rows; k++) { const y = S.y0 + 0.35 + k*(hh - 0.5)/rows; for (let x = 0.1; x < L2 - 0.2; x += 0.22 + S.r()*0.18) { const w = 0.12 + S.r()*0.1, g = goods[Math.floor(S.r()*goods.length)], gh = 0.15 + S.r()*0.22;
+      for (let k = 0; k < rows; k++) { const y = S.y0 + 0.35 + k*(hh - 0.5)/rows; for (let x = 0.1, st = 0; x < L2 - 0.2; x += st) { st = 0.22 + S.r()*0.18; const w = Math.min(0.12 + S.r()*0.1, st - 0.03),   // (a gap between each: no two packets share a face)
+           g = goods[Math.floor(S.r()*goods.length)], gh = 0.15 + S.r()*0.22;
         if (along) S.F.bx(S.G, a0 + x, y, front + dir*0.0 - (dir > 0 ? 0.3 : -0.02), a0 + x + w, y + gh, front + (dir > 0 ? 0.02 : 0.3), { c: g, l: L.plain }); else S.F.bx(S.G, front - (dir > 0 ? 0.3 : -0.02), y, b0 + x, front + (dir > 0 ? 0.02 : 0.3), y + gh, b0 + x + w, { c: g, l: L.plain }); } }
     },
     table(S, a, b, r0 = 0.45, c = 0xe8e0d0, chairs = 2, cc = 0xc83a2a) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.06, 0.72, 0.06, 0, 0x3a3a3a, L.metal); prim(S.G, 'cyl', x, S.y0 + 0.72, z, r0, 0.04, r0, 0, c, L.marble); S.F.col(S.C, a - r0*0.8, 0, b - r0*0.8, a + r0*0.8, 0.76, b + r0*0.8);
@@ -576,7 +596,7 @@ function CITYGEN(WORKER) {
     machine(S, a, b, w, d, hh, c, screen) { S.F.bx(S.G, a - w/2, S.y0, b - d/2, a + w/2, S.y0 + hh, b + d/2, { c, l: L.plain }); if (screen) S.F.bx(S.G, a - w*0.38, S.y0 + hh*0.6, b - d/2 - 0.01, a + w*0.38, S.y0 + hh*0.85, b - d/2, { c: screen, l: L.plain, e: 255 }); S.F.col(S.C, a - w/2, 0, b - d/2, a + w/2, hh, b + d/2); },
     case(S, a0, b0, a1, b1, goods) { S.F.bx(S.G, a0, S.y0, b0, a1, S.y0 + 0.85, b1, { c: 0x3a2a24, l: L.wood }); S.F.bx(S.GL, a0, S.y0 + 0.85, b0, a1, S.y0 + 1.15, b1, { c: 0xd0e0e8, l: L.plain }); for (let x = a0 + 0.15; x < a1 - 0.1; x += 0.3) S.F.bx(S.G, x, S.y0 + 0.86, (b0 + b1)/2 - 0.05, x + 0.1, S.y0 + 0.92, (b0 + b1)/2 + 0.05, { c: goods[Math.floor(S.r()*goods.length)], l: L.plain, e: 30 }); S.F.col(S.C, a0, 0, b0, a1, 1.15, b1); },
     plant(S, a, b, s = 1) { const [x, z] = S.F.at(a, b); prim(S.G, 'cyl', x, S.y0, z, 0.22*s, 0.4*s, 0.22*s, 0, 0xa85a3a, L.plain); prim(S.G, 'ball', x, S.y0 + 0.7*s, z, 0.4*s, 0.55*s, 0.4*s, 0, 0x4a8a3a, L.grass); },
-    rug(S, a0, b0, a1, b1, c) { S.F.bx(S.G, a0, S.y0, b0, a1, S.y0 + 0.015, b1, { c, l: L.carpet, skip: 4 }); },
+    rug(S, a0, b0, a1, b1, c) { S.F.bx(S.G, a0, S.y0, b0, a1, S.y0 + 0.035, b1, { c, l: L.carpet, skip: 4 }); },
     poster(S, a, b, y, c) { S.F.bx(S.G, a - 0.35, y - 0.5, b, a + 0.35, y + 0.5, b + 0.02, { c, l: L.plain, e: 20 }); },
   };
   const ROOMS = {
@@ -644,7 +664,7 @@ function CITYGEN(WORKER) {
           else if (t2 === 1) { box(G, x - 0.3, 0.15, z - 0.3, x + 0.3, 1.05, z + 0.3, { c: 0x2a5a3a, l: L.metal }); sb(C, x - 0.3, 0, z - 0.3, x + 0.3, 1.05, z + 0.3); }   // a bin
           else if (t2 === 2) { const bx2 = ax ? 0.5 : 1.0, bz2 = ax ? 1.0 : 0.5; box(G, x - bx2*0.9, 0.55, z - bz2*0.9, x + bx2*0.9, 0.62, z + bz2*0.9, { c: 0x6a4a2a, l: L.wood }); box(G, x - bx2*0.9 + (ax ? s*0.35 : 0), 0.62, z - bz2*0.9 + (ax ? 0 : s*0.35), x + bx2*0.9 + (ax ? s*0.45 : 0), 1.1, z + bz2*0.9 + (ax ? 0 : s*0.45), { c: 0x6a4a2a, l: L.wood }); for (const q of [-1, 1]) box(G, x - (ax ? 0.3 : bx2*0.85*q*-1 + 0.04) , 0.15, z - 0.04, x + 0.04, 0.55, z + 0.04, { c: 0x1a1a1a, l: L.metal }); sb(C, x - bx2, 0, z - bz2, x + bx2, 0.62, z + bz2); }   // a bench
           else if (t2 === 3) { box(G, x - 0.25, 0.15, z - 0.22, x + 0.25, 1.15, z + 0.22, { c: [0xd83a2a, 0x2a5ad8, 0xe8c030][Math.floor(h0*30) % 3], l: L.metal }); box(G, x - 0.2, 0.9, z - 0.23, x + 0.2, 1.1, z + 0.23, { c: 0xe8e8e0, l: L.plain }); sb(C, x - 0.25, 0, z - 0.22, x + 0.25, 1.15, z + 0.22); spots.push({ k: 'paper', at: [x, z] }); }   // a newspaper box
-          else if (t2 === 4) { prim(G, 'cyl', x, 0.15, z, 0.04, 1.2, 0.04, 0, 0x3a3a3a, L.metal); box(G, x - 0.1, 1.2, z - 0.08, x + 0.1, 1.5, z + 0.08, { c: 0x5a5a5a, l: L.metal }); }   // a parking meter
+          else if (t2 === 4) { prim(G, 'cyl', x, 0.15, z, 0.04, 1.2, 0.04, 0, 0x3a3a3a, L.metal); box(G, x - 0.1, 1.2, z - 0.08, x + 0.1, 1.5, z + 0.08, { c: 0x5a5a5a, l: L.metal }); sb(C, x - 0.1, 0, z - 0.1, x + 0.1, 1.5, z + 0.1); }   // a parking meter
           else if (t2 === 5) { box(G, x - 0.25, 0.15, z - 0.25, x + 0.25, 1.1, z + 0.25, { c: 0x2a4a8a, l: L.metal }); box(G, x - 0.28, 1.1, z - 0.28, x + 0.28, 1.25, z + 0.28, { c: 0x2a4a8a, l: L.metal }); sb(C, x - 0.25, 0, z - 0.25, x + 0.25, 1.25, z + 0.25); }   // a mailbox
           else { const bx2 = ax ? 1.0 : 1.6, bz2 = ax ? 1.6 : 1.0; box(G, x - bx2, 0.15, z - bz2, x + bx2, 2.4, z + bz2, { c: 0x2a3a3a, l: L.metal, skip: 0 }); box(G, x - bx2 + 0.1, 2.4, z - bz2 + 0.1, x + bx2 - 0.1, 2.5, z + bz2 - 0.1, { c: 0x4a5a5a, l: L.metal }); spots.push({ k: 'stop', at: [x, z] }); sb(C, x - bx2, 2.3, z - bz2, x + bx2, 2.5, z + bz2); }   // a bus shelter's roof
         }
@@ -660,7 +680,7 @@ function CITYGEN(WORKER) {
     for (let i = 0; i < 6; i++) { const t = -LOT + 6 + r()*(2*LOT - 12), [x, z] = alongX ? [b.cx + t, b.cz + (r() < 0.5 ? -2 : 2)] : [b.cx + (r() < 0.5 ? -2 : 2), b.cz + t], k = r();
       if (k < 0.4) { const w = alongX ? 1.8 : 1.1, d = alongX ? 1.1 : 1.8; box(G, x - w/2, 0.15, z - d/2, x + w/2, 1.3, z + d/2, { c: [0x2a5a3a, 0x3a4a6a, 0x5a3a2a][Math.floor(r()*3)], l: L.metal }); box(G, x - w/2 - 0.05, 1.3, z - d/2 - 0.05, x + w/2 + 0.05, 1.38, z + d/2 + 0.05, { c: 0x1a1a1a, l: L.metal }); sb(C, x - w/2, 0, z - d/2, x + w/2, 1.38, z + d/2); }
       else if (k < 0.75) { for (let j = 0; j < 1 + Math.floor(r()*3); j++) { const s = 0.5 + r()*0.4, y = 0.15 + j*0.55; box(G, x - s/2 + j*0.1, y, z - s/2, x + s/2 + j*0.1, y + 0.55, z + s/2, { c: 0x9a7a4a, l: L.wood }); sb(C, x - s/2 + j*0.1, 0, z - s/2, x + s/2 + j*0.1, y + 0.55, z + s/2); } }
-      else { prim(G, 'ball', x, 0.15, z, 0.4, 0.45, 0.4, r()*6, 0x1a1a1a, L.plain); }
+      else { prim(G, 'ball', x, 0.15, z, 0.4, 0.45, 0.4, r()*6, 0x1a1a1a, L.plain); sb(C, x - 0.35, 0, z - 0.35, x + 0.35, 0.55, z + 0.35); }
     }
   }
   function plaza(G, C, b, r) {   // squares: paving, a fountain or a statue, benches round it
@@ -668,7 +688,7 @@ function CITYGEN(WORKER) {
     if (b.sp === 'stadium') return stadium(G, C, b);
     box(G, x - 26, 0.15, z - 26, x + 26, 0.17, z + 26, { c: 0xd8ccb8, l: L.cobble, skip: 4 });
     if (b.sp !== 'clock') { prim(G, 'cyl', x, 0.15, z, 5, 0.7, 5, 0, 0xd8d0c0, L.ashlar); prim(G, 'cyl', x, 0.3, z, 4.6, 0.5, 4.6, 0, 0x5a8aa8, L.plain, 0); prim(G, 'cyl', x, 0.15, z, 0.8, 2.6, 0.8, 0, 0xd8d0c0, L.ashlar); prim(G, 'ball', x, 2.9, z, 0.9, 0.5, 0.9, 0, 0xd8d0c0, L.ashlar); sb(C, x - 5, 0, z - 5, x + 5, 0.85, z + 5); }
-    for (let i = 0; i < 8; i++) { const a = i/8*Math.PI*2, bx2 = x + Math.cos(a)*12, bz2 = z + Math.sin(a)*12; rbox(G, bx2, 0.15, bz2, 2, 0.5, 0.6, -a, 0x6a4a2a, L.wood); }
+    for (let i = 0; i < 8; i++) { const a = i/8*Math.PI*2, bx2 = x + Math.cos(a)*12, bz2 = z + Math.sin(a)*12; rbox(G, bx2, 0.15, bz2, 2, 0.5, 0.6, -a, 0x6a4a2a, L.wood); sb(C, bx2 - 0.7, 0, bz2 - 0.7, bx2 + 0.7, 0.65, bz2 + 0.7); }
     for (let i = 0; i < 4; i++) { const a = i/4*Math.PI*2 + 0.4, tx = x + Math.cos(a)*19, tz = z + Math.sin(a)*19; tree(G, tx, 0.15, tz, 2.4, i + b.id*10); sb(C, tx - 0.2, 0, tz - 0.2, tx + 0.2, 3.6, tz + 0.2); }
     if (b.sp === 'hall') { // a hero's statue in front of city hall. Nobody remembers who
       box(G, x - 1.6, 0.15, z - 1.6 - 12, x + 1.6, 2.6, z + 1.6 - 12, { c: 0xd8d0c0, l: L.ashlar }); const sz = z - 12; prim(G, 'cyl', x, 2.6, sz, 0.35, 2.0, 0.35, 0, 0x5a8a7a, L.metal); prim(G, 'ball', x, 4.9, sz, 0.32, 0.38, 0.32, 0, 0x5a8a7a, L.metal); prim(G, 'cyl', x - 0.55, 4.0, sz, 0.12, 1.4, 0.12, 0, 0x5a8a7a, L.metal); prim(G, 'cone', x, 2.8, sz + 0.25, 0.9, 2.2, 0.2, 0, 0x4a7a6a, L.metal); sb(C, x - 1.6, 0, sz - 1.6, x + 1.6, 5.3, sz + 1.6);
@@ -679,7 +699,7 @@ function CITYGEN(WORKER) {
     const x = b.cx, z = b.cz;
     box(G, x - 24, 0.15, z - 16, x + 24, 0.2, z + 16, { c: 0x4a9a3a, l: L.grass, skip: 4 });
     for (let i = 0; i < 10; i++) { const y = 0.6 + i*1.6, o = 25 + i*0.5; for (const [a, c2, d, e] of [[-o, -17 - i*0.5, o, -17 - i*0.5 + 0.8], [-o, 16.2 + i*0.5, o, 17 + i*0.5], [-o, -17, -o + 0.8, 17], [o - 0.8, -17, o, 17]]) { box(G, x + a, 0.15, z + c2, x + d, y, z + e, { c: i % 2 ? 0x2a5ab8 : 0xd8d8d8, l: L.conc }); sb(C, x + a, 0, z + c2, x + d, y, z + e); } }
-    for (const [p, q] of [[-28, -20], [28, -20], [28, 20], [-28, 20]]) { prim(G, 'cyl', x + p, 0.15, z + q, 0.4, 30, 0.4, 0, 0xb0b0b0, L.metal); box(G, x + p - 2, 30, z + q - 0.4, x + p + 2, 32.5, z + q + 0.4, { c: 0x3a3a3a, l: L.metal, bot: { c: 0xffffff, l: L.plain, e: 140 } }); }
+    for (const [p, q] of [[-28, -20], [28, -20], [28, 20], [-28, 20]]) { prim(G, 'cyl', x + p, 0.15, z + q, 0.4, 30, 0.4, 0, 0xb0b0b0, L.metal); box(G, x + p - 2, 30, z + q - 0.4, x + p + 2, 32.5, z + q + 0.4, { c: 0x3a3a3a, l: L.metal, bot: { c: 0xffffff, l: L.plain, e: 140 } }); sb(C, x + p - 0.4, 0, z + q - 0.4, x + p + 0.4, 30, z + q + 0.4); sb(C, x + p - 2, 30, z + q - 0.4, x + p + 2, 32.5, z + q + 0.4); }
   }
   function downPlaza(G, C, b, r) {   // round the towers: granite paving, planters, a sculpture, benches
     for (let i = 0; i < 6; i++) { const x = b.cx + (r() - 0.5)*56, z = b.cz + (r() - 0.5)*56; if (b.bs.some(B => x > B.x0 - 2 && x < B.x1 + 2 && z > B.z0 - 2 && z < B.z1 + 2)) continue;
@@ -688,12 +708,12 @@ function CITYGEN(WORKER) {
       else { prim(G, 'ball', x, 2.5, z, 1.6, 1.6, 1.6, r()*3, [0xd83a2a, 0x2a6ad8, 0xe8c030][Math.floor(r()*3)], L.metal); prim(G, 'cyl', x, 0.15, z, 0.4, 1.2, 0.4, 0, 0x3a3a3a, L.metal); sb(C, x - 1.6, 0, z - 1.6, x + 1.6, 4.1, z + 1.6); } }
   }
   function parkProps(G, C, b, r) {
-    for (let i = 0; i < 8; i++) { const x = b.cx + (r() - 0.5)*56, z = b.cz + (r() - 0.5)*56; rbox(G, x, 0.15, z, 2, 0.5, 0.6, r()*6, 0x6a4a2a, L.wood); }
+    for (let i = 0; i < 8; i++) { const x = b.cx + (r() - 0.5)*56, z = b.cz + (r() - 0.5)*56; rbox(G, x, 0.15, z, 2, 0.5, 0.6, r()*6, 0x6a4a2a, L.wood); sb(C, x - 0.7, 0, z - 0.7, x + 0.7, 0.65, z + 0.7); }
     // gravel paths crossing the park
     box(G, b.cx - BH, 0.15, b.cz - 1.5, b.cx + BH, 0.17, b.cz + 1.5, { c: 0xc8b898, l: L.dirt, skip: 4 }); box(G, b.cx - 1.5, 0.15, b.cz - BH, b.cx + 1.5, 0.17, b.cz + BH, { c: 0xc8b898, l: L.dirt, skip: 4 });
     if (b.bi === -3 && b.bj === -2) { // the bandstand
       const x = b.cx - 36, z = b.cz - 36; prim(G, 'cyl', x, 0.15, z, 6, 0.8, 6, 0, 0xe8e0d0, L.ashlar); for (let i = 0; i < 8; i++) { const a = i/8*Math.PI*2; prim(G, 'cyl', x + Math.cos(a)*5.4, 0.95, z + Math.sin(a)*5.4, 0.15, 3.4, 0.15, 0, 0xf0ece0, L.plain); sb(C, x + Math.cos(a)*5.4 - 0.15, 0, z + Math.sin(a)*5.4 - 0.15, x + Math.cos(a)*5.4 + 0.15, 4.3, z + Math.sin(a)*5.4 + 0.15); }
-      prim(G, 'cone', x, 4.3, z, 6.6, 2.8, 6.6, 0, 0x3a6a5a, L.metal); sb(C, x - 6, 0, z - 6, x + 6, 0.95, z + 6); landmarks.push({ n: 'BANDSTAND', x, z, y: 9 }); }
+      prim(G, 'cone', x, 4.3, z, 6.6, 2.8, 6.6, 0, 0x3a6a5a, L.metal); sb(C, x - 6, 0, z - 6, x + 6, 0.95, z + 6); sb(C, x - 6.2, 4.3, z - 6.2, x + 6.2, 5.2, z + 6.2); sb(C, x - 3, 5.2, z - 3, x + 3, 6.4, z + 3); landmarks.push({ n: 'BANDSTAND', x, z, y: 9 }); }
   }
   function docks(G, C, b, r) {
     // a pier out into the bay: planks on piles. One of them carries the big wheel
@@ -720,7 +740,7 @@ function CITYGEN(WORKER) {
   }
   function yard(G, C, b, r) {   // the yards of the works: tanks, pipes, pallets
     for (let i = 0; i < 3; i++) { const x = b.cx + 14 + r()*14, z = b.cz - 20 + i*14, s = 3 + r()*2; prim(G, 'cyl', x, 0.15, z, s, 6 + r()*6, s, 0, [0xd8d8d0, 0xb8c0c8, 0xc8b8a0][Math.floor(r()*3)], L.metal); sb(C, x - s, 0, z - s, x + s, 12, z + s); }
-    box(G, b.cx - 30, 4, b.cz + 28, b.cx + 30, 4.6, b.cz + 28.6, { c: 0x8a8a88, l: L.metal });
+    box(G, b.cx - 30, 4, b.cz + 28, b.cx + 30, 4.6, b.cz + 28.6, { c: 0x8a8a88, l: L.metal }); sb(C, b.cx - 30, 4, b.cz + 28, b.cx + 30, 4.6, b.cz + 28.6);
   }
   // ---- stairs down to the subway, under their own little roof ----
   function stairsDown(G, C, h) {
@@ -729,7 +749,7 @@ function CITYGEN(WORKER) {
     for (const x of [h.x0 - 0.2, h.x1]) { box(G, x, SUB.y0, h.z0 - 0.2, x + 0.2, 1.1, h.z1, { c: 0x2a4a3a, l: L.tile }); sb(C, x, SUB.y0, h.z0 - 0.2, x + 0.2, 1.1, h.z1); }
     box(G, h.x0 - 0.2, -2.6, h.z0 - 0.2, h.x1 + 0.2, 1.1, h.z0, { c: 0x2a4a3a, l: L.tile }); sb(C, h.x0 - 0.2, -0.4, h.z0 - 0.2, h.x1 + 0.2, 1.1, h.z0);
     // the green iron entrance arch and its globe lamps
-    for (const x of [h.x0 - 0.1, h.x1 + 0.1]) { prim(G, 'cyl', x, 0.15, h.z0, 0.08, 2.6, 0.08, 0, 0x2a5a3a, L.metal); prim(G, 'ball', x, 2.85, h.z0, 0.22, 0.22, 0.22, 0, 0x8aff9a, L.plain, 255); }
+    for (const x of [h.x0 - 0.1, h.x1 + 0.1]) { prim(G, 'cyl', x, 0.15, h.z0, 0.08, 2.6, 0.08, 0, 0x2a5a3a, L.metal); prim(G, 'ball', x, 2.85, h.z0, 0.22, 0.22, 0.22, 0, 0x8aff9a, L.plain, 255); sb(C, x - 0.1, 0, h.z0 - 0.1, x + 0.1, 3.05, h.z0 + 0.1); }
   }
   // ---- the subway itself: built once, it isn't a block ----
   function subway() {
@@ -1838,7 +1858,7 @@ function suitGeo(g, rest = null) {
 }
 // ----- painting a suit: one shader for every hero, the hero and their suit's colours are uniforms -----
 // part: 0 the body (and its chest patch), 1 the face, 2 upper arm, 3 forearm, 4 hand. Style: which hero (see SUIT_STYLE); 20: street clothes
-const SUIT_STYLE = { ms: 1, tj: 2, hn: 3, bp: 4, cs: 5, rx: 6, sw: 7, cx: 8, fb: 9, sl: 10 };
+const SUIT_STYLE = { ms: 1, tj: 2, hn: 3, bp: 4, cs: 5, rx: 6, sw: 7, cx: 8, fb: 9, sl: 10, v1: 11, v2: 12 };   // (v1, v2: the villains)
 const SUIT_GLSL = `
 float sSeg(vec2 q, vec2 a, vec2 b, float w0, float w1) { vec2 d = b - a; float h = clamp(dot(q - a, d)/dot(d, d), 0.0, 1.0); return length(q - a - d*h) - mix(w0, w1, h); }
 float sBolt(vec2 q) { return min(sSeg(q, vec2(-0.026, 0.076), vec2(0.008, 0.002), 0.004, 0.015), sSeg(q, vec2(-0.009, 0.010), vec2(0.026, -0.078), 0.015, 0.0)); }
@@ -1864,101 +1884,128 @@ const SUIT_PAINT = {
     return;
   }
   c = c1;
-  if (s == 1) {   // MILLISECOND: scarlet, a gold bolt through a dark diamond, a lightning belt
-    if (head) { c = c1; } else {
-      float ax = abs(p.x); if (ax > 0.115) c = c1*0.6; if (abs(ax - 0.115) < 0.0018) { c = c3; lit = 0.25; }
-      float zz = abs(fract(ang*1.9) - 0.5)*0.05; if (abs(p.y + 0.505 - zz) < 0.0085) { c = c3; lit = 0.3; }
-      if (front) { float r = (abs(q.x)*1.05 + abs(q.y)*0.82)*0.94; if (r < 0.062) { c = r > 0.056 ? c3 : c2; lit = r > 0.056 ? 0.3 : 0.0; } float b = sBolt(q); if (b < 0.0) { c = mix(c3, vec3(1.0, 0.85, 0.35), 0.4); lit = 0.45; } }
+  if (s == 1) {   // MILLISECOND: teal, white speed slashes running down the sides, two coral chevrons pointing up on the chest; a white crown
+    if (head) { if (p.y > 0.06) c = c2; } else {
+      if (fract((p.y + abs(p.x)*0.8)*7.0) < 0.16 && abs(p.x) > 0.06) c = c2;
+      if (p.y < -0.48) c = c1*0.55; if (abs(p.y + 0.48) < 0.008) { c = c3; lit = 0.3; }
+      if (front) { float ch = 1.0; for (int i = 0; i < 2; i++) { vec2 w = vec2(abs(q.x), q.y + 0.012 - float(i)*0.034); ch = min(ch, sSeg(w, vec2(0.0, 0.022), vec2(0.036, -0.01), 0.007, 0.007)); } if (ch < 0.0) { c = c3; lit = 0.35; } }
     }
-  } else if (s == 2) {   // SKYTHREAD: red over the head, chest and shoulders, blue down the sides; a net of fine dark threads on the red
-    float rd = 1.0; if (!head) { bool side = abs(p.x) > 0.075 + max(0.0, -p.y - 0.36)*0.4 && p.y < -0.2; if (side || p.y < -0.47) rd = 0.0; }
-    c = rd > 0.5 ? c1 : c2;
-    if (rd > 0.5) { vec2 o = head ? vec2(0.0, -0.01) : vec2(0.0, -0.285); vec2 w = vec2(p.x, p.y) - o; float r = length(w) + (front ? 0.0 : 0.04), th = atan(w.x, w.y);
-      float spokes = abs(fract(th*12.0/6.2832) - 0.5)*r*6.2832/12.0, rings = abs(fract(r*28.0 + 0.5*abs(fract(th*12.0/6.2832) - 0.5)) - 0.5)/28.0;
-      if (spokes < 0.0011 || rings < 0.0009) c = c3; }
-    if (front && !head) { vec2 e = q; float st = sStar(e*vec2(1.0, 1.0), 0.03); if (st < 0.0) c = c3; }
-  } else if (s == 3) {   // HIGHNOON: blue, a gold-rimmed shield with a gold sun, a red band and a gold belt at the waist; dark hair
+  } else if (s == 2) {   // SKYTHREAD: violet with charcoal sides, a lime honeycomb over the shoulders, three linked lime rings on the chest
+    if (!head) {
+      if (abs(p.x) > 0.09 || p.y < -0.47) c = c2;
+      if (p.y > -0.22) { vec2 h = vec2(p.x + p.z*0.6, p.y)*34.0; vec2 r = vec2(1.0, 1.732); vec2 a1 = mod(h, r) - r*0.5, b1 = mod(h - r*0.5, r) - r*0.5; vec2 g = dot(a1, a1) < dot(b1, b1) ? a1 : b1; vec2 ag = abs(g); float e = 0.5 - max(dot(ag, vec2(0.5, 0.866)), ag.x); if (e < 0.07) c = mix(c, c3, 0.75); }
+      if (front) { float k = 1.0; for (int i = 0; i < 3; i++) { float an = float(i)*2.0944; k = min(k, abs(length(q - vec2(sin(an), cos(an))*0.017) - 0.02) - 0.0028); } if (k < 0.0) { c = c3; lit = 0.4; } }
+    }
+  } else if (s == 3) {   // HIGHNOON: ivory with copper piping, a copper sunrise (half a sun on a horizon) on the chest; dark hair
     if (head) c = c3; else {
-      if (p.y < -0.49) c = c2; if (abs(p.y + 0.49) < 0.012) { c = vec3(0.95, 0.74, 0.18); lit = 0.15; }
-      if (front) { float sh = sShield(q); if (sh < 0.0) { c = sh > -0.006 ? vec3(0.95, 0.74, 0.18) : c2; lit = sh > -0.006 ? 0.2 : 0.0; float sun = length(q - vec2(0.0, -0.005)); float ray = abs(fract(atan(q.x, q.y - 0.005)*8.0/6.2832) - 0.5); if (sun < 0.018 || (sun < 0.034 && ray < 0.18)) { c = vec3(1.0, 0.78, 0.2); lit = 0.35; } } }
+      if (p.y < -0.46) c = c2; if (abs(p.y + 0.46) < 0.01) c = c2*0.6;
+      if (abs(abs(p.x) - 0.1) < 0.007 && p.y > -0.46) c = c2;
+      if (front) { vec2 v = q - vec2(0.0, -0.015); float r = length(v); bool up = v.y > 0.0;
+        if (up && r < 0.026) { c = c2; lit = 0.25; }
+        float ray = abs(fract(atan(v.x, v.y)*5.0/3.1416 + 0.5) - 0.5); if (up && r > 0.032 && r < 0.052 && ray < 0.13) { c = c2; lit = 0.2; }
+        if (abs(v.y + 0.002) < 0.004 && abs(v.x) < 0.058) c = c2*0.7; }
     }
-  } else if (s == 4) {   // LUMEN: emerald front, black shoulders and sides, a glowing lamp-ring on the chest; dark hair
+  } else if (s == 4) {   // LUMEN: navy, darker sides, a glowing prism on the chest: one white ray goes in, three coloured rays fan out
     if (head) c = c3; else {
-      if (abs(p.x) > 0.1 || p.y > -0.18 || p.y < -0.5) c = c2;
-      if (front && abs(p.x) < 0.1 && p.y > -0.18 && p.y < -0.16) c = c2;
-      if (front) { float r = length(q); if (abs(r - 0.04) < 0.007) { c = c4; lit = 0.9; } if (r < 0.03 && abs(q.x) < 0.006) { c = c4; lit = 0.9; } if (abs(r - 0.052) < 0.003) c = c2; }
+      if (abs(p.x) > 0.1 || p.y < -0.48) c = c2;
+      if (front) { float t = max(abs(q.x)*0.866 + q.y*0.5, -q.y) - 0.014;
+        if (abs(t) < 0.003) { c = c4; lit = 0.9; }
+        if (sSeg(q, vec2(-0.075, 0.03), vec2(-0.008, 0.006), 0.002, 0.002) < 0.0) { c = vec3(0.95); lit = 0.5; }
+        for (int i = 0; i < 3; i++) if (sSeg(q, vec2(0.01, 0.008), vec2(0.075, 0.035 - float(i)*0.03), 0.0015, 0.003) < 0.0) { c = c4; lit = 0.7; } }
     }
-  } else if (s == 5) {   // BRUTEFORCE: no suit at all. Green, with torn purple shorts at the waist
-    c = c1; if (head && p.y > 0.06 && p.z > -0.08) c = c3;
-    if (!head && p.y < -0.46 + 0.018*abs(fract(ang*3.1) - 0.5)*2.0) c = c2;
-    if (!head && abs(p.y + 0.46) < 0.006) c = c2*0.6;
-  } else if (s == 6) {   // REACTOR: crimson plates and gold, seamed like armour, a glowing core in the chest
-    c = c1; if (!head) { if (front && p.y < -0.33 && abs(p.x) < 0.09) c = c2; if (abs(p.x) > 0.105 && p.y > -0.4) c = c2*0.9; }
+  } else if (s == 5) {   // BRUTEFORCE: no suit. Basalt-dark skin split by glowing magma cracks, a dark wrap at the waist
+    float cr = abs(fract((p.x*1.3 + p.y)*9.0 + sin(p.y*40.0 + p.x*25.0)*0.25) - 0.5), cr2 = abs(fract((p.y - p.x*1.1)*7.0 + sin(p.x*33.0 + p.z*20.0)*0.3) - 0.5);
+    if (min(cr, cr2) < 0.03) { c = c4; lit = 0.8; }
+    if (head && p.y > 0.06 && p.z > -0.08) { c = c3; lit = 0.0; }
+    if (!head && p.y < -0.46) { c = c2; lit = 0.0; if (abs(fract(ang*2.0) - 0.5) < 0.05) c = c2*1.8; }
+  } else if (s == 6) {   // REACTOR: navy armour plates with silver shoulders, hexagonal seams, a glowing triangle core pointing down
+    c = c1; if (!head) { if (abs(p.x) > 0.105 && p.y > -0.4) c = c2*0.85; if (front && p.y < -0.33 && abs(p.x) < 0.08) c = c3; }
     if (head && front && p.z < -0.11 && p.y < 0.07) c = c2;
-    float seam = min(abs(fract(p.y*14.0) - 0.5), abs(fract(ang*2.5) - 0.5)*0.6); if (seam < 0.03) c *= 0.55;
-    if (front && !head) { float r = length(q - vec2(0.0, 0.0)); if (r < 0.026) { c = c4; lit = 1.3; } else if (r < 0.034) c = vec3(0.4); }
-  } else if (s == 7) {   // STORMWARDEN: dark armour with two rows of silver discs, a silver helm
-    c = c1; if (head && p.y > 0.03) c = c3; if (head && p.y <= 0.03) c = c2*0.0 + vec3(0.92, 0.78, 0.45);
-    if (!head && front) { vec2 d = vec2(abs(q.x) - 0.055, mod(q.y + 0.2, 0.075) - 0.0375); float r = length(d); if (r < 0.022 && q.y < 0.04 && q.y > -0.2) { c = c3*(0.8 + 0.4*(1.0 - r/0.022)); lit = 0.1; } }
-    if (!head && p.y < -0.48) c = c1*0.6;
-  } else if (s == 8) {   // CINDERSKULL: a black leather jacket, studs and a chain across it; the head is a bare skull
-    if (head) { c = vec3(0.86, 0.82, 0.72); } else {
-      c = c1; if (front && abs(p.x + (p.y + 0.3)*0.15) < 0.006) c = c3;
-      float ch = abs(p.y + 0.28 - p.x*0.9); if (front && ch < 0.012) { c = c3*(0.6 + 0.4*step(0.5, fract(p.x*40.0))); lit = 0.05; }
-      if (p.y > -0.2 && abs(fract(ang*4.0) - 0.5) < 0.06 && abs(p.y + 0.17) < 0.012) c = c3;
+    float hx = abs(fract(ang*2.7 + floor(p.y*14.0)*0.5) - 0.5), hy = abs(fract(p.y*14.0) - 0.5); if (min(hx*1.2, hy) < 0.035) c *= 0.6;
+    if (front && !head) { float t = max(abs(q.x)*0.866 - q.y*0.5, q.y) - 0.016; if (t < 0.0) { c = c4; lit = 1.3; } else if (t < 0.006) c = vec3(0.4); }
+  } else if (s == 7) {   // STORMWARDEN: slate armour, a yellow zigzag band across the chest, the eye of a storm (a yellow spiral) over the heart
+    if (head) { c = p.y > 0.03 ? c1*1.25 : vec3(0.92, 0.78, 0.6); } else {
+      float zz = abs(fract((p.x + p.z)*10.0) - 0.5)*0.04; if (abs(p.y + 0.42 + zz) < 0.008) { c = c2; lit = 0.25; }
+      if (front) { vec2 v = q - vec2(-0.04, 0.025); float r = length(v), th = atan(v.x, v.y); if (r < 0.034 && fract(r*110.0 - th/6.2832) < 0.32) { c = c2; lit = 0.35; } }
+      if (p.y < -0.48) c = c1*0.6;
     }
-  } else if (s == 9) {   // FERALBLADE: amber, a dark mask that sweeps up into points, dark stripes slashing down the sides
-    c = c1; if (head) { if (p.y > 0.0 && abs(p.x) < 0.12 && front) c = c2; } else {
-      if (abs(p.x) > 0.07 && p.y > -0.47) { float stp = fract((p.y + abs(p.x)*0.8)*16.0); if (stp < 0.35 && abs(p.x) > 0.09) c = c2; else c = c1; }
-      if (p.y < -0.47) c = c2; if (abs(p.y + 0.47) < 0.012) c = c3;
-      if (front) { float r = sDiamond(q - vec2(0.0, -0.17), vec2(0.03, 0.022)); if (r < 0.0) c = c3; }
+  } else if (s == 8) {   // CINDERSKULL: a charcoal coat, ember seams down the sides, a glowing flame outline on the chest; an ember-cracked hood
+    if (head) { c = c2*0.5; if (abs(fract((p.x + p.y*0.7)*14.0) - 0.5) < 0.03) { c = c4; lit = 0.6; } } else {
+      c = c1; if (front && abs(p.x) < 0.006) c = c3*0.5;
+      if (abs(abs(p.x) - 0.11) < 0.004) { c = c4; lit = 0.6; }
+      if (p.y < -0.48) c = c2;
+      if (front) { vec2 v = q - vec2(-0.05, 0.015); float d = v.y < 0.0 ? length(v) - 0.018 : abs(v.x + sin(v.y*90.0)*0.003) - 0.018*(1.0 - v.y/0.05); if (v.y > 0.05) d = 1.0; if (abs(d) < 0.003) { c = c4; lit = 0.9; } else if (d < -0.009) { c = c4*0.7; lit = 0.5; } }
     }
-  } else if (s == 10) {   // SIGHTLINE: navy, gold straps over the shoulders, a gold belt with a round buckle
-    c = c1; if (!head) { if (abs(abs(p.x) - 0.06) < 0.012 && p.y > -0.47) c = c3; if (abs(p.y + 0.47) < 0.014) c = c3; if (front) { float r = length(p.xy - vec2(0.0, -0.47)); if (r < 0.026) { c = c3*0.7; if (abs(p.y + 0.47) < 0.004 && abs(p.x) < 0.016) { c = c4; lit = 0.8; } } } }
+  } else if (s == 9) {   // FERALBLADE: forest green, bone-white trunks, three bone-white claw slashes torn across the chest
+    if (!head) {
+      if (abs(p.x) > 0.1) c = c1*0.7;
+      if (p.y < -0.46) c = c2*0.8; if (abs(p.y + 0.46) < 0.01) c = c3;
+      if (front) for (int i = 0; i < 3; i++) { float o = float(i - 1)*0.028; float d = sSeg(q, vec2(-0.05 + o, 0.05), vec2(0.03 + o, -0.06), 0.002, 0.007); if (d < 0.0) c = c2; else if (d < 0.003) c = c3; }
+    }
+  } else if (s == 10) {   // SIGHTLINE: white, a charcoal sash from shoulder to hip, a rose target reticle on the chest
+    if (!head) {
+      if (front && abs(p.x*0.8 + p.y + 0.3) < 0.035) c = c2; if (abs(p.y + 0.47) < 0.014) c = c2; if (p.y < -0.48) c = c2*1.5;
+      if (front) { vec2 v = q - vec2(0.05, 0.03); float r = length(v); bool gap = abs(v.x) < 0.004 || abs(v.y) < 0.004; if ((abs(r - 0.022) < 0.0035 && !gap) || r < 0.005) { c = c3; lit = 0.5; } if ((abs(v.x) < 0.002 || abs(v.y) < 0.002) && r > 0.011 && r < 0.032) c = c3; }
+    }
+  } else if (s == 11) {   // VILLAIN ARMOUR: heavy dark plates, glowing chevrons pointing down the chest, spiked trim
+    if (!head) { if (abs(p.x) > 0.1) c = c2; float ch = abs(abs(p.x)*0.9 - (q.y + 0.04) - fract(q.y*9.0)*0.0); if (front) { for (int i = 0; i < 3; i++) { float d = abs(abs(q.x)*0.8 + q.y - 0.05 + float(i)*0.035); if (d < 0.006 && abs(q.x) < 0.07) { c = c4; lit = 0.9; } } }
+      if (p.y < -0.46) c = c3*0.6; if (abs(p.y + 0.46) < 0.01) c = c3; }
+    else { c = c2; if (p.y > 0.05 && abs(fract(atan(p.x, p.z)*1.6) - 0.5) < 0.12) c = c3; }
+  } else if (s == 12) {   // VILLAIN COAT: a long dark hooded coat, a glowing eye-sigil on the chest, glowing hems
+    if (head) c = c2; else {
+      if (front && abs(p.x) < 0.035 + max(0.0, -p.y - 0.3)*0.3) c = c3;
+      if (front) { vec2 v = q - vec2(0.0, 0.02); float e = length(vec2(v.x*0.6, v.y*1.4)); if (abs(e - 0.02) < 0.003) { c = c4; lit = 1.0; } if (length(v) < 0.007) { c = c4; lit = 1.2; } }
+      if (abs(p.y + 0.52) < 0.006) { c = c4; lit = 0.7; }
+    }
   }`,
   face: `
   vec3 sk = c; float ey = p.y - 0.015, ex = abs(p.x) - 0.045; c = sk;
-  if (s == 1) { if (p.y > -0.035) c = c1; }                                                                                      // a cowl to the nose
-  else if (s == 2) { c = c1; float e = length(vec2(ex*0.9 - ey*0.25, ey*1.3)); if (e < 0.034) c = e > 0.028 ? c3 : vec3(0.95); }  // a full mask, big white eyes
-  else if (s == 4) { if (abs(ey) < 0.028 && abs(p.x) < 0.11) c = c1; if (length(vec2(ex, ey)) < 0.014) { c = c4; lit = 1.0; } }    // a mask across the eyes, glowing white
-  else if (s == 5) { c = sk*vec3(0.55, 1.05, 0.5) + c1*0.25; }                                                                  // green skin
-  else if (s == 6) { c = c2; float slit = max(abs(ey) - 0.006, ex*ex - 0.0004); if (abs(ey) < 0.007 && abs(ex) < 0.02) { c = c4; lit = 1.2; } if (abs(p.y + 0.06) < 0.003 && abs(p.x) < 0.03) c = c2*0.4; }   // a gold faceplate, glowing slits
-  else if (s == 8) { c = vec3(0.86, 0.82, 0.72); float e = length(vec2(ex, ey + 0.005)); if (e < 0.026) { c = vec3(0.02); if (e < 0.01) { c = c4; lit = 1.5; } } if (abs(p.x) < 0.012 && p.y < -0.015 && p.y > -0.04) c = vec3(0.05); if (p.y < -0.055 && p.y > -0.08 && fract(p.x*90.0) < 0.2) c = vec3(0.1); }   // a skull
-  else if (s == 9) { if (p.y > -0.03) { c = c2; float e = length(vec2(ex*0.8, ey*1.6)); if (e < 0.02) c = vec3(0.95); } }      // a dark mask, white eyes
-  else if (s == 10) { if (p.y > 0.04) c = c1; }                                                                                  // a cowl (the visor sits over the eyes)
+  if (s == 1) { if (p.y > -0.01) c = c1; if (abs(ey) < 0.012 && abs(p.x) < 0.095) c = c2; }                                    // a teal cowl, a white goggle band
+  else if (s == 2) { c = c1; float sx = sign(p.x); if (abs(ex) < 0.024 && abs(ey - ex*0.35) < 0.008) { c = c3; lit = 0.6; } }     // a full mask, narrow slanted lime lenses
+  else if (s == 4) { if (abs(ey) < 0.022 - abs(p.x)*0.08 && abs(p.x) < 0.1) c = c2; if (length(vec2(ex, ey)) < 0.012) { c = c4; lit = 1.0; } }   // an angular mask, glowing eyes
+  else if (s == 5) { c = sk*0.3 + c1*0.6; if (length(vec2(ex, ey)) < 0.008) { c = c4; lit = 1.0; } }                              // basalt skin, ember eyes
+  else if (s == 6) { c = c1; if (abs(ey) < 0.008 && abs(p.x) < 0.07) { c = c4; lit = 1.2; } if (p.y < -0.05 && abs(p.x) < 0.03 && fract(p.x*80.0) < 0.3) c = c1*0.4; }   // a faceplate with one wide visor
+  else if (s == 8) { c = vec3(0.06); if (abs(fract((p.x*1.4 - p.y)*18.0) - 0.5) < 0.04) { c = c4*0.8; lit = 0.6; } if (length(vec2(ex, ey)) < 0.012) { c = c4; lit = 1.5; } }   // an obsidian mask, ember cracks
+  else if (s == 9) { if (p.y > -0.02 && p.y < 0.075) { c = c1; float e = length(vec2(ex*0.9, ey*1.8)); if (e < 0.018) c = c2; } }   // a green band mask
+  else if (s == 10) { if (p.y > 0.04) c = c1; }                                                                                  // a cowl (the goggles sit over the eyes)
+  else if (s == 11) { c = c2; if (abs(ey) < 0.007 && abs(ex) < 0.022) { c = c4; lit = 1.3; } if (p.y < -0.04 && abs(p.x) < 0.04 && fract(p.x*70.0) < 0.35) c = c3*0.7; }   // a villain's helm: glowing eye slits, a grille
+  else if (s == 12) { c = c2*0.5; if (length(vec2(ex, ey)) < 0.009) { c = c4; lit = 1.4; } }                                     // a face lost in the hood, eyes glowing
   else if (s == 20) { a = 0.0; }`,
   up: `
   c = c1;
   if (s == 20) { if (uTop > 6.5) a = 0.0; if (uTop > 4.5 && uTop < 5.5 && abs(fract(atan(p.x, p.z)/6.2832 + 0.25) - 0.5) < 0.05) c = c3; if (uTop > 0.5 && uTop < 1.5 && p.y > 0.4) a = 0.0; return; }
-  if (s == 1) { if (abs(p.y - 0.1) < 0.008) { c = c3; lit = 0.25; } }
+  if (s == 1) { if (fract(p.y*3.0 + atan(p.x, p.z)*0.3) < 0.15) c = c2; }
   else if (s == 2) { if (p.z > 0.02) c = c2; }
-  else if (s == 4 || s == 10) { c = s == 4 ? c2 : c1; }
-  else if (s == 6) { c = p.y < 0.5 ? c2 : c1; if (abs(fract(p.y*5.0) - 0.5) < 0.04) c *= 0.55; }
-  else if (s == 7) { c = vec3(0.45, 0.47, 0.5)*(0.8 + 0.3*step(0.5, fract(p.y*30.0 + step(0.5, fract(atan(p.x, p.z)*3.0))*0.5))); }
-  else if (s == 9) { c = c2; if (abs(p.x) > 0.03 && fract(p.y*6.0) < 0.3) c = c1; }`,
+  else if (s == 3) { if (p.y < 0.12) c = c2; }
+  else if (s == 4) c = c2;
+  else if (s == 5) { float cr = abs(fract((p.x*1.3 + p.y)*9.0 + sin(p.y*40.0)*0.25) - 0.5); if (cr < 0.03) { c = c4; lit = 0.8; } }
+  else if (s == 6) { c = p.y < 0.4 ? c2 : c1; if (abs(fract(p.y*5.0) - 0.5) < 0.04) c *= 0.55; }
+  else if (s == 7) { if (abs(p.y - 0.5) < 0.03) { c = c2; lit = 0.2; } }
+  else if (s == 9) c = c1*0.85;
+  else if (s == 10) { if (p.y < 0.15) c = c2; }`,
   fore: `
   c = c1;
   if (s == 20) { if (uTop > 6.5 || uTop > 0.5 && uTop < 1.5) a = 0.0; if (p.y > 0.86) c = c1*0.7; return; }
-  if (s == 1) { float zz = abs(fract(atan(p.x, p.z)*1.6) - 0.5)*0.12; if (p.y > 0.6 - zz) c = c1*0.5; if (abs(p.y - 0.6 + zz) < 0.02) { c = c3; lit = 0.35; } }
-  else if (s == 2) { if (p.z > 0.02) c = c2; }
-  else if (s == 3) { if (p.y > 0.85) c = c2; }
-  else if (s == 4) { c = p.y > 0.55 ? vec3(0.95) : c1; }
+  if (s == 1) { if (p.y > 0.65) c = c2; if (abs(p.y - 0.65) < 0.02) { c = c3; lit = 0.35; } }
+  else if (s == 2) { if (p.z > 0.02) c = c2; if (abs(p.y - 0.85) < 0.015) { c = c3; lit = 0.3; } }
+  else if (s == 3) { if (p.y > 0.8) c = c2; }
+  else if (s == 4) { c = p.y > 0.6 ? c2 : c1; if (abs(p.y - 0.6) < 0.018) { c = c4; lit = 0.9; } }
+  else if (s == 5) { float cr = abs(fract((p.x*1.3 + p.y)*9.0 + sin(p.y*40.0)*0.25) - 0.5); if (cr < 0.03) { c = c4; lit = 0.8; } }
   else if (s == 6) { c = c1; if (p.y > 0.6) c = c2; if (abs(fract(p.y*5.0) - 0.5) < 0.04) c *= 0.55; }
-  else if (s == 7) { c = c1*0.7; if (abs(p.y - 0.6) < 0.03) c = c3; }
-  else if (s == 8) { c = c1; if (abs(p.y - 0.82) < 0.025) c = c3; }
-  else if (s == 9) { c = c1; if (p.y > 0.7) c = c2; }
-  else if (s == 10) { if (p.y > 0.6) c = c3; }`,
+  else if (s == 7) { c = c1*0.8; if (abs(p.y - 0.6) < 0.03) c = c2; }
+  else if (s == 8) { c = c1; if (abs(p.y - 0.82) < 0.02) { c = c4; lit = 0.6; } }
+  else if (s == 9) { c = c1; if (p.y > 0.7) c = c2*0.8; }
+  else if (s == 10) { if (p.y > 0.6) c = c2; }`,
   hand: `
   c = c1;
   if (s == 20) { a = 0.0; return; }
-  if (s == 1) { c = c1*0.55; if (p.y > 0.014 && p.y < 0.02) { c = c3; lit = 0.35; } }
+  if (s == 1 || s == 2 || s == 4 || s == 10) c = c2;
   else if (s == 3) c = c1;
-  else if (s == 4) c = vec3(0.95);
-  else if (s == 5) c = c1;
-  else if (s == 6) { c = c1; if (length(vec2(p.x*float(1), p.z) - vec2(0.0, 0.0)) < 0.018 && p.y < -0.0 && p.y > -0.05 && abs(p.x) > 0.01) { c = c4; lit = 1.0; } }
-  else if (s == 7 || s == 8) c = c1*0.35 + vec3(0.03);
-  else if (s == 9) c = c2;
-  else if (s == 10) c = c3;`,
+  else if (s == 5) c = c1*0.9;
+  else if (s == 6) { c = c2; if (length(vec2(p.x*float(1), p.z) - vec2(0.0, 0.0)) < 0.018 && p.y < -0.0 && p.y > -0.05 && abs(p.x) > 0.01) { c = c4; lit = 1.0; } }
+  else if (s == 7) c = c1*0.5;
+  else if (s == 8) c = vec3(0.08);
+  else if (s == 9) c = c1*0.7;`,
 };
 function suitMat(part, U) {
   const name = ['body', 'face', 'up', 'fore', 'hand'][part];
@@ -1978,14 +2025,14 @@ function suitMat(part, U) {
 function suitUniforms() { return { uFur: { value: FUR_TEX }, uS: { value: 1 }, uTop: { value: 0 }, uT: { value: 0 }, uInfl: { value: 0 }, uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() }, uC3: { value: new THREE.Color() }, uC4: { value: new THREE.Color() } }; }
 // ----- accessories: small things worn on the head, the body or the hands (built once, shared) -----
 const ACC = (() => {
-  const fin = (() => { const s = new THREE.Shape(); [[0, -0.02], [0.062, 0.0], [0.056, 0.016], [0.15, 0.062], [0.04, 0.034], [0.046, 0.02], [0, 0.016]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 }).translate(0, 0, -0.003); })();
+  const fin0 = (() => { const s = new THREE.Shape(); [[0, -0.02], [0.062, 0.0], [0.056, 0.016], [0.15, 0.062], [0.04, 0.034], [0.046, 0.02], [0, 0.016]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 }).translate(0, 0, -0.003); })();
   const wing = (() => { const s = new THREE.Shape(); [[0, 0], [0.05, 0.02], [0.11, 0.09], [0.07, 0.07], [0.09, 0.11], [0.04, 0.07], [0.05, 0.1], [0.0, 0.05]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: false }).translate(0, 0, -0.003); })();
   const ear = (() => { const s = new THREE.Shape(); [[0, 0], [0.04, 0.0], [0.11, 0.12], [0.02, 0.05]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: false }).translate(0, 0, -0.006); })();
   const blade = new THREE.BoxGeometry(0.006, 0.17, 0.014).translate(0, -0.085, 0); { const P = blade.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) < -0.16) { P.setZ(i, P.getZ(i)*0.1); } }
   const claws = mergeGeometries([-0.02, 0, 0.02].map(z => blade.clone().translate(0, -0.12, z)));
-  return { fin, wing, ear, claws,
-    visor: new THREE.TorusGeometry(0.14, 0.022, 6, 24, Math.PI*0.75).rotateX(Math.PI/2).rotateY(Math.PI*0.125 + Math.PI/2).scale(1, 0.9, 1.05),
-    spike: new THREE.ConeGeometry(0.018, 0.07, 5), ring: new THREE.TorusGeometry(0.019, 0.006, 6, 14),
+  return { claws,
+    goggles: mergeGeometries([-1, 1].map(s => new THREE.CylinderGeometry(0.027, 0.03, 0.02, 16).rotateX(Math.PI/2).translate(s*0.047, 0, 0).toNonIndexed())),
+    crest: new THREE.BoxGeometry(0.02, 0.035, 0.24).toNonIndexed(), gem: new THREE.OctahedronGeometry(0.014).scale(1, 1.6, 1),
     cap: mergeGeometries([new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI*2, 0, Math.PI*0.42).toNonIndexed(), new THREE.CylinderGeometry(0.15, 0.15, 0.008, 16, 1, false, Math.PI*0.75, Math.PI*0.5).translate(0, 0.02, 0).scale(1, 1, 1.35).toNonIndexed()]),
     beanie: new THREE.SphereGeometry(0.152, 14, 8, 0, Math.PI*2, 0, Math.PI*0.5).scale(1, 1.08, 1),
     phones: mergeGeometries([new THREE.TorusGeometry(0.155, 0.012, 6, 20, Math.PI).toNonIndexed(), ...[-1, 1].map(s => new THREE.CylinderGeometry(0.04, 0.04, 0.03, 12).rotateZ(Math.PI/2).translate(s*0.15, 0, 0).toNonIndexed())]),
@@ -2068,12 +2115,9 @@ function dressPlayer(G, L, force) {
   M.accA.color.set(L.c3 || '#ddd'); M.accA.emissive?.set?.('#000'); M.accB.color.set(L.c2 || '#444'); M.glow.color.set(L.c4 || '#ff3040');
   const put = (geo, mat, g, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.setScalar(s); g.add(o); return o; };
   if (L.suit) {
-    if (L.hero === 'ms') for (const s of [-1, 1]) for (const k of [0, 1]) put(ACC.fin, M.accA, G.headG, s*0.148 + 0.003, 0.05 - k*0.05, -0.01, 0, -Math.PI/2, 0, k ? 0.75 : 1);
-    if (L.hero === 'sw') for (const s of [-1, 1]) put(ACC.wing, M.accA, G.headG, s*0.145, 0.05, 0.0, 0, -Math.PI/2, 0, 1.15);
-    if (L.hero === 'fb') for (const s of [-1, 1]) put(ACC.ear, M.accB, G.headG, s*0.1, 0.07, -0.04, 0, -Math.PI/2, 0, 1);
-    if (L.hero === 'sl') put(ACC.visor, M.glow, G.headG, 0, 0.015, -0.008);
-    if (L.hero === 'cx') for (const s of [-1, 1]) for (const k of [0, 1, 2]) { const o = put(ACC.spike, M.accA, G.accBody, s*(0.13 + k*0.012), -0.17 - k*0.01, -0.02 + k*0.04); o.rotation.z = -s*1.0; }
-    if (L.hero === 'bp') { const r = put(ACC.ring, M.glow, G.hands[1], 0.0, -0.058, -0.025, Math.PI/2, 0, 0); r.userData.acc = 1; }
+    if (L.hero === 'sl') put(ACC.goggles, M.glow, G.headG, 0, 0.015, -0.162);                                   // twin round goggles
+    if (L.hero === 'sw') put(ACC.crest, M.accB, G.headG, 0, 0.13, 0.0);                                        // a low storm-fin crest along the helm
+    if (L.hero === 'bp') for (const i of [0, 1]) { const r = put(ACC.gem, M.glow, G.hands[i], (i ? 1 : -1)*0.026, 0.0, 0.0); r.userData.acc = 1; }   // a light crystal on the back of each wrist
   } else {
     if (L.hat) { const o = put(ACC[L.hat], M.accB, G.headG, 0, L.hat === 'phones' ? 0.02 : L.hat === 'bucket' ? 0.1 : 0.04, L.hat === 'phones' ? 0.01 : 0.01); M.accB.color.set(L.hatC || '#333'); }
     if (L.glasses) put(ACC[L.glasses], L.glasses === 'shades' ? M.glow : M.accA, G.headG, 0, 0.015, -0.168);
@@ -2112,7 +2156,7 @@ function posePlayer(G, P, dt) {
   G.wq[BI.chest].copy(R.quaternion); G.wq[BI.hips].copy(R.quaternion); G.wp[BI.chest].set(0, -0.33*G.k, 0.0).applyQuaternion(R.quaternion).add(P.head);
   if (G.cape && G.cape.mesh.visible) capeTick(G, dt);
   // the claws come out with the grip (FERALBLADE)
-  const clawsOn = !!(G.look?.suit && G.look.hero === 'fb' && P.claws); for (const i of [0, 1]) G.claws[i].visible = clawsOn && (P.grip?.[i] || 0) > 0.5;
+  const clawsOn = !!(G.look?.suit && G.look.hero === 'fb' && P.claws); for (const i of [0, 1]) G.claws[i].visible = clawsOn && (P.grip?.[i] || 0) > 0.5 && (P.trig?.[i] || 0) > 0.5;
 }
 // what can be seen: the body (head, body, cape, things worn) and the limbs (arms and hands)
 function showPlayer(G, body, limbs) {
@@ -2127,26 +2171,26 @@ function showPlayer(G, body, limbs) {
 // How each suit is painted onto the body is in 42-player.js (SUIT_PAINT).
 // =====================================================================================================================
 const HEROES = [
-  { id: 'ms', name: 'MILLISECOND', power: 'SUPER SPEED', col: '#e8342a', blurb: 'Your arm pushes fling you further and faster than anyone: push off the ground and walls at a speed nobody can follow. Punch both fists forward (grips held) to DASH.',
-    suits: [{ n: 'SCARLET', lv: 1, c1: '#b81c22', c2: '#2a0608', c3: '#f2c21b' }, { n: 'NIGHT SHIFT', lv: 4, c1: '#1a1c22', c2: '#0a0a10', c3: '#2be0ff' }, { n: 'GOLDRUSH', lv: 8, c1: '#d8a016', c2: '#5a1010', c3: '#c41e26' }] },
-  { id: 'tj', name: 'SKYTHREAD', power: 'SWING LINES', col: '#d6283a', blurb: 'Point a hand and pull the trigger to shoot a line. Hold it to swing; squeeze the grip as well to reel in. Flick both open palms forward to throw a NET.',
-    suits: [{ n: 'CLASSIC', lv: 1, c1: '#c8202c', c2: '#1a3a9a', c3: '#141418' }, { n: 'SHADOW SILK', lv: 4, c1: '#1a1a1e', c2: '#1a1a1e', c3: '#e8e8e8' }, { n: 'CRIMSON GOLD', lv: 8, c1: '#8a0e1a', c2: '#d8a020', c3: '#f0d060' }] },
-  { id: 'hn', name: 'HIGHNOON', power: 'FLIGHT & HEAT VISION', col: '#2a5ad8', blurb: 'Hold both triggers and push your fists the way you want to fly. Squeeze both grips with your hands down at your sides and look at something: HEAT VISION. Cup both hands at your mouth: FREEZE BREATH. Clap: a blinding FLASH.',
-    suits: [{ n: 'DAYSTAR', lv: 1, c1: '#1f4fbf', c2: '#c8202a', c3: '#141418', cape: '#b3201c', capeIn: '#8a1814' }, { n: 'MIDNIGHT SUN', lv: 4, c1: '#17181e', c2: '#9a9aa4', c3: '#141418', cape: '#141418', capeIn: '#2a2a30' }, { n: 'SOLAR FLARE', lv: 8, c1: '#f2efe6', c2: '#e2a412', c3: '#d8b060', cape: '#e2a412', capeIn: '#f2efe6' }] },
-  { id: 'bp', name: 'LUMEN', power: 'LIGHT CONSTRUCTS', col: '#2ad06a', blurb: 'Hold the trigger and draw in the air: let go and it is built from solid light. A straight line is a BRIDGE, an upward stroke a rising PLATFORM, a downward stroke a WALL, a circle a SHIELD, a zigzag a HAMMER, a quick jab a flying FIST.',
-    suits: [{ n: 'EMERALD', lv: 1, c1: '#12a04a', c2: '#101412', c3: '#2a1a10', c4: '#d8ffe4', g: '#3aff8a' }, { n: 'AMBER WATCH', lv: 4, c1: '#e09a12', c2: '#141010', c3: '#2a1a10', c4: '#fff0b0', g: '#ffb020' }, { n: 'VIOLET', lv: 8, c1: '#7a2ad8', c2: '#120a1c', c3: '#d8d0e8', c4: '#f0d8ff', g: '#b060ff' }] },
-  { id: 'cs', name: 'BRUTEFORCE', power: 'SUPER STRENGTH', col: '#4aa83a', blurb: 'Squeeze the grip on anything heavy (a car, a dumpster, a girder) to lift it, and throw it. Raise both fists and bring them down to SLAM the ground. Crouch and spring up for a SUPER LEAP. Clap for a THUNDERCLAP.',
-    suits: [{ n: 'GAMMA', lv: 1, c1: '#5aa83a', c2: '#5a2a7a', c3: '#1a2a14' }, { n: 'GREYSTONE', lv: 4, c1: '#8a8a8e', c2: '#2a2a30', c3: '#202024' }, { n: 'CRIMSON RAGE', lv: 8, c1: '#c8403a', c2: '#2a2a2a', c3: '#2a0a0a' }] },
-  { id: 'rx', name: 'REACTOR', power: 'ARMOUR & REPULSORS', col: '#d8a020', blurb: 'Hold both triggers and push your hands the way you want to fly on your thrusters. Hold one open hand out and pull its trigger: a REPULSOR blast from your palm. Squeeze both grips with your fists at your chest: CHEST BEAM.',
-    suits: [{ n: 'CRIMSON MK I', lv: 1, c1: '#a8141c', c2: '#d8a020', c3: '#d0d0d0', c4: '#c8f4ff' }, { n: 'STEALTH MK II', lv: 4, c1: '#2a2e36', c2: '#5a6070', c3: '#808890', c4: '#ff5030' }, { n: 'SILVER MK III', lv: 8, c1: '#b8bcc4', c2: '#3a4a8a', c3: '#e0e0e0', c4: '#ffffff' }] },
-  { id: 'sw', name: 'STORMWARDEN', power: 'HAMMER & LIGHTNING', col: '#6ab0ff', blurb: 'Squeeze the right grip to call your HAMMER to your hand. Swing hard and let go to THROW it; squeeze again and it flies back. Raise it above your head and pull the trigger to call LIGHTNING down where you look. Hold the trigger with the hammer out in front and it pulls you through the air.',
-    suits: [{ n: 'THUNDERHEAD', lv: 1, c1: '#1c2230', c2: '#b3201c', c3: '#c8ccd4', cape: '#b3201c', capeIn: '#7a1410' }, { n: 'TEMPEST', lv: 4, c1: '#3a3f48', c2: '#1a1a1a', c3: '#d8b040', cape: '#1a1a1a', capeIn: '#3a3f48' }, { n: 'AURORA', lv: 8, c1: '#e8eaf0', c2: '#2a6a5a', c3: '#8ae0ff', cape: '#2a6a5a', capeIn: '#1a4a3a' }] },
-  { id: 'cx', name: 'CINDERSKULL', power: 'HELLFIRE', col: '#ff6a1a', blurb: 'Your head is a burning skull. Pull a trigger and swing that arm to lash out with a flaming CHAIN. Hold an open hand out and squeeze its grip to pour out HELLFIRE.',
-    suits: [{ n: 'ROADBURN', lv: 1, c1: '#141414', c2: '#2a2a2a', c3: '#c8ccd4', c4: '#ff7a1a' }, { n: 'BLUEFLAME', lv: 4, c1: '#101828', c2: '#1a2a40', c3: '#9aa8c0', c4: '#40a0ff' }, { n: 'BRIMSTONE', lv: 8, c1: '#3a1a10', c2: '#5a2a14', c3: '#d8a040', c4: '#ff2a10' }] },
-  { id: 'fb', name: 'FERALBLADE', power: 'CLAWS & HEALING', col: '#f0c020', blurb: 'Squeeze a grip and your CLAWS come out: punches slash for three times the damage. You HEAL faster than anyone. Raise both clawed fists above your head and ROAR: everyone near you is stunned, and you hit twice as hard for a while.',
-    suits: [{ n: 'WILDCAT', lv: 1, c1: '#e8b818', c2: '#1a2a6a', c3: '#c8202a' }, { n: 'TIMBER', lv: 4, c1: '#8a5a2a', c2: '#3a2410', c3: '#d8b060' }, { n: 'WINTER', lv: 8, c1: '#d8dde4', c2: '#1a1c22', c3: '#6ad0ff' }] },
-  { id: 'sl', name: 'SIGHTLINE', power: 'OPTIC BLASTS', col: '#e8203a', blurb: 'Touch the side of your visor with a hand and pull that trigger: an OPTIC BLAST shoots where you look and bounces off what it hits. Both hands at your visor and both triggers: a WIDE BLAST. Blast the ground under you to launch yourself up.',
-    suits: [{ n: 'VANGUARD', lv: 1, c1: '#1a2a6a', c3: '#e8c020', c4: '#ff2030' }, { n: 'SENTRY', lv: 4, c1: '#2a2a2e', c3: '#d8d8d8', c4: '#ff2030' }, { n: 'DAWN', lv: 8, c1: '#e8e4da', c3: '#1a2a6a', c4: '#ff5020' }] },
+  { id: 'ms', name: 'MILLISECOND', power: 'SUPER SPEED', col: '#14a8a8', blurb: 'Your arm pushes fling you further and faster than anyone: push off the ground and walls at a speed nobody can follow. Punch both fists forward (grips held) to DASH.',
+    suits: [{ n: 'TIDEWATER', lv: 1, c1: '#0f8a8a', c2: '#f2f4f0', c3: '#ff6a3a', c4: '#7afff0' }, { n: 'GRAPHITE', lv: 4, c1: '#2a2e34', c2: '#c8ccd2', c3: '#b6ff3a', c4: '#b6ff3a' }, { n: 'SUNSET', lv: 8, c1: '#e8642a', c2: '#2a1a3a', c3: '#ffd84a', c4: '#ffd84a' }] },
+  { id: 'tj', name: 'SKYTHREAD', power: 'SWING LINES', col: '#7a4ad8', blurb: 'Point a hand and pull the trigger to shoot a line. Hold it to swing; squeeze the grip as well to reel in. Flick both open palms forward to throw a NET.',
+    suits: [{ n: 'VIOLET KNOT', lv: 1, c1: '#4a2a8a', c2: '#1a1a24', c3: '#b8f040', c4: '#b8f040' }, { n: 'ASH', lv: 4, c1: '#6a6e76', c2: '#1a1c20', c3: '#ff8a2a', c4: '#ff8a2a' }, { n: 'REEF', lv: 8, c1: '#0e6a7a', c2: '#0a1a24', c3: '#ff7aa8', c4: '#ff7aa8' }] },
+  { id: 'hn', name: 'HIGHNOON', power: 'FLIGHT & HEAT VISION', col: '#c86a30', blurb: 'Hold both triggers and push your fists the way you want to fly. Squeeze both grips with your hands down at your sides and look at something: HEAT VISION. Cup both hands at your mouth: FREEZE BREATH. Clap: a blinding FLASH.',
+    suits: [{ n: 'SUNRISE', lv: 1, c1: '#e8e2d4', c2: '#b8562a', c3: '#2a2420', c4: '#ff5a2a', cape: '#b8562a', capeIn: '#7a3418' }, { n: 'ECLIPSE', lv: 4, c1: '#24222a', c2: '#c8a8e8', c3: '#141418', c4: '#ff5a2a', cape: '#3a2a5a', capeIn: '#1a1424' }, { n: 'HIGH DESERT', lv: 8, c1: '#d8b888', c2: '#2a6a6a', c3: '#3a2418', c4: '#ff5a2a', cape: '#2a6a6a', capeIn: '#1a4444' }] },
+  { id: 'bp', name: 'LUMEN', power: 'LIGHT CONSTRUCTS', col: '#e83ac8', blurb: 'Hold the trigger and draw in the air: let go and it is built from solid light. A straight line is a BRIDGE, an upward stroke a rising PLATFORM, a downward stroke a WALL, a circle a SHIELD, a zigzag a HAMMER, a quick jab a flying FIST.',
+    suits: [{ n: 'PRISM', lv: 1, c1: '#1a2050', c2: '#0a0c18', c3: '#2a1a10', c4: '#ff6ae0', g: '#ff4ad8' }, { n: 'SOLSTICE', lv: 4, c1: '#3a1a10', c2: '#140a08', c3: '#2a1a10', c4: '#ffb060', g: '#ff8a2a' }, { n: 'GLACIER', lv: 8, c1: '#e8eef4', c2: '#3a4a5a', c3: '#d8d0c0', c4: '#8af0ff', g: '#4ad8ff' }] },
+  { id: 'cs', name: 'BRUTEFORCE', power: 'SUPER STRENGTH', col: '#e8742a', blurb: 'Squeeze the grip on anything heavy (a car, a dumpster, a girder) to lift it, and throw it. Raise both fists and bring them down to SLAM the ground. Crouch and spring up for a SUPER LEAP. Clap for a THUNDERCLAP.',
+    suits: [{ n: 'MAGMA', lv: 1, c1: '#4a423c', c2: '#1e1a18', c3: '#141210', c4: '#ff7a20' }, { n: 'GLACIAL', lv: 4, c1: '#6a7a88', c2: '#1a2028', c3: '#101418', c4: '#7ae8ff' }, { n: 'QUARTZ', lv: 8, c1: '#d8ccd8', c2: '#3a2a4a', c3: '#2a2030', c4: '#ff5ad0' }] },
+  { id: 'rx', name: 'REACTOR', power: 'ARMOUR & REPULSORS', col: '#2ac8c0', blurb: 'Hold both triggers and push your hands the way you want to fly on your thrusters. Hold one open hand out and pull its trigger: a REPULSOR blast from your palm. Squeeze both grips with your fists at your chest: CHEST BEAM.',
+    suits: [{ n: 'TIDE MK I', lv: 1, c1: '#1e3a5a', c2: '#c8ccd0', c3: '#20262e', c4: '#7affd8' }, { n: 'BASALT MK II', lv: 4, c1: '#2a2a2e', c2: '#e8742a', c3: '#18181a', c4: '#ffb060' }, { n: 'PEARL MK III', lv: 8, c1: '#e8e4dc', c2: '#6a4a8a', c3: '#c8c0b0', c4: '#c8a0ff' }] },
+  { id: 'sw', name: 'STORMWARDEN', power: 'HAMMER & LIGHTNING', col: '#e8c830', blurb: 'Squeeze the right grip to call your HAMMER to your hand. Swing hard and let go to THROW it; squeeze again and it flies back. Raise it above your head and pull the trigger to call LIGHTNING down where you look. Hold the trigger with the hammer out in front and it pulls you through the air.',
+    suits: [{ n: 'SQUALL', lv: 1, c1: '#2a3a4a', c2: '#e8d040', c3: '#a8b8c8', c4: '#fff4a0', cape: '#3a5a7a', capeIn: '#22384c' }, { n: 'MONSOON', lv: 4, c1: '#1a3a2a', c2: '#8ae0ff', c3: '#c8d8d0', c4: '#c8f4ff', cape: '#2a5a4a', capeIn: '#143a2e' }, { n: 'HAILSTONE', lv: 8, c1: '#e4e8ee', c2: '#5a3ab8', c3: '#8a90a0', c4: '#d8c8ff', cape: '#5a3ab8', capeIn: '#3a2478' }] },
+  { id: 'cx', name: 'CINDERSKULL', power: 'HELLFIRE', col: '#ff6a1a', blurb: 'Your head burns with hellfire. Pull a trigger and swing that arm to lash out with a flaming CHAIN. Hold an open hand out and squeeze its grip to pour out HELLFIRE.',
+    suits: [{ n: 'EMBER', lv: 1, c1: '#2a2220', c2: '#4a2a1a', c3: '#8a8a8a', c4: '#ff6a1a' }, { n: 'COLDFIRE', lv: 4, c1: '#141a24', c2: '#1a2a3a', c3: '#7a8aa0', c4: '#3ad8ff' }, { n: 'VERDIGRIS', lv: 8, c1: '#1a2a24', c2: '#2a4a3a', c3: '#a8b890', c4: '#7aff5a' }] },
+  { id: 'fb', name: 'FERALBLADE', power: 'CLAWS & HEALING', col: '#3a8a4a', blurb: 'Hold a hand\'s TRIGGER and GRIP together and its CLAWS come out: punches slash for three times the damage. You HEAL faster than anyone. Raise both clawed fists above your head and ROAR: everyone near you is stunned, and you hit twice as hard for a while.',
+    suits: [{ n: 'THICKET', lv: 1, c1: '#2a5a3a', c2: '#e8e0c8', c3: '#c87a2a' }, { n: 'DUSK', lv: 4, c1: '#4a2a3a', c2: '#d8c8a8', c3: '#e8a040' }, { n: 'TUNDRA', lv: 8, c1: '#c8ccd0', c2: '#2a3038', c3: '#4ac8e8' }] },
+  { id: 'sl', name: 'SIGHTLINE', power: 'OPTIC BLASTS', col: '#e84a8a', blurb: 'Touch the side of your goggles with a hand and pull that trigger: an OPTIC BLAST shoots where you look and bounces off what it hits. Both hands at your visor and both triggers: a WIDE BLAST. Blast the ground under you to launch yourself up.',
+    suits: [{ n: 'ROSE', lv: 1, c1: '#e8e8ec', c2: '#2a2a30', c3: '#e84a8a', c4: '#ff3a8a' }, { n: 'NIGHTGLASS', lv: 4, c1: '#1a1c24', c2: '#5a5e6a', c3: '#4ae8c8', c4: '#3affd0' }, { n: 'MARIGOLD', lv: 8, c1: '#f0d8a0', c2: '#3a2a20', c3: '#d8501a', c4: '#ffa020' }] },
 ];
 const HERO_BY = Object.fromEntries(HEROES.map(h => [h.id, h]));
 // ----- street clothes: put together at the wardrobe, piece by piece. A top over your fur, a hat, glasses, and the colour of your fur -----
@@ -2345,7 +2389,7 @@ function punchTick() {
   for (const h of hands) {
     if (!(h.grip > 0.5) || !h.ctrl) continue; const sp = h.vel.length(); if (sp < 2.2) continue;
     for (const T of TARGETS) { if (!T.alive || hitCool.get(T) > performance.now()) continue; if (h.pos.distanceTo(T.p) < T.r + 0.18) {
-      hitCool.set(T, performance.now() + 300); const claw = ME.hero === 'fb' && PW.claws, k = (ME.hero === 'cs' ? 3 : claw ? 3 : 1)*(PW.berserk > 0 ? 2 : 1); T.onHit(sp*7*k*powerK(), h.vel.clone().setLength(Math.min(40, sp*2.2*Math.min(k, 3))), claw ? 'slash' : 'punch'); pulse(h, 1, 60); sfx('punch', h.pos); burst(h.pos, claw ? '#e8eef4' : '#ffe6a0', claw ? 18 : 10, claw ? 5 : 3, 0.05, 0.3, 4); reveal('power'); } }
+      hitCool.set(T, performance.now() + 300); const claw = ME.hero === 'fb' && (PW.clawsH ? PW.clawsH[h.i] : PW.claws), k = (ME.hero === 'cs' ? 3 : claw ? 3 : 1)*(PW.berserk > 0 ? 2 : 1); T.onHit(sp*7*k*powerK(), h.vel.clone().setLength(Math.min(40, sp*2.2*Math.min(k, 3))), claw ? 'slash' : 'punch'); pulse(h, 1, 60); sfx('punch', h.pos); burst(h.pos, claw ? '#e8eef4' : '#ffe6a0', claw ? 18 : 10, claw ? 5 : 3, 0.05, 0.3, 4); reveal('power'); } }
   }
 }
 
@@ -2755,14 +2799,15 @@ function hellfire(o, d, col, remote) {
   if (Math.random() < 0.15) puff(_fxw.copy(o).addScaledVector(d, 6), _fxv.set(0, 1.5, 0), '#2a2420', 0.6, 1.8, 0.35, 2);
 }
 // =====================================================================================================================
-// FERALBLADE: the CLAWS come out while you squeeze a grip (and punches slash for three times the damage). HEALING (see hurtMe).
+// FERALBLADE: a hand's CLAWS come out while you hold its trigger AND its grip together (and punches slash for three times the damage). HEALING (see hurtMe).
 // Both clawed fists raised over your head: ROAR. Everyone close is stunned, and you hit twice as hard for six seconds
 // =====================================================================================================================
 function fbTick(dt) {
-  headWorld(tD); const was = PW.claws; PW.claws = ME.suited && (mode !== 'vr' || hands[0].grip > 0.5 || hands[1].grip > 0.5);
-  if (PW.claws && !was && mode === 'vr') { sfx('block', hands[1].pos); rumble(0.6, 60); }
+  headWorld(tD); PW.clawsH = PW.clawsH || [false, false];
+  for (const h of hands) { const on = ME.suited && (mode !== 'vr' || h.grip > 0.5 && h.trig > 0.5); if (on && !PW.clawsH[h.i] && mode === 'vr') { sfx('block', h.pos); pulse(h, 0.7, 60); } PW.clawsH[h.i] = on; }
+  PW.claws = PW.clawsH[0] || PW.clawsH[1];
   PW.berserk = Math.max(0, (PW.berserk || 0) - dt); PW.roarCool = (PW.roarCool || 0) - dt;
-  const up = mode === 'vr' && hands.every(h => h.grip > 0.6 && h.pos.y > tD.y + 0.15);
+  const up = mode === 'vr' && hands.every(h => PW.clawsH[h.i] && h.pos.y > tD.y + 0.15);
   if ((up || deskPress('KeyR')) && PW.roarCool <= 0) { PW.roarCool = 10; PW.berserk = 6; roarFx(tD.clone(), false); }
   if (PW.berserk > 0 && Math.random() < 0.3) spark(_fxw.copy(tD).add(_r3().multiplyScalar(0.4)).addScaledVector(Y_UP, -0.4), _fxv.set(0, 1, 0), '#ff4020', 0.05, 0.4);
 }
@@ -2835,10 +2880,10 @@ function shotTick(dt) {
   for (const s of SMOKES) s.t -= dt; while (SMOKES.length && SMOKES[0].t <= 0) SMOKES.shift();
 }
 // ----- on a computer: keys pressed this frame -----
-const DPRESS = new Set(); deskKey = c => { if (mode !== 'desk') return; DPRESS.add(c); if (c === 'KeyT') suitToggle(); if (c === 'Tab') { PHONE.deskOpen = !PHONE.deskOpen; } if (c === 'KeyY' && (isOwner || isAdmin)) { STAFF.open = !STAFF.open; STAFF.dirty = true; } if (/^Digit[0-9]$/.test(c) && window.__dev) setHero(HEROES[(+c.slice(5) + 9) % 10].id); };
+const DPRESS = new Set(); deskKey = c => { if (mode !== 'desk') return; DPRESS.add(c); if (c === 'KeyT') suitToggle(); if (c === 'Tab') { PHONE.deskOpen = !PHONE.deskOpen; } if (/^Digit[0-9]$/.test(c) && window.__dev) setHero(HEROES[(+c.slice(5) + 9) % 10].id); };
 addEventListener('keydown', e => { if (e.code === 'Tab' && started) e.preventDefault(); });
 const deskPress = c => DPRESS.has(c);
-deskClick = () => { if (mode !== 'desk' || !DESK.locked) return; if (panelClick(PHONE) || panelClick(STAFF) || deskButtonClick() || deskPunch()) return; if (ME.hero === 'tj') { if (PW.line[1]) tjRelease(1); else tjFire(1, lookDir(tA).clone(), headWorld(tB).clone()); } };
+deskClick = () => { if (mode !== 'desk' || !DESK.locked) return; if (panelClick(PHONE) || deskButtonClick() || deskPunch()) return; if (ME.hero === 'tj') { if (PW.line[1]) tjRelease(1); else tjFire(1, lookDir(tA).clone(), headWorld(tB).clone()); } };
 // ----- every frame -----
 MOVE.override = dt => {
   if (ME.ko) { vel.set(0, 0, 0); return true; }
@@ -2861,7 +2906,7 @@ onTick(99, () => DPRESS.clear());   // (last: every system has seen this frame's
 // switching hero drops whatever the old one was doing
 function setHero(id) {
   if (!HERO_BY[id] || id === ME.hero) return; for (const i of [0, 1]) { tjRelease(i); if (PW.held[i]) { PROPS.release(PW.held[i], new V3()); PW.held[i] = null; } }
-  PW.fly = PW.glide = PW.swFly = PW.claws = false; PW.zip = null; PW.berserk = 0; PW.rep = null; beamOff(); PW.ham = 'away'; HAMMER.visible = false;
+  PW.fly = PW.glide = PW.swFly = PW.claws = false; PW.clawsH = [false, false]; PW.zip = null; PW.berserk = 0; PW.rep = null; beamOff(); PW.ham = 'away'; HAMMER.visible = false;
   for (const i of [0, 1]) { chainTick(CHAIN[i], null, 0, false); if (PW.chainOn?.[i]) { PW.chainOn[i] = 0; fxOut('chain', { i, on: 0 }); } if (PW.fireOn?.[i]) { PW.fireOn[i] = 0; fxOut('fire', { i, on: 0 }); } }
   ME.hero = id; store('cc_hero', id); dressSelf(); notify('You are ' + HERO_BY[id].name + '. ' + HERO_BY[id].blurb, 'hero');
 }
@@ -2876,14 +2921,42 @@ function vcGeo(parts) {   // parts: [geometry, colour, glow]
   return mergeGeometries(G);
 }
 const B3 = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-const wheel = (x, z, r = 0.33) => new THREE.CylinderGeometry(r, r, 0.24, 12).rotateZ(Math.PI/2).translate(x, r, z);
+// a wheel: tyre, a silver rim with spokes, a dark hub (facing out of the side it's on)
+const wheel = (x, z, r = 0.33) => { const s = Math.sign(x) || 1, w = 0.24;
+  return [[new THREE.CylinderGeometry(r, r, w, 18).rotateZ(Math.PI/2).translate(x, r, z), '#161616'], [new THREE.CylinderGeometry(r*0.62, r*0.62, w + 0.02, 14).rotateZ(Math.PI/2).translate(x + s*0.005, r, z), '#b8bcc4'],
+    [new THREE.CylinderGeometry(r*0.2, r*0.2, w + 0.05, 8).rotateZ(Math.PI/2).translate(x + s*0.01, r, z), '#3a3a3e'], ...[0, 1, 2, 3, 4].map(k => [B3(0.02, r*1.1, 0.05).rotateX(k*Math.PI*2/5).translate(x + s*(w/2 + 0.012), r, z), '#8a8e96'])]; };
+// a body from its side profile (z along the car, y up; the car faces -z), pushed out to its width, with rounded edges
+function sideBody(pts, w, bev = 0.06) { const sh = new THREE.Shape(); pts.forEach(([z, y], i) => i ? sh.lineTo(z, y) : sh.moveTo(z, y)); sh.closePath();
+  return new THREE.ExtrudeGeometry(sh, { depth: w - bev*2, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 4 }).rotateY(-Math.PI/2).translate(w/2 - bev, 0, 0); }
+// a car: lower body in the paint, a glass cabin on top with the roof and pillars painted, bumpers, grille, lamps, mirrors, plates and wheels
+function carGeo(o) {
+  const { L, W, body, cabin, wr, wz, extra = [] } = o, hw = W/2;
+  const P = [[sideBody(body, W), '#ffffff'], [sideBody(cabin, W - 0.16, 0.05), '#1a222a'],
+    [sideBody(o.roof, W - 0.12, 0.04), '#ffffff'],
+    [B3(0.08, o.pillar[1] - o.pillar[0], 0.12, -hw + 0.1, (o.pillar[0] + o.pillar[1])/2, o.pillar[2]), '#ffffff'], [B3(0.08, o.pillar[1] - o.pillar[0], 0.12, hw - 0.1, (o.pillar[0] + o.pillar[1])/2, o.pillar[2]), '#ffffff'],
+    [B3(W + 0.04, 0.22, 0.16, 0, 0.42, -L/2 + 0.02), '#2a2a2e'], [B3(W + 0.04, 0.22, 0.16, 0, 0.42, L/2 - 0.02), '#2a2a2e'],              // bumpers
+    [B3(W*0.42, 0.16, 0.04, 0, o.lampY - 0.02, -L/2 - 0.02), '#121214'],                                                                    // grille
+    ...[-1, 1].map(sd => [B3(0.34, 0.11, 0.05, sd*(hw - 0.26), o.lampY, -L/2 - 0.01), '#fff6d8', 1]),                                        // headlamps
+    ...[-1, 1].map(sd => [B3(0.34, 0.1, 0.05, sd*(hw - 0.26), o.lampY + 0.02, L/2 + 0.01), '#ff2a20', 0.8]),                                // tail lamps
+    ...[-1, 1].map(sd => [B3(0.34, 0.1, 0.03, 0, 0.42, sd*(L/2 + 0.09)), '#e8e8e0']),                                                       // number plates
+    ...[-1, 1].map(sd => [B3(0.16, 0.1, 0.1, sd*(hw + 0.07), o.mirror[0], o.mirror[1]), '#ffffff']),                                      // mirrors
+    [B3(W - 0.1, 0.16, L - 0.5, 0, 0.3, 0), '#1a1a1a'],                                                                                      // the dark underside between the wheels
+    ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([sx, sz]) => wheel(sx*(hw - 0.12), sz*wz, wr)), ...extra];
+  return vcGeo(P.map(p => p.length === 2 ? [p[0], p[1], 0] : p));
+}
+const SEDAN = { L: 4.5, W: 1.8, wr: 0.33, wz: 1.38, lampY: 0.74,
+  body: [[-2.25, 0.3], [-2.3, 0.62], [-2.18, 0.8], [-1.05, 0.92], [1.35, 0.96], [2.15, 0.92], [2.28, 0.72], [2.25, 0.3]],
+  cabin: [[-1.02, 0.9], [-0.42, 1.36], [0.72, 1.38], [1.42, 0.94]], roof: [[-0.48, 1.33], [-0.4, 1.42], [0.7, 1.44], [0.78, 1.35]], pillar: [0.92, 1.38, 0.14], mirror: [1.0, -0.95] };
 // cars face -z. 'BODY' is painted per car
 const CAR_KINDS = {
-  sedan: { e: [0.9, 0.72, 2.25], g: () => vcGeo([[B3(1.8, 0.62, 4.4, 0, 0.62, 0), '#ffffff'], [B3(1.62, 0.5, 2.2, 0, 1.17, 0.25), '#ffffff'], [B3(1.56, 0.44, 2.1, 0, 1.18, 0.25), '#1a2026'], [B3(1.7, 0.16, 0.08, 0, 0.72, -2.2), '#fff6d0', 1], [B3(1.7, 0.14, 0.08, 0, 0.74, 2.2), '#ff2a20', 0.8], [B3(1.84, 0.2, 4.5, 0, 0.38, 0), '#2a2a2a'], wheel(-0.82, -1.35), wheel(0.82, -1.35), wheel(-0.82, 1.35), wheel(0.82, 1.35)].map(p => Array.isArray(p) ? p : [p, '#141414'])) },
-  taxi: { e: [0.9, 0.8, 2.3], body: '#f2c21b', g: () => vcGeo([[B3(1.82, 0.66, 4.6, 0, 0.64, 0), '#ffffff'], [B3(1.64, 0.52, 2.3, 0, 1.22, 0.2), '#ffffff'], [B3(1.58, 0.46, 2.2, 0, 1.23, 0.2), '#1a2026'], [B3(0.6, 0.18, 0.25, 0, 1.56, 0.2), '#fff8e0', 1], [B3(1.7, 0.16, 0.08, 0, 0.74, -2.3), '#fff6d0', 1], [B3(1.7, 0.14, 0.08, 0, 0.76, 2.3), '#ff2a20', 0.8], [B3(1.86, 0.06, 4.62, 0, 0.82, 0), '#111111'], wheel(-0.82, -1.4), wheel(0.82, -1.4), wheel(-0.82, 1.4), wheel(0.82, 1.4)].map(p => Array.isArray(p) ? p : [p, '#141414'])) },
-  van: { e: [1.0, 1.15, 2.6], g: () => vcGeo([[B3(2.0, 1.9, 5.2, 0, 1.3, 0), '#ffffff'], [B3(1.9, 0.6, 0.1, 0, 1.75, -2.6), '#1a2026'], [B3(1.8, 0.18, 0.08, 0, 0.8, -2.62), '#fff6d0', 1], [B3(1.8, 0.16, 0.08, 0, 0.8, 2.62), '#ff2a20', 0.8], wheel(-0.92, -1.7, 0.38), wheel(0.92, -1.7, 0.38), wheel(-0.92, 1.7, 0.38), wheel(0.92, 1.7, 0.38)].map(p => Array.isArray(p) ? p : [p, '#141414'])) },
-  bus: { e: [1.25, 1.5, 5.5], body: '#d8382a', g: () => vcGeo([[B3(2.5, 2.7, 11, 0, 1.75, 0), '#ffffff'], [B3(2.52, 0.9, 10.4, 0, 2.3, 0.2), '#1a2026'], [B3(2.2, 0.4, 0.06, 0, 2.9, -5.52), '#ffb020', 1], [B3(2.2, 0.18, 0.08, 0, 0.9, -5.52), '#fff6d0', 1], wheel(-1.15, -3.6, 0.48), wheel(1.15, -3.6, 0.48), wheel(-1.15, 3.6, 0.48), wheel(1.15, 3.6, 0.48)].map(p => Array.isArray(p) ? p : [p, '#141414'])) },
-  police: { e: [0.9, 0.8, 2.3], body: '#f0f0f0', g: () => vcGeo([[B3(1.82, 0.66, 4.6, 0, 0.64, 0), '#ffffff'], [B3(1.84, 0.3, 2.4, 0, 0.62, 0.1), '#1a2a5a'], [B3(1.64, 0.52, 2.3, 0, 1.22, 0.2), '#ffffff'], [B3(1.58, 0.46, 2.2, 0, 1.23, 0.2), '#1a2026'], [B3(0.5, 0.14, 0.28, -0.3, 1.55, 0.2), '#ff2020', 1], [B3(0.5, 0.14, 0.28, 0.3, 1.55, 0.2), '#2050ff', 1], [B3(1.7, 0.16, 0.08, 0, 0.74, -2.3), '#fff6d0', 1], wheel(-0.82, -1.4), wheel(0.82, -1.4), wheel(-0.82, 1.4), wheel(0.82, 1.4)].map(p => Array.isArray(p) ? p : [p, '#141414'])) },
+  sedan: { e: [0.9, 0.72, 2.25], g: () => carGeo(SEDAN) },
+  taxi: { e: [0.9, 0.8, 2.3], body: '#f2c21b', g: () => carGeo({ ...SEDAN, extra: [[B3(0.62, 0.18, 0.28, 0, 1.53, 0.15), '#fff8e0', 1], [B3(1.86, 0.08, 1.6, 0, 0.7, 0.05), '#111111']] }) },
+  van: { e: [1.0, 1.15, 2.6], g: () => carGeo({ L: 5.2, W: 2.0, wr: 0.38, wz: 1.75, lampY: 0.85,
+    body: [[-2.6, 0.35], [-2.66, 0.85], [-2.45, 1.15], [-1.95, 1.3], [2.58, 1.3], [2.62, 0.35]],
+    cabin: [[-1.95, 1.26], [-1.5, 2.0], [-0.6, 2.05], [-0.6, 1.26]], roof: [[-1.55, 1.95], [-1.45, 2.32], [2.6, 2.32], [2.6, 1.28], [-0.62, 1.28], [-0.62, 1.95]], pillar: [1.3, 2.0, -1.6], mirror: [1.55, -1.75],
+    extra: [[B3(0.02, 0.9, 2.6, -1.0, 1.75, 1.0), '#c8c8c8'], [B3(0.02, 0.9, 2.6, 1.0, 1.75, 1.0), '#c8c8c8']] }) },
+  bus: { e: [1.25, 1.5, 5.5], body: '#d8382a', g: () => vcGeo([[sideBody([[-5.5, 0.45], [-5.55, 2.6], [-5.35, 3.05], [5.45, 3.05], [5.55, 2.6], [5.5, 0.45]], 2.5, 0.1), '#ffffff', 0], [B3(2.52, 0.9, 9.6, 0, 2.3, 0.4), '#1a2026', 0], [B3(2.3, 1.2, 0.06, 0, 2.2, -5.56), '#1a2026', 0], [B3(2.2, 0.3, 0.06, 0, 2.85, -5.6), '#ffb020', 1], ...[-1, 1].map(sd => [B3(0.4, 0.16, 0.06, sd*0.9, 0.9, -5.58), '#fff6d0', 1]), [B3(2.54, 0.12, 10.9, 0, 1.6, 0), '#e8e8e8', 0], ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([sx, sz]) => wheel(sx*1.1, sz*3.6, 0.5)).map(p => [p[0], p[1], 0])]) },
+  police: { e: [0.9, 0.8, 2.3], body: '#f0f0f0', g: () => carGeo({ ...SEDAN, extra: [[B3(1.84, 0.3, 2.4, 0, 0.62, 0.1), '#1a2a5a'], [B3(0.5, 0.14, 0.28, -0.3, 1.5, 0.15), '#ff2020', 1], [B3(0.5, 0.14, 0.28, 0.3, 1.5, 0.15), '#2050ff', 1]] }) },
   dumpster: { e: [0.95, 0.65, 0.6], g: () => vcGeo([[B3(1.9, 1.15, 1.2, 0, 0.62, 0), '#2a5a3a'], [B3(1.96, 0.08, 1.26, 0, 1.22, 0), '#1a2a1e'], [B3(1.9, 0.1, 0.1, 0, 0.9, -0.62), '#1a1a1a']]) },
   crate: { e: [0.5, 0.5, 0.5], g: () => vcGeo([[B3(1, 1, 1, 0, 0.5, 0), '#a07a48'], [B3(1.02, 0.12, 1.02, 0, 0.12, 0), '#7a5a32'], [B3(1.02, 0.12, 1.02, 0, 0.88, 0), '#7a5a32']]) },
   girder: { e: [0.2, 0.25, 3], g: () => vcGeo([[B3(0.4, 0.06, 6, 0, 0.03, 0), '#c84a2a'], [B3(0.06, 0.4, 6, 0, 0.25, 0), '#c84a2a'], [B3(0.4, 0.06, 6, 0, 0.47, 0), '#c84a2a']]) },
@@ -2990,21 +3063,20 @@ const TRAFFIC = (() => {
 })();
 onTick(13, (dt, at) => TRAFFIC.tick(dt, at));
 
-// ----- people: one instanced crowd, walking the pavements round the blocks near you -----
+// ----- people: everyone in the city is the same legless gorilla as the players, in their own street clothes. The few nearest you are
+// full player models (arms, hands, clothes, hats, glasses) knuckle-walking along; everyone further off is one cheap instanced crowd
+// of the same shape, so the pavements stay busy without costing the headset much -----
 const PEOPLE = (() => {
-  const N = 150;
-  // a simple person, every vertex knowing which limb it's on (for walking) and what it's made of (skin, top, trousers, shoes, hair)
+  const N = 150, NEAR = 8, NEAR_R = 32;
+  // the far crowd: a hunched body in a top, a furry head, long arms reaching down to the knuckles (aL: which limb, aM: which colour)
   const parts = [], add = (g, limb, mat) => { g = g.toNonIndexed(); g.deleteAttribute('uv'); const n = g.attributes.position.count; g.setAttribute('aL', new THREE.BufferAttribute(new Float32Array(n).fill(limb), 1)); g.setAttribute('aM', new THREE.BufferAttribute(new Float32Array(n).fill(mat), 1)); parts.push(g); };
-  add(new THREE.CapsuleGeometry(0.17, 0.36, 3, 8).scale(1, 1, 0.7).translate(0, 1.28, 0), 0, 1);
-  add(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 6).translate(0, 1.6, 0), 0, 0);
-  add(new THREE.SphereGeometry(0.11, 10, 8).scale(0.92, 1.08, 1).translate(0, 1.73, 0), 5, 0);
-  add(new THREE.SphereGeometry(0.115, 10, 6, 0, Math.PI*2, 0, Math.PI*0.55).translate(0, 1.75, 0.01), 5, 4);
+  add(new THREE.CapsuleGeometry(0.2, 0.22, 2, 8).scale(1, 1, 0.8).rotateX(-0.25).translate(0, 0.74, 0.04), 0, 1);             // the body, in its top
+  add(new THREE.SphereGeometry(0.135, 8, 6).scale(1, 1.05, 1).translate(0, 1.06, -0.05), 5, 0);                              // the head
+  add(new THREE.SphereGeometry(0.14, 8, 3, 0, Math.PI*2, 0, Math.PI*0.45).translate(0, 1.08, -0.05), 5, 2);                   // a hat (fur-coloured when they wear none)
+  add(new THREE.SphereGeometry(0.06, 6, 4).scale(1.1, 0.8, 0.6).translate(0, 1.04, -0.18), 5, 4);                              // the face
   for (const s of [-1, 1]) {
-    add(new THREE.CapsuleGeometry(0.07, 0.36, 3, 6).translate(s*0.1, 0.72, 0), s < 0 ? 1 : 2, 2);
-    add(new THREE.CapsuleGeometry(0.06, 0.34, 3, 6).translate(s*0.1, 0.32, 0), s < 0 ? 1 : 2, 2);
-    add(new THREE.BoxGeometry(0.1, 0.08, 0.24).translate(s*0.1, 0.04, -0.05), s < 0 ? 1 : 2, 3);
-    add(new THREE.CapsuleGeometry(0.05, 0.5, 3, 6).translate(s*0.23, 1.22, 0), s < 0 ? 3 : 4, 1);
-    add(new THREE.SphereGeometry(0.045, 6, 4).translate(s*0.23, 0.92, 0), s < 0 ? 3 : 4, 0);
+    add(new THREE.CapsuleGeometry(0.065, 0.62, 1, 5).rotateZ(-s*0.12).translate(s*0.29, 0.55, -0.04), s < 0 ? 3 : 4, 0);        // a long furry arm
+    add(new THREE.SphereGeometry(0.075, 6, 4).scale(1, 0.75, 1.15).translate(s*0.33, 0.09, -0.06), s < 0 ? 3 : 4, 3);           // its knuckles
   }
   const geo = mergeGeometries(parts); geo.computeVertexNormals();
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -3014,60 +3086,108 @@ const PEOPLE = (() => {
 attribute float aL; attribute float aM; attribute vec3 iSkin; attribute vec3 iTop; attribute vec3 iBot; attribute vec4 iAn; uniform float uT; varying vec3 vC;
 mat3 rx(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
 mat3 rz(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }`).replace('#include <begin_vertex>', `#include <begin_vertex>
-// iAn: x the walk's phase, y how fast it cycles, z what they're doing (0 walk, 1 stand, 2 cheer, 3 run, 4 cower), w their height
+// iAn: x the walk's phase, y how fast it cycles, z what they're doing (0 walk, 1 stand, 2 wave, 3 run, 4 cower), w their size
 float ph = iAn.x + uT*iAn.y, sw = sin(ph), act = iAn.z; int L = int(aL + 0.5);
-float legA = act > 0.5 && act < 2.5 ? 0.0 : sw*(act > 2.5 && act < 3.5 ? 0.9 : 0.45), armA = act > 0.5 && act < 2.5 ? 0.0 : -sw*(act > 2.5 ? 0.9 : 0.4);
-vec3 hip = vec3(0.0, 0.92, 0.0), sh = vec3(0.0, 1.45, 0.0);
-if (L == 1) transformed = rx(legA)*(transformed - hip) + hip;
-if (L == 2) transformed = rx(-legA)*(transformed - hip) + hip;
-if (L == 3 || L == 4) { float s = L == 3 ? -1.0 : 1.0; vec3 o = vec3(s*0.21, 1.45, 0.0); float up = act > 1.5 && act < 2.5 ? 2.6 + sin(uT*8.0 + iAn.x)*0.4 : 0.0; if (act > 3.5) up = 2.2; transformed = rz(-s*up)*(rx(L == 3 ? armA : -armA)*(transformed - o)) + o; }
-if (act > 3.5) transformed.y *= 0.72;   // (crouched, hands over their head)
-transformed.y *= iAn.w; transformed.y += abs(sw)*0.03*(act < 0.5 ? 1.0 : 0.0);
-int M = int(aM + 0.5); vC = M == 0 ? iSkin : M == 1 ? iTop : M == 2 ? iBot : M == 3 ? vec3(0.12) : vec3(0.1, 0.07, 0.05);`);
+float armA = act > 0.5 && act < 2.5 ? sin(uT*0.7 + iAn.x)*0.05 : sw*(act > 2.5 && act < 3.5 ? 0.75 : 0.45);
+if (L == 3 || L == 4) { float s = L == 3 ? -1.0 : 1.0; vec3 o = vec3(s*0.27, 0.88, -0.04); float up = (act > 1.5 && act < 2.5 && L == 4) ? 2.7 + sin(uT*8.0 + iAn.x)*0.35 : 0.0; if (act > 3.5) up = 2.4;
+  transformed = rz(-s*up)*(rx(L == 3 ? armA : -armA)*(transformed - o)) + o; if (act < 0.5 || (act > 2.5 && act < 3.5)) transformed.y += max(0.0, (L == 3 ? 1.0 : -1.0)*cos(ph))*0.06; }
+if (act > 3.5) transformed.y *= 0.75;
+transformed *= iAn.w; transformed.y += abs(sw)*0.035*(act < 0.5 || (act > 2.5 && act < 3.5) ? 1.0 : 0.0);
+if (L == 0 || L == 5) transformed.z -= abs(sw)*0.02;
+int M = int(aM + 0.5); vC = M == 0 ? iSkin : M == 1 ? iTop : M == 2 ? iBot : M == 3 ? iSkin*0.7 : vec3(0.18, 0.16, 0.16);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vC;').replace('#include <color_fragment>', 'diffuseColor.rgb *= vC;');
   };
-  mat.customProgramCacheKey = () => 'crowd';
+  mat.customProgramCacheKey = () => 'crowd2';
   const mesh = new THREE.InstancedMesh(geo, mat, N); mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh);
   const iSkin = new THREE.InstancedBufferAttribute(new Float32Array(N*3), 3), iTop = new THREE.InstancedBufferAttribute(new Float32Array(N*3), 3), iBot = new THREE.InstancedBufferAttribute(new Float32Array(N*3), 3), iAn = new THREE.InstancedBufferAttribute(new Float32Array(N*4), 4);
   geo.setAttribute('iSkin', iSkin); geo.setAttribute('iTop', iTop); geo.setAttribute('iBot', iBot); geo.setAttribute('iAn', iAn);
-  const P = [], C = new THREE.Color(), M4 = new THREE.Matrix4(), Q = new Q4();
-  const TOPS = ['#3a4a6a', '#7a2a2a', '#e8e4da', '#2a2a2a', '#5a3a24', '#4a6a9a', '#22262e', '#1a6a4a', '#c8a040', '#e86a4a', '#8a5a9a', '#d8d0b8', '#2a7a8a'], BOTS = ['#3a4a6a', '#b8a070', '#202024', '#3a3a40', '#6a7a4a', '#4a3a30'];
-  for (let i = 0; i < N; i++) { const p = { i, blk: -1, s: Math.random(), dir: Math.random() < 0.5 ? 1 : -1, sp: 1.1 + Math.random()*0.5, act: 0, actT: 0, pos: new V3(0, -100, 0), yaw: 0, h: 0.9 + Math.random()*0.16, ph: Math.random()*6, cheer: 0, look: null };
-    P.push(p); C.set(HUMAN.skin[Math.floor(Math.random()*HUMAN.skin.length)]).toArray(iSkin.array, i*3); C.set(TOPS[i % TOPS.length]).toArray(iTop.array, i*3); C.set(BOTS[Math.floor(Math.random()*BOTS.length)]).toArray(iBot.array, i*3); }
+  const P = [], C = new THREE.Color(), M4 = new THREE.Matrix4(), Q = new Q4(), ZERO = new V3(0, 0, 0);
+  // what they wear: a top (any colour), maybe a hat, maybe glasses, the colour of their fur; and a few carry something
+  const TOPC = ['#3a4a6a', '#7a2a2a', '#e8e4da', '#2a2a2a', '#5a3a24', '#4a6a9a', '#22262e', '#1a6a4a', '#c8a040', '#e86a4a', '#8a5a9a', '#d8d0b8', '#2a7a8a', '#b84a6a', '#6a8a3a', '#e8c84a', '#4a4a52', '#a8c8e8'];
+  const FURS = ['#6a6a70', '#7a4a2a', '#2a2224', '#b88a50', '#d8d4cc', '#c0602a', '#4a3a30', '#8a8478', '#3a3a3e', '#a87a5a'];
+  const pick = a => a[Math.floor(Math.random()*a.length)];
+  function pedLook() {
+    const c = civDefault(); c.top = Math.floor(Math.random()*10); c.hat = Math.random() < 0.45 ? 1 + Math.floor(Math.random()*(WARD.hat.length - 1)) : 0; c.glasses = Math.random() < 0.3 ? 1 + Math.floor(Math.random()*2) : 0;
+    const L = civLook(c); L.c1 = pick(TOPC); L.fur = pick(FURS); L.ped = 1; L.bag = Math.random() < 0.3 ? (Math.random() < 0.5 ? 'bag' : 'cup') : ''; return L;
+  }
+  for (let i = 0; i < N; i++) { const p = { i, blk: -1, s: Math.random(), dir: Math.random() < 0.5 ? 1 : -1, sp: 1.0 + Math.random()*0.5, act: 0, actT: 0, pos: new V3(0, -100, 0), yaw: 0, h: 0.92 + Math.random()*0.16, ph: Math.random()*6, look: pedLook(), full: null, look2: Math.random()*6 };
+    P.push(p); C.set(p.look.fur).toArray(iSkin.array, i*3); C.set(p.look.top < 0 ? p.look.fur : p.look.c1).toArray(iTop.array, i*3); C.set(p.look.hat ? p.look.hatC : p.look.fur).toArray(iBot.array, i*3); }
+  // ----- the near ones: full player models, posed every frame -----
+  const BAG = new THREE.BoxGeometry(0.2, 0.24, 0.07).translate(0, -0.16, 0), CUP = new THREE.CylinderGeometry(0.035, 0.028, 0.11, 10).translate(0, -0.06, -0.04);
+  const BAG_MAT = new THREE.MeshLambertMaterial({ color: '#6a4a30' }), CUP_MAT = new THREE.MeshLambertMaterial({ color: '#e8e0d0' });
+  const POOL = []; let poolT = 0;
+  function poolGet() {
+    if (POOL.length < NEAR) { const G = makePlayer(); G.pedP = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], grip: [0.9, 0.9], trig: [0.9, 0.9], vel: new V3(), fly: 0 };
+      G.carry = new THREE.Mesh(BAG, BAG_MAT); G.hands[1].add(G.carry); G.carry.visible = false; POOL.push(G); G.ped = null; return G; }
+    return POOL.find(G => !G.ped) || null;
+  }
+  const _f = new V3(), _r = new V3(), _hq = new Q4(), _dn = new Q4().setFromAxisAngle(new V3(1, 0, 0), -1.45);
+  function poseFull(p, dt, at) {
+    const G = p.full, PP = G.pedP, h = p.h, g = p.pos.y, act = p.act, walk = act === 0 || act === 3;
+    p.ph += dt*(act === 3 ? 9 : 5.2*p.sp); const ph = p.ph, sw = Math.sin(ph);
+    _f.set(-Math.sin(p.yaw), 0, -Math.cos(p.yaw)); _r.set(-_f.z, 0, _f.x);
+    const crouch = act === 4 ? 0.3 : 0, bob = walk ? Math.abs(sw)*0.04 : Math.sin(ph*0.25)*0.008;
+    PP.head.copy(p.pos).setY(g + (1.12 - crouch)*h + bob).addScaledVector(_f, walk ? 0.06 : 0);
+    // the head looks about now and then, and at you when you're close
+    let look = Math.sin(p.look2 + performance.now()/2600)*0.35; const dme = p.pos.distanceTo(at); if (dme < 8 && act !== 3) look = clamp(Math.atan2(-(at.x - p.pos.x), -(at.z - p.pos.z)) - p.yaw, -0.9, 0.9);
+    const pitch = act === 4 ? -0.5 : walk ? -0.12 : 0.02;
+    PP.hq.setFromEuler(_e.set(pitch, p.yaw + look, 0, 'YXZ'));
+    _hq.setFromAxisAngle(Y_UP, p.yaw);
+    for (const i of [0, 1]) { const s = i ? 1 : -1, H = PP.hand[i]; let k = 0, lift = 0;
+      if (walk) { const st = Math.sin(ph + (i ? Math.PI : 0)); k = st*(act === 3 ? 0.36 : 0.24); lift = Math.max(0, Math.cos(ph + (i ? Math.PI : 0)))*(act === 3 ? 0.16 : 0.1); }
+      H.copy(p.pos).addScaledVector(_r, s*0.3*h).addScaledVector(_f, 0.08 + k).setY(g + 0.07 + lift);
+      PP.handQ[i].copy(_hq).multiply(_dn); PP.grip[i] = 0.95; PP.trig[i] = 0.9;
+      if (act === 2 && i === 1) { H.copy(PP.head).addScaledVector(_r, 0.32).setY(PP.head.y + 0.25 + Math.sin(performance.now()/120)*0.06); PP.handQ[i].copy(_hq); PP.grip[i] = 0; PP.trig[i] = 0; }
+      if (act === 4) { H.copy(PP.head).addScaledVector(_r, s*0.12).addScaledVector(_f, 0.05).setY(PP.head.y + 0.12); PP.handQ[i].copy(_hq); }
+      if (act === 1 && i === 1 && p.look.bag === 'cup') { H.copy(PP.head).addScaledVector(_r, 0.2).addScaledVector(_f, 0.25).setY(PP.head.y - 0.3); PP.handQ[i].copy(_hq); PP.grip[i] = 0.7; } }
+    PP.vel.copy(_f).multiplyScalar(walk ? (act === 3 ? 4.5 : p.sp) : 0);
+    posePlayer(G, PP, dt);
+  }
+  function release(p) { const G = p.full; if (!G) return; G.ped = null; p.full = null; showPlayer(G, false, false); }
+  function assign(p) { const G = poolGet(); if (!G) return; G.ped = p; p.full = G; dressPlayer(G, p.look); G.root.scale.setScalar(p.h); G.k = p.h;
+    G.carry.visible = !!p.look.bag; if (p.look.bag) { G.carry.geometry = p.look.bag === 'cup' ? CUP : BAG; G.carry.material = p.look.bag === 'cup' ? CUP_MAT : BAG_MAT; }
+    G.yaw = p.yaw; showPlayer(G, true, true); }
   // round the block at pavement distance: s (0-1) -> a point and the way it faces
   const RING = 33.6;
   function ringAt(b, s, out) { const per = s*4 % 4, k = Math.floor(per), f = per - k, a = -RING + f*2*RING; switch (k) { case 0: out.set(b.cx + a, 0.15, b.cz - RING); return 0; case 1: out.set(b.cx + RING, 0.15, b.cz + a); return 1; case 2: out.set(b.cx - a, 0.15, b.cz + RING); return 2; default: out.set(b.cx - RING, 0.15, b.cz - a); return 3; } }
-  let scare = null; const SCARES = [];
+  const SCARES = [];
   function tick(dt, at) {
     if (mat.userData.sh) mat.userData.sh.uniforms.uT.value = performance.now()/1000;
     // which blocks have people: the ones near you
     const near = CITY.blocks.filter(b => b.d !== 'park' && b.d !== 'dock' && Math.hypot(b.cx - at.x, b.cz - at.z) < 140);
     for (const s of SCARES) s.t -= dt; while (SCARES.length && SCARES[0].t <= 0) SCARES.shift();
     for (const p of P) {
-      if (p.blk < 0 || Math.hypot(CITY.blocks[p.blk].cx - at.x, CITY.blocks[p.blk].cz - at.z) > 160) { if (!near.length) continue; p.blk = near[Math.floor(Math.random()*near.length)].id; p.s = Math.random(); }
+      if (p.blk < 0 || Math.hypot(CITY.blocks[p.blk].cx - at.x, CITY.blocks[p.blk].cz - at.z) > 160) { if (!near.length) continue; p.blk = near[Math.floor(Math.random()*near.length)].id; p.s = Math.random(); release(p); }
       const b = CITY.blocks[p.blk];
-      // reactions: run from danger, crowd round a hero
+      // reactions: run from danger; wave at a hero going by (quietly: nobody shouts)
       let fear = null; for (const s of SCARES) if (s.p.distanceTo(p.pos) < s.r) fear = s;
       if (fear) { p.act = p.pos.distanceTo(fear.p) < 5 && Math.random() < 0.3 ? 4 : 3; p.actT = 3; ringAt(b, (p.s + 0.003*p.dir + 1) % 1, _v2); _v2.sub(p.pos); if (_v2.dot(_v3.copy(fear.p).sub(p.pos)) > 0) p.dir = -p.dir; }
       else if (p.actT > 0) p.actT -= dt;
-      else { p.act = 0; if (ME.suited && !ME.ko && p.pos.distanceTo(at) < 12 && Math.random() < dt*0.4) { p.act = Math.random() < 0.6 ? 2 : 1; p.actT = 3 + Math.random()*3; } else if (Math.random() < dt*0.03) { p.act = 1; p.actT = 2 + Math.random()*4; } }
+      else { p.act = 0; if (ME.suited && !ME.ko && p.pos.distanceTo(at) < 12 && Math.random() < dt*0.25) { p.act = Math.random() < 0.5 ? 2 : 1; p.actT = 2 + Math.random()*3; } else if (Math.random() < dt*0.03) { p.act = 1; p.actT = 2 + Math.random()*4; } }
       const speed = p.act === 3 ? 4.5 : p.act === 0 ? p.sp : 0;
       p.s = (p.s + p.dir*speed*dt/(8*RING) + 1) % 1;
-      const side = ringAt(b, p.s, p.pos); p.pos.x += (side === 1 ? 1 : side === 3 ? -1 : 0)*(p.i % 3 - 1)*0.5; p.pos.z += (side === 0 ? -1 : side === 2 ? 1 : 0)*(p.i % 3 - 1)*0.5;
+      const side = ringAt(b, p.s, p.pos); p.pos.x += (side === 1 ? 1 : side === 3 ? -1 : 0)*(p.i % 3 - 1)*0.6; p.pos.z += (side === 0 ? -1 : side === 2 ? 1 : 0)*(p.i % 3 - 1)*0.6;
       let yaw = [-Math.PI/2, Math.PI, Math.PI/2, 0][side] + (p.dir > 0 ? 0 : Math.PI);
       if (p.act === 2 || p.act === 1 && p.pos.distanceTo(at) < 12) yaw = Math.atan2(-(at.x - p.pos.x), -(at.z - p.pos.z));
-      p.yaw = yaw; Q.setFromAxisAngle(Y_UP, yaw); M4.compose(p.pos, Q, _v.set(1, 1, 1)); mesh.setMatrixAt(p.i, M4);
-      iAn.array[p.i*4] = p.ph; iAn.array[p.i*4 + 1] = p.act === 3 ? 11 : 6.5*p.sp; iAn.array[p.i*4 + 2] = p.act; iAn.array[p.i*4 + 3] = p.h;
+      p.yaw += Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw))*Math.min(1, dt*6);
+      if (p.full) { M4.makeScale(0, 0, 0); mesh.setMatrixAt(p.i, M4); poseFull(p, dt, at); continue; }
+      Q.setFromAxisAngle(Y_UP, p.yaw); M4.compose(p.pos, Q, _v.set(1, 1, 1)); mesh.setMatrixAt(p.i, M4);
+      iAn.array[p.i*4] = p.ph; iAn.array[p.i*4 + 1] = p.act === 3 ? 9 : 5.2*p.sp; iAn.array[p.i*4 + 2] = p.act; iAn.array[p.i*4 + 3] = p.h;
     }
+    // every quarter second: the nearest few (in front of you first) get full bodies
+    poolT -= dt; if (poolT <= 0) { poolT = 0.25; lookDir(_v);
+      const want = P.filter(p => p.blk >= 0 && p.pos.distanceTo(at) < NEAR_R).map(p => { _v2.copy(p.pos).sub(at); const d = _v2.length(); return [p, d*(_v2.dot(_v) < 0 ? 2.5 : 1)]; }).sort((a, b) => a[1] - b[1]).slice(0, NEAR).map(x => x[0]);
+      for (const G of POOL) if (G.ped && !want.includes(G.ped)) release(G.ped);
+      for (const p of want) if (!p.full) assign(p); }
     mesh.instanceMatrix.needsUpdate = true; iAn.needsUpdate = true;
   }
   // who saw that? people near p who could see it (a clear line from their eyes)
   function witnesses(p, range = 26, max = 6) {
     const L = P.filter(q => q.blk >= 0 && q.pos.distanceTo(p) < range).sort((a, b) => a.pos.distanceTo(p) - b.pos.distanceTo(p)).slice(0, max); let n = 0;
-    for (const q of L) { tA0.copy(q.pos).setY(q.pos.y + 1.65*q.h); const d = _v.copy(p).sub(tA0), dist = d.length(); d.normalize(); const r = rayCast(tA0, d, dist - 0.5); if (!r) n++; }
+    for (const q of L) { tA0.copy(q.pos).setY(q.pos.y + 1.1*q.h); const d = _v.copy(p).sub(tA0), dist = d.length(); d.normalize(); const r = rayCast(tA0, d, dist - 0.5); if (!r) n++; }
     return n;
   }
-  return { P, mesh, tick, witnesses, scare: (p, r = 20, t = 6) => SCARES.push({ p: p.clone(), r, t }) };
+  return { P, mesh, tick, witnesses, pool: POOL, scare: (p, r = 20, t = 6) => SCARES.push({ p: p.clone(), r, t }) };
 })();
 onTick(14, (dt, at) => PEOPLE.tick(dt, at));
 
@@ -3143,12 +3263,7 @@ function furnish(H) {
   const geo = mergeGeometries(parts.map(p => { p.deleteAttribute('uv'); return p.index ? p.toNonIndexed() : p; })); const m = new THREE.Mesh(geo, furnMat); m.castShadow = m.receiveShadow = true; g.add(m);
   for (const b of Cx) { const bx = b; bx.tag = 'home'; addBox(bx); }
   put(mid, 3.45, 6, 0.8, 0.08, 0.8, '#fff4d8', false); put(mid, 3.35, 6, 0.5, 0.1, 0.5, '#fffaf0', false);   // (the ceiling lamp)
-  // the front door: opens for its owner (and anyone with them)
-  const [dx, dz] = F.at(mid, 0.15); const door = new THREE.Group(); door.position.set(dx, 0.15, dz); door.rotation.y = F.rot;
-  const vc = (gg, col) => { gg = gg.toNonIndexed(); gg.deleteAttribute('uv'); const c = new THREE.Color(col), n = gg.attributes.position.count, cc = new Float32Array(n*3); for (let i = 0; i < n; i++) c.toArray(cc, i*3); gg.setAttribute('color', new THREE.BufferAttribute(cc, 3)); return gg; };
-  const leaf = new THREE.Mesh(mergeGeometries([vc(new THREE.BoxGeometry(1.36, 2.45, 0.07).translate(0.68, 1.225, 0), ['#2a3a5a', '#5a1a1a', '#1a3a2a', '#2a2a2a', '#6a4a20'][H.n % 5]), vc(new THREE.SphereGeometry(0.035, 8, 6).translate(1.2, 1.05, -0.05), '#d8b048'), vc(new THREE.SphereGeometry(0.035, 8, 6).translate(1.2, 1.05, 0.05), '#d8b048')]), furnMat); leaf.position.x = -0.68; door.add(leaf);
-  scene.add(door); H.doorG = door; H.door = door; H.leaf = leaf; H.doorOpen = 0;
-  const db = [0, 0, 0, 0, 0, 0]; { const s = Math.abs(Math.sin(F.rot)) > 0.5; db[0] = dx - (s ? 0.1 : 0.7); db[1] = 0; db[2] = dz - (s ? 0.7 : 0.1); db[3] = dx + (s ? 0.1 : 0.7); db[4] = 2.6; db[5] = dz + (s ? 0.7 : 0.1); } DYN.push(db); H.doorBox = db;
+  // (no front door: an open doorway, so it can never stick shut on you)
   scene.add(g); H.g = g; H.F = F;
 }
 // ----- your own home's controls: the wardrobe, the suit pods, the board, the bed, the TV, the mirror -----
@@ -3182,9 +3297,12 @@ function buildHomeUI(H) {
   // THE SUIT PODS (along the back wall): one glass pod per hero, wearing your chosen suit. One long screen under them all
   const podMat = new THREE.MeshLambertMaterial({ color: '#a8d8ff', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }), baseMat = new THREE.MeshLambertMaterial({ color: '#2a2e34' });
   const podGeo = mergeGeometries([new THREE.CylinderGeometry(0.25, 0.27, 0.12, 16).translate(0, 0.06, 0), new THREE.CylinderGeometry(0.25, 0.27, 0.12, 16).translate(0, 2.0, 0)]), glassGeo = new THREE.CylinderGeometry(0.235, 0.235, 1.88, 16, 1, true).translate(0, 1.06, 0);
+  // (each pod lit in its hero's colour: a glowing ring at the floor and the top, and a light strip up the back)
+  const podRing = new THREE.TorusGeometry(0.255, 0.012, 6, 24).rotateX(Math.PI/2), podStrip = new THREE.BoxGeometry(0.05, 1.7, 0.01).translate(0, 1.06, 0.228);
   const PODW = 0.54, podA = i => a0 + 3.3 + i*PODW, nPods = HEROES.length;
   HEROES.forEach((Hh, i) => {
     const a = podA(i), b = b1 - 0.4; place(new THREE.Mesh(podGeo, baseMat), a, y0, b, 0); place(new THREE.Mesh(glassGeo, podMat), a, y0, b, 0);
+    { const lm = new THREE.MeshBasicMaterial({ color: Hh.col, toneMapped: false }); place(new THREE.Mesh(podRing, lm), a, y0 + 0.125, b, 0); place(new THREE.Mesh(podRing, lm), a, y0 + 1.995, b, 0); place(new THREE.Mesh(podStrip, lm), a, y0, b, 0); }
     const A = makePlayer(), [px, pz] = F.at(a, b), q = new Q4().setFromAxisAngle(Y_UP, F.rot); A.yaw = F.rot;   // (facing out into the room)
     const P = { head: new V3(px, y0 + 1.42, pz), hq: q, hand: [], handQ: [], grip: [0.5, 0.5], trig: [0.4, 0.4], vel: new V3(), fly: 0 }; const right = new V3(1, 0, 0).applyQuaternion(q), fwd = new V3(0, 0, -1).applyQuaternion(q);
     for (const s of [-1, 1]) { P.hand.push(P.head.clone().addScaledVector(right, s*0.17).addScaledVector(fwd, 0.08).add(new V3(0, -0.92, 0))); P.handQ.push(q.clone().multiply(new Q4().setFromAxisAngle(new V3(1, 0, 0), -1.35))); }
@@ -3235,18 +3353,11 @@ function homeBoards() {
     const N = NEWS[0] || { t: 'QUIET NIGHT IN CAPE CALLOWAY' }; x.font = '900 46px Nunito, sans-serif'; fitText(x, N.t, W - 80, 46); x.fillText(N.t, 40, HH - 44);
     x.font = '800 30px Nunito, sans-serif'; x.fillStyle = '#c8d8f0'; NEWS.slice(1, 6).forEach((n, i) => { fitText(x, n.t, W - 80, 30, '800 {s}px Nunito, sans-serif'); x.fillText('• ' + n.t, 40, 170 + i*56); }); });
 }
-// ----- the door, and claiming a home -----
+// ----- homes: building them as you come near, and claiming one -----
 function homeTick(dt, at) {
   // build the homes once you're near the row
   for (const H of HOMES) if (!H.built && Math.hypot(H.B.x0 - at.x, H.B.z0 - at.z) < 150) furnish(H);
   for (const H of HOMES) { if (!H.built) continue;
-    // a door opens for its owner standing in front of it (or anyone, if its owner is right there), and for anyone inside who wants out
-    const [dx, dz] = H.F.at(H.F.mid, 0); let open = false;
-    const who = H.n === ME.home || homeAt(at) === H ? at : null; if (who && Math.hypot(who.x - dx, who.z - dz) < 2.6) open = true;
-    for (const p of peers.values()) if (p.home === H.n && p.has && Math.hypot(p.head.x - dx, p.head.z - dz) < 2.6) open = true;
-    if (open && Math.hypot(at.x - dx, at.z - dz) < 4) open = true;
-    H.doorOpen = clamp(H.doorOpen + (open ? dt : -dt)*2.5, 0, 1); H.leaf.rotation.y = -H.doorOpen*1.6; H.doorBox.off = H.doorOpen > 0.6;
-    if (open !== H.wasOpen) { H.wasOpen = open; sfx(open ? 'doorOpen' : 'doorClose', _v.set(dx, 1, dz)); }
     H.g.visible = Math.hypot(H.B.x0 - at.x, H.B.z0 - at.z) < 70;
     if (H.mirror) H.mirror.visible = H.n === ME.home && atHome(at);
   }
@@ -3294,7 +3405,7 @@ onSuitChange = on => {
 };
 const nearPlayers = (p, r) => { let n = 0; for (const q of peers.values()) if (q.has && q.head.distanceTo(p) < r) n++; return n; };
 function addHeat(k, why) {
-  const was = ME.heat; ME.heat = Math.min(100, ME.heat + k); store('cc_heat', String(Math.round(ME.heat))); watchDirty = true; homeBoards(); sfx('gasp'); notify(why, 'id');
+  const was = ME.heat; ME.heat = Math.min(100, ME.heat + k); store('cc_heat', String(Math.round(ME.heat))); watchDirty = true; homeBoards(); notify(why, 'id');
   PEOPLE.scare?.(HEAD, 8, 2);
   const H = HERO_BY[ME.hero];
   if (was < 50 && ME.heat >= 50) newsItem('RUMOUR: IS ' + H.name + ' SECRETLY SOMEONE FROM CALLOWAY ROW?', 'id');
@@ -3318,6 +3429,9 @@ const FADE = (() => {
 //   STRANDED: a window cleaner's platform has snapped, and they're hanging on the side of a tower. Same: bring them down.
 //   RUNAWAY BUS: brakes gone, flying down the avenue. Hit it until it stops (a strong hero can stand in front of it).
 //   BRUISER: a super-strong villain smashing up the bank, with a crew. Stay out of reach of the ground pound.
+//   HOSTAGES: a supervillain and their crew hold people in a shop. Beat them, then carry the hostages out to the street.
+//   SUPERVILLAIN: a named villain tears up a crossroads, throwing energy bolts and leaping at you. Take them down.
+// Everyone in them is the same legless gorilla as the players and the people in the street.
 // =====================================================================================================================
 const EM_TYPES = {
   robbery: { title: 'ROBBERY', xp: 80, n: 25 },
@@ -3325,21 +3439,31 @@ const EM_TYPES = {
   stranded: { title: 'STRANDED', xp: 90, n: 15 },
   runaway: { title: 'RUNAWAY BUS', xp: 100, n: 15 },
   bruiser: { title: 'BRUISER AT THE BANK', xp: 260, n: 6 },
+  hostage: { title: 'HOSTAGES', xp: 220, n: 10 },
+  villain: { title: 'SUPERVILLAIN', xp: 320, n: 8 },
 };
 const CROOK_LOOKS = [
-  { suit: false, skin: '#c68a62', hair: '', head: 'hood', gearC: '#1a1a1e', hairC: '#1a1a1a', c1: '#26262c', c2: '#2a2a3a', c3: '#111', sleeves: true, mask: 1, maskC: '#111114' },
-  { suit: false, skin: '#8a5a3a', hair: '', head: 'cap', gearC: '#5a1a1a', hairC: '#1a1a1a', c1: '#5a2020', c2: '#202028', c3: '#222', sleeves: true, mask: 1, maskC: '#111114' },
-  { suit: false, skin: '#e0b090', hair: 'S', head: '', gearC: '#2a3a2a', hairC: '#3a2a1a', c1: '#3a4a3a', c2: '#3a3a40', c3: '#1a1a1a', sleeves: 'short', mask: 1, maskC: '#1a1a1a' },
+  { suit: false, fur: '#3a3a3e', top: 0, c1: '#26262c', c2: '#efebe2', c3: '#c8c8c8', hat: 'beanie', hatC: '#111114', glasses: 'shades' },
+  { suit: false, fur: '#5a3a24', top: 2, c1: '#4a1c1c', c2: '#202024', c3: '#c8c8c8', hat: 'cap', hatC: '#1a1a1e', glasses: 'shades' },
+  { suit: false, fur: '#6a6a70', top: 5, c1: '#2a3a2a', c2: '#efebe2', c3: '#111111', hat: 'beanie', hatC: '#3a1a1a', glasses: '' },
 ];
-const BRUISER_LOOK = { suit: true, skin: '#a87050', c1: '#4a4a52', c2: '#d86a1a', c3: '#222', hairC: '#111', gearC: '#d86a1a', head: 'helm', emblem: 'stone', embC: '#d86a1a', embBg: '#2a2a2e', pat: 2, sleeves: false, gaunt: 1, boots: 1, pads: 1, lensC: '#ff7a20' };
-const VICTIM_LOOK = (r) => humanLook({ skin: Math.floor(r()*6), hair: Math.floor(r()*4), hairC: Math.floor(r()*5), top: Math.floor(r()*8), legs: Math.floor(r()*5), shoes: Math.floor(r()*4) });
+// the villains: all original. v1 is heavy armour with glowing chevrons, v2 a long hooded coat with a glowing sigil (SUIT_PAINT 11 and 12)
+const BRUISER_LOOK = { suit: true, hero: 'v1', c1: '#5a5a62', c2: '#2a2a2e', c3: '#d86a1a', c4: '#ff7a20' };
+const VILLAINS = [
+  { n: 'RUSTJAW', look: { suit: true, hero: 'v1', c1: '#4a4440', c2: '#2a2422', c3: '#8a6a4a', c4: '#ff4a1a' }, col: '#ff4a1a' },
+  { n: 'HEXWIRE', look: { suit: true, hero: 'v2', c1: '#2a1a3a', c2: '#120a1a', c3: '#5a4a6a', c4: '#7aff3a', cape: '#120a1a', capeIn: '#2a1a3a' }, col: '#7aff3a' },
+  { n: 'GLOOMCASTER', look: { suit: true, hero: 'v2', c1: '#141a2a', c2: '#0a0c14', c3: '#3a4a6a', c4: '#3ac8ff', cape: '#0a0c14', capeIn: '#1a2a40' }, col: '#3ac8ff' },
+  { n: 'MORDANT', look: { suit: true, hero: 'v1', c1: '#3a3a20', c2: '#1a1a10', c3: '#a8a060', c4: '#d8ff2a' }, col: '#d8ff2a' },
+];
+const VICTIM_LOOK = (r) => { const L = civLook({ top: Math.floor(r()*10), hat: r() < 0.4 ? 1 + Math.floor(r()*4) : 0, hatC: Math.floor(r()*7), glasses: r() < 0.3 ? 1 : 0, fur: Math.floor(r()*8) }); L.c1 = ['#3a4a6a', '#7a2a2a', '#e8e4da', '#c8a040', '#1a6a4a', '#e86a4a', '#8a5a9a', '#2a7a8a'][Math.floor(r()*8)]; return L; };
 const EMS = { list: [], byId: new Map(), next: 0, active: null };
 // ----- a person in an emergency: crook, villain or someone to save. A posed avatar with a little mind -----
-function emPerson(E, k, look, at, role) {
-  const A = makeAvatar(); dressAvatar(A, look); scene.add(A.root); if (A.cape) scene.add(A.cape.mesh);
-  const P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], vel: new V3(), ground: true, fly: 0, gy: at.y };
-  const o = { E, k, A, P, role, p: at.clone().setY(at.y + 1.0), feet: at.clone(), r: 0.5, hp: role === 'boss' ? 700 : 60, alive: true, stun: 0, v: new V3(), yaw: Math.random()*6, cool: 1 + Math.random()*2, state: 'idle', carry: -1, t: 0, big: role === 'boss' ? 1.45 : 1 };
-  if (role === 'boss') A.root.scale.setScalar(o.big);
+function emPerson(E, k, look, at, role, V) {
+  const A = makePlayer(); dressPlayer(A, look);
+  const P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], grip: [0.9, 0.9], trig: [0.9, 0.9], vel: new V3(), ground: true, fly: 0, gy: at.y };
+  const o = { E, k, A, P, role, p: at.clone().setY(at.y + 1.0), feet: at.clone(), r: 0.5, hp: role === 'boss' ? 700 : 60, alive: true, stun: 0, v: new V3(), yaw: Math.random()*6, cool: 1 + Math.random()*2, state: 'idle', carry: -1, t: 0, big: role === 'boss' ? (V ? 1.25 : 1.45) : 1, V };
+  if (V) o.hp = 900;
+  A.k = o.big; A.root.scale.setScalar(o.big);
   o.onHit = (dmg, push, kind, stunS) => emHit(E, k, dmg, push, kind, stunS, true);
   if (role !== 'victim') TARGETS.add(o);
   return o;
@@ -3352,13 +3476,13 @@ function emHit(E, k, dmg, push, kind, stunS, mine) {
   o.hp -= dmg; if (stunS) { o.stun = Math.max(o.stun, stunS); o.netted = kind === 'net'; }
   o.v.addScaledVector(push, 1/o.big); if (push.y > 2) o.air = true;
   burst(o.p, '#ffe6a0', 6, 3, 0.05, 0.3, 4);
-  if (o.hp <= 0) { o.alive = false; o.state = 'down'; TARGETS.delete(o); sfx('ko', o.p); if (mine) gainXP(o.role === 'boss' ? 120 : 12, null); emCheck(E); }
+  if (o.hp <= 0) { o.alive = false; o.state = 'down'; TARGETS.delete(o); sfx('ko', o.p); if (mine) missionStep('ko'); if (mine) gainXP(o.role === 'boss' ? 120 : 12, null); emCheck(E); }
 }
 // ----- start one: the leader picks, everyone builds the same one from its seed -----
 function emPick(seed) {
   const r = CITY.rng(seed), roll = r();
   const kinds = Object.keys(EM_TYPES), w = kinds.map(k => EM_TYPES[k].n), tot = w.reduce((a, b) => a + b); let x = roll*tot, kind = kinds[0]; for (let i = 0; i < kinds.length; i++) { x -= w[i]; if (x < 0) { kind = kinds[i]; break; } }
-  if (kind === 'bruiser' && EMS.list.some(e => e.kind === 'bruiser')) kind = 'robbery';
+  if ((kind === 'bruiser' || kind === 'villain' || kind === 'hostage') && EMS.list.some(e => e.kind === kind)) kind = 'robbery';
   return kind;
 }
 function emStart(D) {   // D: { id, kind, seed, t0 }
@@ -3366,6 +3490,20 @@ function emStart(D) {   // D: { id, kind, seed, t0 }
   const shopsOpen = CITY.shops.filter(B => B.shop || B.kind === 'bank');
   if (E.kind === 'robbery') { const B = shopsOpen[Math.floor(r()*shopsOpen.length)]; E.B = B; emFront(E, B); E.where = (typeof B.name === 'number' ? CITY.names[B.name] : B.name) || B.kind.toUpperCase(); E.title = 'ROBBERY'; const n = 3 + Math.floor(r()*2); for (let k = 0; k < n; k++) E.people.push(emPerson(E, k, CROOK_LOOKS[k % 3], E.door.clone().addScaledVector(E.out, 2 + r()*4).addScaledVector(E.side, (r() - 0.5)*8), 'crook')); }
   if (E.kind === 'bruiser') { const B = CITY.buildings.find(b => b.kind === 'bank'); E.B = B; emFront(E, B); E.where = 'FIRST CALLOWAY BANK'; E.title = 'BRUISER'; E.people.push(emPerson(E, 0, BRUISER_LOOK, E.door.clone().addScaledVector(E.out, 6), 'boss')); for (let k = 1; k < 4; k++) E.people.push(emPerson(E, k, CROOK_LOOKS[k % 3], E.door.clone().addScaledVector(E.out, 3).addScaledVector(E.side, (k - 2)*4), 'crook')); }
+  if (E.kind === 'hostage') {   // a villain and two of their crew at the door; three people held inside
+    const B = shopsOpen[Math.floor(r()*shopsOpen.length)]; E.B = B; emFront(E, B); E.where = (typeof B.name === 'number' ? CITY.names[B.name] : B.name) || B.kind.toUpperCase();
+    const V = VILLAINS[Math.floor(r()*VILLAINS.length)]; E.villain = V; E.title = 'HOSTAGES · ' + V.n;
+    E.people.push(emPerson(E, 0, V.look, E.door.clone().addScaledVector(E.out, 2.5), 'boss', V));
+    for (let k = 1; k < 3; k++) E.people.push(emPerson(E, k, CROOK_LOOKS[k % 3], E.door.clone().addScaledVector(E.out, 4).addScaledVector(E.side, (k*2 - 3)*3), 'crook'));
+    for (let k = 3; k < 6; k++) { const o = emPerson(E, k, VICTIM_LOOK(r), E.door.clone().addScaledVector(E.out, -3 - r()*1.5).addScaledVector(E.side, (k - 4)*1.4), 'victim'); o.bound = true; E.people.push(o); }
+  }
+  if (E.kind === 'villain') {   // out in the open, at a crossroads
+    const bl = CITY.blocks.filter(b => b.d !== 'park' && b.d !== 'dock' && b.sp !== 'homes'), b = bl[Math.floor(r()*bl.length)];
+    const V = VILLAINS[Math.floor(r()*VILLAINS.length)]; E.villain = V; E.title = V.n + ' ATTACKS'; E.where = districtName(b.d);
+    const at = new V3(b.cx + 40, 0.0, b.cz + 40); at.y = groundAt(at.x, at.z); E.door = at.clone(); E.out = new V3(0, 0, 1); E.side = new V3(1, 0, 0);
+    E.people.push(emPerson(E, 0, V.look, at.clone(), 'boss', V)); E.people[0].hp = 1100;
+    for (let k = 1; k < 3; k++) E.people.push(emPerson(E, k, CROOK_LOOKS[k % 3], at.clone().addScaledVector(E.side, (k*2 - 3)*5), 'crook'));
+  }
   if (E.kind === 'fire' || E.kind === 'stranded') {
     const tall = CITY.buildings.filter(b => b.kind === 'lot' && (E.kind === 'fire' ? b.h > 14 && b.h < 45 : b.h > 50) && Math.abs(b.x1 - b.x0) > 8 && Math.abs(b.z1 - b.z0) > 8);
     const B = tall[Math.floor(r()*tall.length)]; E.B = B; emFront(E, B); E.where = CITY.names[B.blk % CITY.names.length] ? 'BLOCK ' + (B.blk + 1) : ''; E.title = E.kind === 'fire' ? 'FIRE' : 'STRANDED';
@@ -3402,15 +3540,16 @@ function emCheck(E) {
 function emDone(E, won, remote) {
   if (E.done) return; E.done = true;
   if (won) { const near = HEAD.distanceTo(E.p) < 120 || E.helped; if (near && E.helped) { gainXP(EM_TYPES[E.kind].xp*(0.8 + myLevel()*0.03), E.title + ' STOPPED'); ME.saves += E.kind === 'fire' || E.kind === 'stranded' ? E.people.length : 1; store('cc_saves', String(ME.saves)); sfx('win'); PEOPLE.scare?.(E.p, 0.1, 0.1); }
+    if (near && E.helped) missionStep(E.kind);
     if (!remote) netEm?.('done', { id: E.id }); newsItem(headline(E), 'em', false); }
   setTimeout(() => emClear(E), won ? 8000 : 0);
 }
 function headline(E) {
   const H = HERO_BY[ME.hero].name, who = E.helped ? (ME.suited ? H : 'A MYSTERY HERO') : 'HEROES';
-  return ({ robbery: who + ' FOILS ROBBERY AT ' + E.where, bruiser: 'BRUISER BEATEN! ' + who + ' SAVES THE BANK', fire: who + ' PULLS FAMILY FROM BLAZING ' + E.where, stranded: 'WINDOW WASHER SAVED BY ' + who, runaway: who + ' STOPS RUNAWAY BUS ON ' + E.where })[E.kind];
+  return ({ robbery: who + ' FOILS ROBBERY AT ' + E.where, bruiser: 'BRUISER BEATEN! ' + who + ' SAVES THE BANK', fire: who + ' PULLS FAMILY FROM BLAZING ' + E.where, stranded: 'WINDOW WASHER SAVED BY ' + who, runaway: who + ' STOPS RUNAWAY BUS ON ' + E.where, hostage: who + ' FREES HOSTAGES HELD BY ' + (E.villain?.n || 'A VILLAIN'), villain: (E.villain?.n || 'SUPERVILLAIN') + ' DEFEATED BY ' + who + ' IN ' + E.where })[E.kind];
 }
 function emClear(E) {
-  for (const o of E.people) { if (o.A) { scene.remove(o.A.root); o.A.cape && scene.remove(o.A.cape.mesh); o.A.mesh.material.dispose(); } TARGETS.delete(o); if (EMS.carry === o) EMS.carry = null; }
+  for (const o of E.people) { if (o.A) disposePlayer(o.A); TARGETS.delete(o); if (EMS.carry === o) EMS.carry = null; }
   for (const f of E.fx) { scene.remove(f); f.dispose?.(); } if (E.bus) PROPS.kill(E.bus);
   EMS.list.splice(EMS.list.indexOf(E), 1); EMS.byId.delete(E.id); homeBoards(); phoneDirty = true;
 }
@@ -3430,7 +3569,7 @@ function emTick(dt, at) {
     if (E.cradle) { const rope = E.cradle.children[1]; rope.visible = near; if (near) setBeam(rope, _v.set(0, 0, 0).add(E.cradle.position).setY(E.B.h), E.cradle.position); }
     for (const o of E.people) {
       if (o.role === 'bus') { emBus(E, o, dt, at); continue; }
-      if (!near) { o.A.root.visible = false; continue; } o.A.root.visible = true;
+      const vis = near && !(!o.alive && o.role !== 'victim' && (o.downT || 0) > 12); if (vis !== o.shown) { showPlayer(o.A, vis, vis); o.shown = vis; } if (!near) continue;
       o.t += dt; o.stun = Math.max(0, o.stun - dt);
       if (o.role === 'victim') emVictim(E, o, dt, at); else if (o.alive) emCrook(E, o, dt, at); else emDown(o, dt);
       emPose(o, dt);
@@ -3451,6 +3590,9 @@ function emCrook(E, o, dt, at) {
     o.yaw = Math.atan2(-d.x, -d.z); o.cool -= dt;
     if (!boss && o.cool <= 0 && dist < 30) { o.cool = 1.4 + Math.random()*1.6; const from = o.p.clone().setY(o.p.y + 0.4), aim = _v2.copy(me).setY(me.y - 0.3).sub(from).normalize(); aim.x += (Math.random() - 0.5)*0.08; aim.y += (Math.random() - 0.5)*0.06; aim.normalize(); if (!rayCast(from, aim, dist - 1)) { shoot({ kind: 'crook', o: from, v: aim.multiplyScalar(38), col: crookShotCol, size: 0.04, dmg: 7, life: 1.5 }); sfx('shot', from); flashAt(from, '#ffd080', 0.15); } o.aimT = 0.4; }
     if (boss && o.cool <= 0 && dist < 6) { o.cool = 3.5; o.slamT = 0.9; sfx('roar', o.p); }
+    if (o.V && o.cool <= 0 && dist >= 6 && dist < 40) { o.cool = 1.3 + Math.random()*0.8; const from = o.p.clone().setY(o.p.y + 0.5), aim = _v2.copy(me).setY(me.y - 0.3).sub(from).normalize(); aim.x += (Math.random() - 0.5)*0.05; aim.normalize();
+      if (!rayCast(from, aim, dist - 1)) { shoot({ kind: 'crook', o: from, v: aim.multiplyScalar(30), col: o.V.col, size: 0.13, dmg: 9, life: 2 }); sfx('beam', from); o.aimT = 0.4; } }
+    if (o.V && dist > 14 && dist < 45 && !o.air && Math.random() < dt*0.3) { o.v.addScaledVector(d, 9); o.v.y = 8; o.air = true; sfx('leap', o.p); }
     if (o.slamT > 0) { o.slamT -= dt; if (o.slamT <= 0) { dustRing(o.feet, 6, 40); burst(o.feet, '#ffb050', 20, 6); sfx('slam', o.feet); rumble(0.8, 200); if (dist < 7 && me.y - o.feet.y < 2.5 && !ME.atHome) { hurtMe(30, o.p); vel.addScaledVector(d, 9); vel.y += 6; } } }
   } else { o.v.multiplyScalar(Math.exp(-3*dt)); o.yaw += Math.sin(o.t*0.3 + o.k)*dt*0.4; }
   emPhys(o, dt, g);
@@ -3470,11 +3612,13 @@ function emVictim(E, o, dt, at) {
     const h = hands[o.carryHand]; o.p.copy(h.pos).setY(h.pos.y - 0.25); o.feet.copy(o.p).setY(o.p.y - 1.0); o.yaw = rig.rotation.y;
     const still = mode === 'vr' ? h.grip > 0.3 : !deskPress('KeyE');
     if (!still) { EMS.carry = null; const g = groundAt(o.p.x, o.p.z), onStreet = o.p.y - g < 2.2 && (!E.B || !inside(o.p, E.B, 3)) && (!E.fire || o.p.distanceTo(E.door) > 6);
-      if (onStreet) { o.safe = true; netEm?.('safe', { id: E.id, k: o.k }); E.helped = true; gainXP(25, 'SAVED A LIFE'); sfx('thanks', o.p); notify('"Thank you! Thank you!"', 'em'); emCheck(E); }
+      if (onStreet) { o.safe = true; netEm?.('safe', { id: E.id, k: o.k }); E.helped = true; missionStep('save'); gainXP(25, 'SAVED A LIFE'); sfx('thanks', o.p); notify('"Thank you! Thank you!"', 'em'); emCheck(E); }
       else { o.carriedBy = undefined; o.floor = o.p.y - 1.0; netEm?.('drop', { id: E.id, k: o.k, p: [o.p.x, o.p.y, o.p.z] }); } }
     return;
   }
-  o.v.set(0, 0, 0); if (!o.hang) emPhys(o, dt, Math.max(groundAt(o.p.x, o.p.z), E.B && inside(o.p, E.B, 0) ? E.B.h + 0.15 : -99));
+  if (o.bound && !E.people.some(q => q.role !== 'victim' && q.alive)) { o.bound = false; o.t = 0; }
+  o.v.set(0, 0, 0); if (!o.hang) emPhys(o, dt, Math.max(groundAt(o.p.x, o.p.z), E.kind === 'fire' && E.B && inside(o.p, E.B, 0) ? E.B.h + 0.15 : E.B && inside(o.p, E.B, 0) ? E.B.y0 ?? 0.15 : -99));
+  if (o.bound) { if (at.distanceTo(o.p) < 3 && !(E.toldT > performance.now())) { E.toldT = performance.now() + 8000; notify('"Get us out! But ' + (E.villain?.n || 'they') + '\'s crew are still out there!" Stop them first.', 'em'); } if (Math.random() < dt*0.15 && at.distanceTo(o.p) < 40) sfx('help', o.p); return; }
   o.yaw = Math.atan2(-(at.x - o.p.x), -(at.z - o.p.z)); o.wave = true;
   if (Math.random() < dt*0.25 && at.distanceTo(o.p) < 50) sfx('help', o.p);
   // grab them
@@ -3498,30 +3642,54 @@ function emBus(E, T, dt, at) {
 // posing them: walking, aiming, waving for help, being carried, lying flat
 function emPose(o, dt) {
   const P = o.P, A = o.A, s = o.big; P.vel.copy(o.v); P.ground = !o.air;
-  const q = P.hq.setFromAxisAngle(Y_UP, o.yaw); P.head.copy(o.feet).setY(o.feet.y + 1.65*s);
+  const q = P.hq.setFromAxisAngle(Y_UP, o.yaw); P.head.copy(o.feet).setY(o.feet.y + 1.15*s); let dn = true;
   const fwd = _v.set(0, 0, -1).applyQuaternion(q), right = _v2.set(1, 0, 0).applyQuaternion(q);
   if (!o.alive && o.role !== 'victim') {   // down: flat on their back
     P.head.copy(o.feet).addScaledVector(fwd, -1.5*s).setY(o.feet.y + 0.25); P.hq.setFromEuler(_e.set(1.4, o.yaw, 0, 'YXZ'));
     for (const i of [0, 1]) { P.hand[i].copy(P.head).addScaledVector(right, (i ? 0.6 : -0.6)*s).addScaledVector(fwd, 0.4); P.handQ[i].copy(P.hq); }
-    if (o.downT > 0.05 && !o.posedDown) { o.posedDown = true; } A.root.visible = (o.downT || 0) < 12;
-  } else if (EMS.carry === o || o.carriedBy !== undefined && !o.safe) {
+
+  } else if (o.bound) {   // kneeling, hands behind their back
+    P.head.y -= 0.3; P.hq.setFromEuler(_e.set(-0.35 + Math.sin(o.t*1.3)*0.1, o.yaw + Math.sin(o.t*0.7)*0.3, 0, 'YXZ'));
+    for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(P.head.y - 0.55).addScaledVector(right, (i ? 0.08 : -0.08)).addScaledVector(fwd, -0.28); P.handQ[i].copy(q); }
+  } else if (EMS.carry === o || o.carriedBy !== undefined && !o.safe) { dn = false;
     for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(P.head.y + 0.35).addScaledVector(right, (i ? 0.15 : -0.15)); P.handQ[i].copy(q); }
-  } else if (o.wave || o.cheer) {
+  } else if (o.wave || o.cheer) { dn = false;
     const w = Math.sin(o.t*(o.cheer ? 9 : 6))*0.25;
     for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(P.head.y + 0.3 + (i ? w : -w)*0.3).addScaledVector(right, (i ? 0.45 + w : -0.45 + w)); P.handQ[i].copy(q); }
     if (o.hang) { P.hand[0].copy(P.head).setY(P.head.y + 0.55).addScaledVector(fwd, -0.25); P.hand[1].copy(P.hand[0]).addScaledVector(right, 0.2); }
-  } else if (o.stun > 0) {
+  } else if (o.stun > 0) { dn = false;
     for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(P.head.y - 0.05).addScaledVector(right, (i ? 0.18 : -0.18)).addScaledVector(fwd, 0.15); P.handQ[i].copy(q); }
   } else if (o.role === 'boss') {
     const up = o.slamT > 0 ? clamp(o.slamT/0.9, 0, 1) : 0;
-    for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(P.head.y - 0.7*s + up*1.4*s).addScaledVector(right, (i ? 0.45 : -0.45)*s).addScaledVector(fwd, 0.3*s); P.handQ[i].copy(q); }
+    const aim = o.aimT > 0; o.aimT = (o.aimT || 0) - dt;
+    for (const i of [0, 1]) { P.hand[i].copy(P.head).setY(o.feet.y + 0.1*s + up*2.0*s).addScaledVector(right, (i ? 0.4 : -0.4)*s).addScaledVector(fwd, 0.3*s); P.handQ[i].copy(q); }
+    if (aim) { P.hand[1].copy(P.head).addScaledVector(fwd, 0.6*s).addScaledVector(right, 0.1).setY(P.head.y - 0.1); dn = false; }
   } else {
-    const aim = o.aimT > 0; o.aimT = (o.aimT || 0) - dt; const sw = Math.sin(o.t*7)*0.2*Math.min(1, o.v.length()/2);
-    P.hand[1].copy(P.head).setY(P.head.y - (aim ? 0.2 : 0.75)).addScaledVector(right, aim ? 0.15 : 0.28).addScaledVector(fwd, aim ? 0.55 : sw); P.handQ[1].copy(q);
-    P.hand[0].copy(P.head).setY(P.head.y - 0.75).addScaledVector(right, -0.28).addScaledVector(fwd, -sw); P.handQ[0].copy(q);
+    const aim = o.aimT > 0; o.aimT = (o.aimT || 0) - dt; const mv = Math.min(1, Math.hypot(o.v.x, o.v.z)/2), ph = o.t*8;
+    for (const i of [0, 1]) { const c = i ? Math.PI : 0; P.hand[i].copy(o.feet).addScaledVector(right, (i ? 0.3 : -0.3)).addScaledVector(fwd, 0.08 + Math.sin(ph + c)*0.24*mv).setY(o.feet.y + 0.07 + Math.max(0, Math.cos(ph + c))*0.1*mv); P.handQ[i].copy(q); }
+    if (aim) { P.hand[1].copy(P.head).setY(P.head.y - 0.2).addScaledVector(right, 0.15).addScaledVector(fwd, 0.55); }
   }
-  for (const i of [0, 1]) P.handQ[i].multiply(FIX_HAND);
-  P.gy = o.feet.y; poseAvatar(A, P, dt); if (A.cape) capeTick(A, dt);
+  if (dn) for (const i of [0, 1]) P.handQ[i].multiply(EM_DN);
+  posePlayer(A, P, dt);
+}
+const EM_DN = new Q4().setFromAxisAngle(new V3(1, 0, 0), -1.4);
+// =====================================================================================================================
+// MISSIONS: three goals at a time on your phone (stop robberies, save people, beat a supervillain...). Finish one for renown and a new one
+// takes its place
+// =====================================================================================================================
+const MISSION_POOL = [
+  { k: 'robbery', t: 'Stop 3 robberies', n: 3, xp: 160 }, { k: 'save', t: 'Save 5 people', n: 5, xp: 160 }, { k: 'villain', t: 'Defeat a supervillain', n: 1, xp: 260 },
+  { k: 'hostage', t: 'Free hostages twice', n: 2, xp: 240 }, { k: 'runaway', t: 'Stop a runaway bus', n: 1, xp: 120 }, { k: 'fire', t: 'Rescue people from 2 fires', n: 2, xp: 170 },
+  { k: 'ko', t: 'Knock out 10 crooks', n: 10, xp: 150 }, { k: 'bruiser', t: 'Beat the Bruiser at the bank', n: 1, xp: 220 }, { k: 'stranded', t: 'Bring down a stranded window washer', n: 1, xp: 120 },
+];
+let MISSIONS = (() => { try { const a = JSON.parse(stored('cc_missions') || '[]'); if (Array.isArray(a) && a.length === 3 && a.every(m => MISSION_POOL.some(q => q.k === m.k))) return a; } catch (e) {} return []; })();
+function missionNew() { const free = MISSION_POOL.filter(q => !MISSIONS.some(m => m.k === q.k)); const q = free[Math.floor(Math.random()*free.length)]; return { k: q.k, t: q.t, n: q.n, xp: q.xp, p: 0 }; }
+while (MISSIONS.length < 3) MISSIONS.push(missionNew());
+const saveMissions = () => store('cc_missions', JSON.stringify(MISSIONS));
+function missionStep(k) {
+  for (let i = 0; i < MISSIONS.length; i++) { const m = MISSIONS[i]; if (m.k !== k || m.p >= m.n) continue; m.p++;
+    if (m.p >= m.n) { notify('MISSION COMPLETE: ' + m.t + ' (+' + m.xp + ')', 'level'); gainXP(m.xp, 'MISSION COMPLETE'); sfx('win'); setTimeout(() => { const j = MISSIONS.indexOf(m); if (j >= 0) { MISSIONS[j] = missionNew(); saveMissions(); phoneDirty = true; } }, 6000); } }
+  saveMissions(); phoneDirty = true;
 }
 // ----- the network: everyone keeps the same emergencies -----
 let netEm = null;
@@ -3543,8 +3711,8 @@ function deskPunch() {
 
 // ===== 80-ui.js =====
 // =====================================================================================================================
-// ---------- no pop-ups, no HUD. You've got a watch on your left wrist, and a phone: raise your wrist and look at it and the phone
-// comes up above it. Tap it with your right index finger. On a computer: TAB takes the phone out, click to tap ----------
+// ---------- no pop-ups, no HUD. You've got a phone in a holster on your right hip: grab it (squeeze the grip by your hip) and it's in
+// your hand. Tap it with your other forefinger. On a computer: TAB takes the phone out, click to tap ----------
 // =====================================================================================================================
 const INBOX = [];
 let onNotify = null;
@@ -3571,15 +3739,15 @@ function panelHit(P, x, y) { for (const s of P.spots) if (x >= s.x && x <= s.x +
 // finger comes in from the front and touches the glass. Brushing past, or reaching through from behind, does nothing; to press again,
 // lift your finger off first.
 const DOT_GEO = new THREE.RingGeometry(0.0028, 0.0048, 20), DOT_MAT = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, fog: false, transparent: true, opacity: 0.9, depthTest: false });
-function panelTick(P, dt) {
+function panelTick(P, dt, ti = 1) {
   P.cool -= dt; if (!P.dot) { P.dot = new THREE.Mesh(DOT_GEO, DOT_MAT); P.dot.renderOrder = 10; P.g.add(P.dot); P.lastZ = 1; P.armed = true; }
-  P.dot.visible = false; if (!P.g.visible || mode !== 'vr' || !hands[1].ctrl) { P.lastZ = 1; return; }
-  _pm.copy(P.face.matrixWorld).invert(); _pl.copy(tipW[1]).applyMatrix4(_pm);
-  const inside = Math.abs(_pl.x) < P.w/2 && Math.abs(_pl.y) < P.h/2, z = _pl.z;
+  P.dot.visible = false; if (!P.g.visible || mode !== 'vr' || !hands[ti].ctrl) { P.lastZ = 1; return; }
+  _pm.copy(P.face.matrixWorld).invert(); _pl.copy(tipW[ti]).applyMatrix4(_pm); const k = P.g.scale.x;
+  const inside = Math.abs(_pl.x) < P.w/2 && Math.abs(_pl.y) < P.h/2, z = _pl.z*k;
   if (!inside || z > 0.015) P.armed = true;                                   // (lifted off: ready to press again)
-  if (inside && z < 0.06 && z > -0.03) { P.dot.visible = true; P.dot.position.set(_pl.x, _pl.y, 0.0015); P.dot.scale.setScalar(z > 0 ? 1 + z*25 : 1); }
+  if (inside && z < 0.06 && z > -0.03) { P.dot.visible = true; P.dot.position.set(_pl.x, _pl.y, 0.0015); P.dot.scale.setScalar((z > 0 ? 1 + z*25 : 1)/k); }
   if (inside && P.armed && P.cool <= 0 && z < 0.004 && z > -0.03 && P.lastZ >= 0.004) {
-    P.armed = false; P.cool = 0.25; pulse(hands[1], 0.5, 25); panelHit(P, (_pl.x/P.w + 0.5)*P.W, (0.5 - _pl.y/P.h)*P.H); }
+    P.armed = false; P.cool = 0.25; pulse(hands[ti], 0.5, 25); panelHit(P, (_pl.x/P.w + 0.5)*P.W, (0.5 - _pl.y/P.h)*P.H); }
   P.lastZ = z;
 }
 // a click on a computer: what's under the crosshair
@@ -3600,7 +3768,7 @@ function wrapText(P, t, x, y, w, size, col, lh = 1.25, maxL = 6) { const X = P.x
 // =====================================================================================================================
 const PHONE = makePanel(0.13, 0.24, 520);
 PHONE.app = 'HOME'; PHONE.zoom = 0; PHONE.open = false; PHONE.t = 0; PHONE.scroll = 0; PHONE.code = '';
-const APPS = [['DISPATCH', '#d83a2a', '🚨'], ['MAP', '#2a8a5a', '🗺'], ['HERO', '#2a5ad8', '🦸'], ['NEWS', '#c8a020', '📰'], ['MESSAGES', '#7a3ad8', '💬'], ['ROOM', '#2a9ab8', '👥'], ['SETTINGS', '#5a5a6a', '⚙'], ['HOME', '#8a5a3a', '🏠']];
+const APPS = [['DISPATCH', '#d83a2a', '🚨'], ['MAP', '#2a8a5a', '🗺'], ['HERO', '#2a5ad8', '🦸'], ['NEWS', '#c8a020', '📰'], ['MESSAGES', '#7a3ad8', '💬'], ['ROOM', '#2a9ab8', '👥'], ['SETTINGS', '#5a5a6a', '⚙'], ['HOME', '#8a5a3a', '🏠'], ['MISSIONS', '#c86a2a', '⭐']];
 let WAYPOINT = null;
 function drawPhone() {
   const P = PHONE, X = P.x, W = P.W, H = P.H; P.spots = []; P.dirty = false;
@@ -3608,6 +3776,7 @@ function drawPhone() {
   const g = X.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1c2440'); g.addColorStop(1, '#0d1018'); X.fillStyle = g; X.fillRect(0, 0, W, H);
   // the status bar
   const d = new Date(); pText(P, d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0'), 30, 30, 26, '#cfd8ff');
+  pText(P, '♥ ' + Math.round(ME.hp), 150, 30, 26, ME.hp > 35 ? '#7aff9a' : '#ff6a5a');
   pText(P, (roomName || 'OFFLINE') + ' · ' + (peers.size + 1) + '/' + MAX_PLAYERS, W - 30, 30, 22, '#cfd8ff', 'right', 300);
   const app = P.app;
   if (app !== 'HOME') { pBtn(P, 16, 58, 110, 56, '◀', () => { P.app = 'HOME'; P.scroll = 0; }, { bg: '#2a3050' }); pText(P, app, W/2 + 40, 86, 40, '#fff', 'center', W - 200, '{s}px Bangers, Impact, sans-serif'); }
@@ -3624,12 +3793,19 @@ function drawPhone() {
   }
   if (app === 'DISPATCH') {
     const L = EMS.list.filter(e => !e.done).sort((a, b) => a.p.distanceTo(HEAD) - b.p.distanceTo(HEAD));
-    if (!L.length) wrapText(P, 'All quiet in Cape Calloway. Emergencies come up all the time; this buzzes when one does.', 30, y0 + 40, W - 60, 28, '#cfd8ff');
+    if (!L.length) wrapText(P, 'All quiet in the city. Emergencies come up all the time; this buzzes when one does.', 30, y0 + 40, W - 60, 28, '#cfd8ff');
     L.slice(0, 5).forEach((e, i) => { const y = y0 + 10 + i*150, d = Math.round(e.p.distanceTo(HEAD)), on = WAYPOINT === e;
       X.fillStyle = on ? '#4a1a1a' : '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, 136, 20); X.fill();
       pText(P, e.title, 40, y + 32, 34, '#ff7a6a', 'left', W - 200, '{s}px Bangers, Impact, sans-serif'); pText(P, d + ' m', W - 40, y + 32, 26, '#fff', 'right');
       pText(P, e.where, 40, y + 72, 22, '#cfd8ff', 'left', W - 80);
       pBtn(P, 40, y + 92, W - 80, 36, on ? 'GUIDING YOU THERE ✓' : 'SHOW ME THE WAY', () => { WAYPOINT = on ? null : e; }, { bg: on ? '#2a8a4a' : '#3a4a8a', size: 22, r: 14 }); });
+  }
+  if (app === 'MISSIONS') {
+    pText(P, 'Finish one for renown; a new one takes its place.', 30, y0 + 20, 22, '#9aa6d0', 'left', W - 60);
+    MISSIONS.forEach((m, i) => { const y = y0 + 50 + i*170, done = m.p >= m.n; X.fillStyle = done ? '#1a4a2a' : '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, 150, 22); X.fill();
+      pText(P, (done ? '✓ ' : '') + m.t.toUpperCase(), 40, y + 36, 32, done ? '#7aff9a' : '#ffd040', 'left', W - 80, '{s}px Bangers, Impact, sans-serif');
+      X.fillStyle = '#ffffff22'; X.fillRect(40, y + 74, W - 80, 22); X.fillStyle = done ? '#3ad06a' : '#ffb020'; X.fillRect(40, y + 74, (W - 80)*Math.min(1, m.p/m.n), 22);
+      pText(P, m.p + ' / ' + m.n + '   ·   +' + m.xp + ' RENOWN', 40, y + 124, 24, '#cfd8ff', 'left', W - 80); });
   }
   if (app === 'MAP') {
     const mx = 20, my = y0, mw = W - 40, mh = H - y0 - 30, cx = HEAD.x, cz = HEAD.z, S = 0.55 + PHONE.zoom*0.5, X0 = mx + mw/2, Z0 = my + mh/2;
@@ -3682,131 +3858,53 @@ function drawPhone() {
     row('TIME OF DAY', timeMode.toUpperCase(), () => { timeMode = timeMode === 'live' ? 'day' : timeMode === 'day' ? 'night' : 'live'; store('cc_time', timeMode); forceShadow(); });
     row('NAME', myName, () => { myName = NAMES[(NAMES.indexOf(myName) + 1) % NAMES.length] || NAMES[0]; store('cc_name', myName); netProfile?.(); });
     row('GO HOME', 'TOUCH TWICE', () => goHomeAsk());
-    pText(P, 'CAPE CALLOWAY ' + BUILD, W/2, H - 30, 20, '#6a7090', 'center');
+    pText(P, 'METAHUMAN ' + BUILD, W/2, H - 30, 20, '#6a7090', 'center');
   }
   P.tex.needsUpdate = true;
 }
 // going home is two taps (so you don't by accident)
 let homeArm = 0; function goHomeAsk() { if (performance.now() < homeArm) { homeArm = 0; goHome(); notify('You went home.', 'home'); } else { homeArm = performance.now() + 2500; notify('Touch GO HOME again to go home.', 'home'); } }
-// ----- holding it: raise your left wrist and look at it -----
-const _hp = new V3(), _hd = new V3();
-function phoneTick(dt) {
-  let want = false;
-  if (mode === 'vr' && hands[0].ctrl) { headWorld(_hp); _hd.copy(hands[0].pos).sub(_hp); const d = _hd.length(); lookDir(tB); want = d < 0.55 && d > 0.15 && _hd.normalize().dot(tB) > 0.82 && hands[0].pos.y > _hp.y - 0.5 && !PW.fly && !PW.glide; }
-  else if (mode === 'desk') want = PHONE.deskOpen;
-  PHONE.t = want ? Math.min(1, PHONE.t + dt*4) : Math.max(0, PHONE.t - dt*6);
-  const show = PHONE.t > 0.6 || (PHONE.open && PHONE.t > 0.2); if (show !== PHONE.open) { PHONE.open = show; if (show) { sfx('select'); PHONE.dirty = true; } }
-  PHONE.g.visible = PHONE.open;
-  if (PHONE.open) {
-    headWorld(_hp);
-    if (mode === 'vr') { PHONE.g.position.copy(hands[0].pos).add(_v.set(0, 0.16, 0)); _v.copy(_hp).sub(PHONE.g.position).normalize(); PHONE.g.position.addScaledVector(_v, 0.03); PHONE.g.lookAt(_hp); }
-    else { PHONE.g.position.set(0, -0.02, -0.38).applyMatrix4(camera.matrixWorld); PHONE.g.quaternion.copy(camera.getWorldQuaternion(_q)); }
-    PHONE.redrawT = (PHONE.redrawT || 0) - dt; if (PHONE.dirty || phoneDirty || PHONE.redrawT <= 0) { phoneDirty = false; PHONE.redrawT = PHONE.app === 'MAP' ? 0.15 : 1; drawPhone(); }
-    panelTick(PHONE, dt);
+// ----- the phone lives in a holster on your right hip. Reach down and squeeze the grip by your hip (either hand) to pull it out; it stays
+// in that hand wherever it goes. Tap it with your other hand's forefinger. Let go of the grip and it goes back on your hip.
+// (While a hand holds the phone, that hand's grip and trigger do nothing else: no powers go off by accident) -----
+const _hp = new V3(), _hd = new V3(), HIP = new V3(), _hf = new V3(), _hr = new V3(), _hm = new THREE.Matrix4();
+PHONE.held = -1; PHONE.rawPrev = [0, 0];
+const PHONE_HIP_K = 0.55, PHONE_HAND_K = 0.8;   // (smaller in the holster, phone-sized in your hand)
+function hipSpot(out) {   // your right hip, from where your head is and which way you face
+  headWorld(_hp); lookDir(_hf); _hf.y = 0; if (_hf.lengthSq() < 1e-4) _hf.set(0, 0, -1); _hf.normalize(); _hr.set(-_hf.z, 0, _hf.x);
+  return out.copy(_hp).setY(_hp.y - 0.62).addScaledVector(_hr, 0.2).addScaledVector(_hf, 0.03);
+}
+onTick(5, () => {   // (before the powers look at your hands)
+  if (mode !== 'vr') { PHONE.held = -1; return; }
+  hipSpot(HIP);
+  for (const h of hands) { const raw = h.grip || 0, was = PHONE.rawPrev[h.i]; PHONE.rawPrev[h.i] = raw;
+    if (PHONE.held === h.i) { if (!h.ctrl || raw < 0.3) { PHONE.held = -1; sfx('off'); pulse(h, 0.3, 30); } else { h.grip = 0; h.trig = 0; h.pGrip = 0; h.pTrig = 0; } continue; }
+    if (PHONE.held < 0 && h.ctrl && raw > 0.6 && was <= 0.6 && h.pos.distanceTo(HIP) < 0.25 && !ME.ko) { PHONE.held = h.i; PHONE.dirty = true; sfx('select'); pulse(h, 0.6, 40); h.grip = 0; h.trig = 0; h.pGrip = 0; h.pTrig = 0; }
   }
-}
-onTick(32, phoneTick);
-// =====================================================================================================================
-// THE WATCH: always on your left wrist, like a real one: on the back of your forearm just above the hand, strapped round the arm, so you
-// read it the way you'd read a watch (raise your arm, back of the wrist towards you). Health, renown, how much the city suspects you,
-// and a light when your phone has news
-// =====================================================================================================================
-const WATCH = makePanel(0.046, 0.046, 192);
-WATCH.g.children[0].geometry = mergeGeometries([new THREE.CylinderGeometry(0.0235, 0.0245, 0.009, 28).rotateX(Math.PI/2).translate(0, 0, -0.0045),   // the case
-  new THREE.BoxGeometry(0.004, 0.003, 0.004).translate(0.0255, 0, -0.002)]);                                                                    // the crown
-WATCH.g.children[0].material.color.set('#8a8e96');
-WATCH.face.geometry = new THREE.CircleGeometry(0.0205, 28);
-const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.021, 0.0018, 6, 28), new THREE.MeshLambertMaterial({ color: '#c8ccd4' })); bezel.position.z = 0.0005; WATCH.g.add(bezel);
-const strap = new THREE.Mesh(new THREE.TorusGeometry(1, 0.17, 6, 28), new THREE.MeshLambertMaterial({ color: '#1e1e24' })); WATCH.strap = strap; scene.add(strap);
-const _wA = new V3(), _wB = new V3(), _wN = new V3(), _wX = new V3(), _wM = new THREE.Matrix4();
-// where it sits: 12% of the way up the forearm from the wrist, on the side the back of your hand faces
-function placeWatch() {
-  const arm = SELF.arms[0], fore = arm.fore, hand = SELF.hands[0]; fore.updateMatrixWorld();
-  fore.localToWorld(_wA.set(0, 0.88, 0)); fore.localToWorld(_wB.set(0, 1, 0)); const ax = _wB.sub(_wA).normalize();   // (along the arm, towards the hand)
-  _wN.set(-1, 0, 0).applyQuaternion(hand.quaternion); _wN.addScaledVector(ax, -_wN.dot(ax)); if (_wN.lengthSq() < 1e-6) _wN.set(0, 1, 0); _wN.normalize();
-  const r = 0.033*arm.thick;   // (the forearm's radius there, fur and all)
-  WATCH.g.position.copy(_wA).addScaledVector(_wN, r + 0.009);
-  _wX.crossVectors(ax, _wN); _wM.makeBasis(_wX, ax, _wN); WATCH.g.quaternion.setFromRotationMatrix(_wM);   // (12 o'clock towards your fingers)
-  strap.position.copy(_wA); strap.quaternion.setFromRotationMatrix(_wM.makeBasis(_wX, _wN, ax)); strap.scale.set(r + 0.004, r + 0.004, 0.07);   // (a band 2 cm wide)
-}
-function drawWatch() {
-  const X = WATCH.x, S = 192, c = S/2; X.fillStyle = '#0a0c12'; X.fillRect(0, 0, S, S);
-  const ring = (r, f, col, w = 12) => { X.lineWidth = w; X.strokeStyle = '#ffffff18'; X.beginPath(); X.arc(c, c, r, 0, 7); X.stroke(); X.strokeStyle = col; X.beginPath(); X.arc(c, c, r, -Math.PI/2, -Math.PI/2 + Math.PI*2*clamp(f, 0, 1)); X.stroke(); };
-  const L = myLevel(), into = ME.xp - xpFor(L), need = L >= MAX_LEVEL ? 1 : xpFor(L + 1) - xpFor(L);
-  ring(86, ME.hp/100, ME.hp > 35 ? '#3ad06a' : '#ff3a2a'); ring(70, into/need, '#ffd040', 9); ring(57, ME.heat/100, ME.known ? '#ff2a5a' : '#ff8a2a', 7);
-  const d = new Date(); X.fillStyle = '#fff'; X.textAlign = 'center'; X.textBaseline = 'middle'; X.font = '900 34px Nunito, sans-serif'; X.fillText(d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0'), c, c - 6);
-  X.font = '800 18px Nunito, sans-serif'; X.fillStyle = '#ffd040'; X.fillText('LV ' + L, c, c + 24);
-  if (micStream && micMuted) { X.fillStyle = '#ff5a4a'; X.fillText('MIC OFF', c, c + 44); }
-  const unread = INBOX.filter(m => !m.read).length; if (unread) { X.fillStyle = '#ff3a2a'; X.beginPath(); X.arc(c + 46, c - 46, 12, 0, 7); X.fill(); }
-  WATCH.tex.needsUpdate = true;
-}
-let watchT = 0;
-onTick(61, dt => {   // (after your arms are posed, so it never lags behind them)
-  const on = mode === 'vr' && !!hands[0].ctrl && !!SELF; WATCH.g.visible = strap.visible = on;
-  if (!on) return; placeWatch();
-  watchT -= dt; if (watchDirty || watchT <= 0) { watchDirty = false; watchT = 5; drawWatch(); }
 });
-// your phone buzzes when something comes in: in your left hand, and a light on the watch
-onNotify = m => { watchDirty = true; phoneDirty = true; if (started) { pulse(hands[0], m.k === 'em' || m.k === 'bad' ? 0.9 : 0.4, m.k === 'em' ? 160 : 60); if (m.k !== 'xp') sfx('buzz', null, 0.6); } };
+function phoneTick(dt) {
+  if (mode === 'vr') {
+    PHONE.open = PHONE.held >= 0; PHONE.g.visible = !ME.ko;
+    if (PHONE.open) {   // in your hand, screen turned towards your eyes
+      const h = hands[PHONE.held]; headWorld(_hp); h.ctrl.getWorldQuaternion(_q);
+      PHONE.g.position.copy(h.last || h.pos).add(_hd.set(0, 0.05, -0.07).applyQuaternion(_q)); PHONE.g.scale.setScalar(PHONE_HAND_K); PHONE.g.lookAt(_hp);
+    } else {   // on your hip: standing up, screen facing out to the side
+      _hd.crossVectors(Y_UP, _hr); _hm.makeBasis(_hd, Y_UP, _hr); PHONE.g.position.copy(HIP); PHONE.g.quaternion.setFromRotationMatrix(_hm); PHONE.g.scale.setScalar(PHONE_HIP_K);
+    }
+  } else { PHONE.open = mode === 'desk' && PHONE.deskOpen; PHONE.g.visible = PHONE.open; PHONE.g.scale.setScalar(1);
+    if (PHONE.open) { PHONE.g.position.set(0, -0.02, -0.38).applyMatrix4(camera.matrixWorld); PHONE.g.quaternion.copy(camera.getWorldQuaternion(_q)); } }
+  if (!PHONE.g.visible) return;
+  PHONE.redrawT = (PHONE.redrawT || 0) - dt;
+  if (PHONE.dirty || (PHONE.open && phoneDirty) || PHONE.redrawT <= 0) { phoneDirty = false; PHONE.redrawT = !PHONE.open ? 3 : PHONE.app === 'MAP' ? 0.15 : 1; drawPhone(); }
+  if (PHONE.open) panelTick(PHONE, dt, PHONE.held === 0 ? 1 : 0); else if (PHONE.dot) PHONE.dot.visible = false;
+}
+onTick(61, phoneTick);   // (after your arms are posed, so it never lags behind your hand)
+// your phone buzzes when something comes in
+onNotify = m => { phoneDirty = true; if (started) { pulse(hands[PHONE.held >= 0 ? PHONE.held : 1], m.k === 'em' || m.k === 'bad' ? 0.9 : 0.4, m.k === 'em' ? 160 : 60); if (m.k !== 'xp') sfx('buzz', null, 0.6); } };
 // ----- the way to an emergency: a column of light in the world, not an arrow on your face -----
 const BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 BEACON.visible = false; scene.add(BEACON);
 onTick(34, (dt, at) => { if (WAYPOINT && (WAYPOINT.done || !EMS.list.includes(WAYPOINT))) WAYPOINT = null; BEACON.visible = !!WAYPOINT && WAYPOINT.p.distanceTo(at) > 12; if (WAYPOINT) { BEACON.position.copy(WAYPOINT.p).setY(0); BEACON.material.opacity = 0.16 + Math.sin(performance.now()/300)*0.06; } });
-// =====================================================================================================================
-// THE STAFF TABLET (owner and admins): press Y and it's in your left palm. Pages of powers; tap with your right finger
-// =====================================================================================================================
-const STAFF = makePanel(0.2, 0.26, 600);
-Object.assign(STAFF, { open: false, cat: 'SPEED', sub: 0, sel: null, arm: null, armT: 0 });
-STAFF.close = () => { STAFF.open = false; STAFF.g.visible = false; };
-const TELEPORTS = () => [['HOME', null], ...CITY.landmarks.slice(0, 14).map(l => [l.n, l]), ['SUBWAY', { x: 0, z: -40, y: -8 }]];
-function staffPages() {
-  const P = [], page = (cat, rows) => { const n = Math.max(1, Math.ceil(rows.length/6)); for (let i = 0; i < n; i++) P.push({ cat, sub: i, n, rows: rows.slice(i*6, i*6 + 6) }); };
-  const say = t => notify(t, 'staff'), list = [...peers.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  page('SPEED', [...[[1, 'NORMAL'], [1.5, 'FAST'], [2, 'FASTER'], [3, 'INSANE']].map(([k, t]) => ({ t: t + ' SPEED', sel: mySpeed === k, f: () => { mySpeed = k; BODY.armK = k; } })),
-    { t: 'FLY', on: ownerFly === 1, f: () => { ownerFly = ownerFly === 1 ? 0 : 1; } }, { t: 'NO-CLIP', on: ownerFly === 2, f: () => { ownerFly = ownerFly === 2 ? 0 : 2; } }]);
-  page('TELEPORT', TELEPORTS().map(([n, l]) => ({ t: n, f: () => { if (!l) goHome(); else teleportHead(l.x + 6, l.y < 0 ? l.y : groundAt(l.x + 6, l.z + 6) + 1.7, l.z + 6); } })));
-  const p = STAFF.sel && peers.get(STAFF.sel);
-  if (!p) page('PLAYERS', list.length ? list.map(q => ({ t: q.name + (q.owner ? ' ★' : q.admin ? ' ◆' : '') + (ADM.frozen.has(q.id) ? ' ❄' : '') + (ADM.muted.has(q.id) ? ' (muted)' : ''), f: () => { STAFF.sel = q.id; STAFF.sub = 0; } })) : [{ t: 'Nobody else is here.', note: 1 }]);
-  else { const back = { t: '◀ ALL PLAYERS', f: () => { STAFF.sel = null; } }, fr = ADM.frozen.has(p.id), mu = ADM.muted.has(p.id), armed = STAFF.arm === p.id && performance.now() < STAFF.armT;
-    if (!isOwner && (p.owner || p.admin)) page('PLAYERS', [back, { t: p.name, note: 1 }, { t: 'Admin powers don\'t work on staff.', note: 1 }]);
-    else page('PLAYERS', [back, { t: p.name + ' · ' + (p.suited ? HERO_BY[p.hero].name : 'civilian'), note: 1 },
-      [{ t: 'GO TO', f: () => { if (p.has) teleportHead(p.head.x + 1, p.head.y, p.head.z); } }, { t: 'BRING', f: () => { headWorld(tA); lookDir(tB); tB.y = 0; tB.setLength(1); adm('bring', p.id, [tA.x + tB.x, tA.y, tA.z + tB.z].map(r3).join(',')); } }],
-      [{ t: 'FREEZE', on: fr, f: () => adm('freeze', p.id, fr ? '0' : '1') }, { t: 'MUTE', on: mu, f: () => adm('mute', p.id, mu ? '0' : '1') }],
-      [{ t: 'SEND HOME', f: () => adm('home', p.id) }, isOwner ? { t: 'ADMIN', on: !!p.admin, f: () => {
-        if (p.admin) { revokeAdmin(p.adminPub || p.devPub || ''); say(p.name + ' is no longer an admin.'); return; }
-        if (!p.devPub) { say(p.name + '\'s game needs to update first.'); return; } const k = p.devPub, e = Date.now() + ADMIN_DAYS*864e5;
-        ownerSign(certText(k, e)).then(cs => { adm('grant', p.id, k + '.' + e + '.' + cs); noteAdmin(k, p.name, e); say(p.name + ' is now an admin.'); }); } } : { t: '', note: 1 }],
-      [{ t: armed === 'k' ? 'AGAIN TO KICK' : 'KICK', hot: 1, f: () => { if (STAFF.arm === p.id && STAFF.armK === 'k' && performance.now() < STAFF.armT) { adm('kick', p.id); say('Kicked ' + p.name + '.'); STAFF.sel = null; } else { STAFF.arm = p.id; STAFF.armK = 'k'; STAFF.armT = performance.now() + 3000; } } },
-       { t: 'BAN 24H', hot: 1, f: () => { if (STAFF.arm === p.id && STAFF.armK === 'b' && performance.now() < STAFF.armT) { adm('ban', p.id); say('Banned ' + p.name + ' for 24 hours.'); STAFF.sel = null; } else { STAFF.arm = p.id; STAFF.armK = 'b'; STAFF.armT = performance.now() + 3000; say('Touch BAN again to ban ' + p.name + '.'); } } }]]); }
-  page('BANS', bans.some(b => b.e > Date.now()) ? bans.filter(b => b.e > Date.now()).map(b => b.p ? { t: b.n + ': unbanned, waiting', note: 1 } : b.k ? { t: 'UNBAN ' + b.n, f: () => unban(b) } : { t: b.n + ': can\'t unban', note: 1 }) : [{ t: 'Nobody is banned.', note: 1 }]);
-  page('EVERYONE', [{ t: 'SEND EVERYONE HOME', f: () => { adm('home'); say('Sent everyone home.'); } }, ...Object.keys(EM_TYPES).map(k => ({ t: 'START: ' + EM_TYPES[k].title, f: () => { adm('em', '*', k); say('Started a ' + EM_TYPES[k].title + '.'); } }))]);
-  page('LEVELS', [{ t: 'YOUR LEVEL: ' + myLevel(), note: 1 }, { t: '+1 LEVEL', f: () => giveLevels(1) }, { t: '+5 LEVELS', f: () => giveLevels(5) }, { t: 'MAX LEVEL', f: () => giveLevels(MAX_LEVEL) }]);
-  if (isOwner) page('ADMINS', adminList.length ? adminList.map(a => ({ t: 'REMOVE ' + String(a.n || 'UNKNOWN').slice(0, 14), hot: 1, f: () => { revokeAdmin(a.k); say((a.n || 'That player') + ' is no longer an admin.'); } })) : [{ t: 'No admins yet.', note: 1 }]);
-  return P;
-}
-function giveLevels(k) { const L = myLevel(); if (L >= MAX_LEVEL) return; gainXP(xpFor(Math.min(MAX_LEVEL, L + k)) - ME.xp + 1, isOwner ? 'OWNER POWERS' : 'ADMIN POWERS'); }
-function drawStaff() {
-  const P = STAFF, X = P.x, W = P.W, H = P.H, pages = staffPages(); P.spots = []; P.dirty = false;
-  let at = pages.findIndex(p => p.cat === P.cat && p.sub === P.sub); if (at < 0) at = Math.max(0, pages.findIndex(p => p.cat === P.cat)); const pg = pages[at]; P.cat = pg.cat; P.sub = pg.sub;
-  X.fillStyle = '#14161c'; X.fillRect(0, 0, W, H); X.fillStyle = isOwner ? '#5a4410' : '#103a5a'; X.fillRect(0, 0, W, 96);
-  pText(P, (isOwner ? '★ OWNER' : '◆ ADMIN') + ' TABLET', 24, 28, 24, isOwner ? '#ffd34a' : '#6ad0ff'); pText(P, pg.cat + (pg.n > 1 ? ' ' + (pg.sub + 1) : ''), 24, 68, 44, '#fff', 'left', W - 140, '{s}px Bangers, Impact, sans-serif');
-  pBtn(P, W - 96, 14, 76, 68, '✕', () => STAFF.close(), { bg: '#6a1a1a' });
-  const row = (b, x, y, w) => { if (!b) return; if (b.note) { pText(P, b.t, x + 12, y + 40, 26, '#b8c0e0', 'left', w - 24); return; } pBtn(P, x, y, w, 80, b.t + (typeof b.on === 'boolean' ? (b.on ? '  ● ON' : '  ○ OFF') : ''), b.f, { bg: b.sel ? '#b8860e' : b.hot ? '#8a1f24' : b.on ? '#2a7a4a' : '#3a3270', size: 28 }); };
-  pg.rows.forEach((b, i) => { const y = 112 + i*92; if (Array.isArray(b)) b.forEach((q, j) => row(q, 16 + j*((W - 40)/2 + 8), y, (W - 40)/2)); else row(b, 16, y, W - 32); });
-  const go = d => () => { const q = pages[(at + d + pages.length) % pages.length]; P.cat = q.cat; P.sub = q.sub; if (q.cat !== 'PLAYERS') P.sel = null; };
-  pBtn(P, 16, H - 96, 150, 80, '◀', go(-1), { bg: '#c4392e' }); pBtn(P, W - 166, H - 96, 150, 80, '▶', go(1), { bg: '#c4392e' }); pText(P, (at + 1) + ' / ' + pages.length, W/2, H - 56, 28, '#b8c0e0', 'center');
-  P.tex.needsUpdate = true;
-}
-let yPrev = false;
-onTick(35, dt => {
-  const staff = isOwner || isAdmin; if (!staff) { if (STAFF.open) STAFF.close(); return; }
-  const y = mode === 'vr' && !!hands[0].gp?.buttons?.[5]?.pressed; if (y && !yPrev) { STAFF.open = !STAFF.open; STAFF.dirty = true; sfx(STAFF.open ? 'on' : 'off'); } yPrev = y;
-  STAFF.g.visible = STAFF.open; if (!STAFF.open) return;
-  if (mode === 'vr' && hands[0].ctrl) { headWorld(_hp); STAFF.g.position.copy(hands[0].pos).add(_v.set(0, 0.12, 0)); STAFF.g.lookAt(_hp); }
-  else { STAFF.g.position.set(0.05, 0, -0.42).applyMatrix4(camera.matrixWorld); STAFF.g.quaternion.copy(camera.getWorldQuaternion(_q)); }
-  STAFF.redrawT = (STAFF.redrawT || 0) - dt; if (STAFF.dirty || STAFF.redrawT <= 0) { STAFF.redrawT = 1; drawStaff(); }
-  panelTick(STAFF, dt);
-});
 // ----- you, in your own body. In first person you see your own arms and hands, exactly where your controllers are (your hands stop
 // at walls, like they do for everyone else); your head and body would only get in your eyes, so they're drawn just in the mirror -----
 const SELF_P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], grip: [0, 0], trig: [0, 0], vel: new V3(), fly: 0, claws: false };
@@ -3814,7 +3912,7 @@ onTick(60, (dt, at) => {
   if (!SELF) return; const P = SELF_P; P.head.copy(at); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.fly = PW.fly ? 1 : 0; P.claws = !!PW.claws;
   for (const i of [0, 1]) { const h = hands[i], live = mode === 'vr' && h.ctrl && !h.lost;
     P.hand[i].copy(live ? h.last : h.pos); if (live) h.ctrl.getWorldQuaternion(P.handQ[i]); else P.handQ[i].copy(P.hq);
-    P.grip[i] = mode === 'vr' ? h.grip || 0 : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
+    P.grip[i] = mode === 'vr' ? (PHONE.held === i ? 0.75 : h.grip || 0) : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
   posePlayer(SELF, P, dt);
   showPlayer(SELF, false, !!mode && !ME.ko);
 });
@@ -3835,7 +3933,7 @@ const SND = {
   thwip: [['thwip'], 0.6, 0.15], release: [['release'], 0.4], miss: [['miss'], 0.4], grapple: [['grapple'], 0.7], netHit: [['net'], 0.8],
   beam: [['beam'], 0.8], flash: [['flash'], 1], construct: [['construct'], 0.7, 0.1], block: [['block'], 0.8], smoke: [['smoke'], 0.8], glide: [['glide'], 0.4],
   suitup: [['suitup', 'suit'], 0.8], suitdown: [['suitdown'], 0.7], level: [['level'], 0.9], win: [['win'], 0.8], alert: [['buzz'], 0.7], sleep: [['sleep'], 0.6],
-  gasp: [['gasp'], 0.8], thanks: [['cheer'], 0.6], cheer: [['cheer'], 0.7], help: [[], 0], horn: [['horn'], 0.7, 0.05], shot: [['shot'], 0.7, 0.15], roar: [['roar'], 1, 0],
+  gasp: [[], 0], thanks: [['cheer'], 0.6], cheer: [[], 0], help: [[], 0], horn: [['horn'], 0.7, 0.05], shot: [['shot'], 0.7, 0.15], roar: [['roar'], 1, 0],
   doorOpen: [['door'], 0.5], doorClose: [['door'], 0.6], tap: [['tap0', 'step0', 'step1'], 0.35, 0.15], grass: [['grass'], 0.35, 0.15], wood: [['wood'], 0.35, 0.15],
 };
 const AMB = { city: 'city', gulls: 'gulls', train: 'train', siren: 'siren', alarm: 'alarm', wind: 'wind', heli: 'heli' };
@@ -3908,12 +4006,12 @@ onTick(86, () => { if (RADIO.src) musBus.gain.value = ME.atHome ? 0.5 : 0; });
 // ===== 90-net.js =====
 // =====================================================================================================================
 // ---------- multiplayer: peer to peer over WebRTC (trystero), the same way as before: relays, passing messages on for players who
-// can't reach each other, public lobbies of 20, private room codes, voice chat, and the owner's and admins' signed powers ----------
+// can't reach each other, public lobbies of 20, private room codes, and voice chat ----------
 // =====================================================================================================================
 const MAX_PLAYERS = 20;
 const peers = new Map();
 let selfId = 'me-' + Math.random().toString(36).slice(2, 10);
-let room = null, sendPose = null, sendProf = null, sendFx = null, sendEm = null, sendNews = null, sendOwn = null, sendAdm = null, sendStaff = null, sendRevk = null;
+let room = null, sendPose = null, sendProf = null, sendFx = null, sendEm = null, sendNews = null;
 const RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.snort.social', 'wss://offchain.pub', 'wss://nostr.bitcoiner.social', 'wss://relay.nostr.net', 'wss://nostr.oxtr.dev', 'wss://strfry.shock.network'];
 const TURN_SERVERS = [];
 const NET_CFG = () => ({ appId: 'cape-calloway-2026', relayUrls: RELAYS, relayRedundancy: RELAYS.length,
@@ -3967,7 +4065,6 @@ function removePeer(id) {
   const p = peers.get(id); if (!p) return;
   disposePlayer(p.A); scene.remove(p.tag, p.ham); for (const l of [...p.lines, p.beam, p.beam2]) l.visible = false; for (const c of p.chain) { chainTick(c, null, 0, false); for (const m of c.seg) scene.remove(m); }
   detachVoice(p); peers.delete(id);
-  if ((p.owner || p.admin) && !isOwner && !isAdmin && ![...peers.values()].some(q => q.owner || q.admin)) ownerGone();
   phoneDirty = true; claimHome();
 }
 function dressPeer(p) { dressPlayer(p.A, p.suited ? heroLook(p.hero, p.suit) : civLook(p.civ)); drawTag(p); }
@@ -3980,7 +4077,7 @@ function drawTag(p) {
     if (sub) { x.fillStyle = '#ffb0a0'; x.font = '800 30px Nunito, sans-serif'; x.fillText(sub, W/2, 92); } });
 }
 const relabel = p => drawTag(p);
-function myProf() { return { n: myName, h: ME.hero, s: suitOf(ME.hero), c: ME.civ, su: ME.suited ? 1 : 0, l: myLevel(), k: ME.known ? 1 : 0, ho: ME.home, j: MY_JOIN, b: BUILD, dk: devPub, p: peers.size + 1 }; }
+function myProf() { return { n: myName, h: ME.hero, s: suitOf(ME.hero), c: ME.civ, su: ME.suited ? 1 : 0, l: myLevel(), k: ME.known ? 1 : 0, ho: ME.home, j: MY_JOIN, b: BUILD, p: peers.size + 1 }; }
 netProfile = () => sendProf?.(myProf());
 function onProf(d, id) {
   if (!d || typeof d !== 'object') return; const p = addPeer(id);
@@ -4083,10 +4180,6 @@ async function connect(roomKeyName) {
     [sendFx, on] = action('fx'); on(onFx);
     [sendEm, on] = action('em'); on((d, id) => { if (d && typeof d.k === 'string' && Number.isFinite(d.id)) emNet(d.k, d, id); });
     [sendNews, on] = action('news'); on(d => { if (typeof d?.t === 'string') newsItem(d.t.slice(0, 120), 'news', false); });
-    [sendOwn, on] = action('own'); on(onOwn);
-    [sendAdm, on] = action('adm'); on(onAdm);
-    [sendStaff, on] = action('staff'); on(onStaff);
-    [sendRevk, on] = action('revk'); on(d => onRevk(d));
     addStreamTo = (s, id) => oldApi ? room.addStream(s, id) : room.addStream(s, id ? { target: id } : {});
     removeStreamAll = s => room.removeStream(s);
     roomEvent('onPeerStream', (stream, id) => { if (live()) attachVoice(id, stream); });
@@ -4095,8 +4188,6 @@ async function connect(roomKeyName) {
       if (!live() || id === selfId) return; addPeer(id);
       sendProf(myProf(), id); poseTimer = 9;
       for (const e of emSnapshot()) sendEm({ k: 'start', ...e }, id);
-      if (isOwner || isAdmin) staffHello(id);
-      if (revokes.size) sendRevk?.(revList(), id);
       phoneDirty = true;
     };
     roomEvent('onPeerJoin', id => { if (!live()) return; NET.dir.set(id, performance.now()); greet(id); if (micStream) quiet(() => addStreamTo(micStream, id)); });
@@ -4112,8 +4203,7 @@ const waitMs = ms => new Promise(r => setTimeout(r, ms));
 function goRoom(key, shown) { roomChain = roomChain.then(() => goRoomNow(key, shown)).catch(() => {}); return roomChain; }
 async function goRoomNow(key, shown) {
   const old = room; room = null; netReset();
-  sendPose = sendProf = sendFx = sendEm = sendNews = sendOwn = sendAdm = sendStaff = sendRevk = null; addStreamTo = removeStreamAll = null;
-  ADM.frozen.clear(); ADM.muted.clear(); adminFrozen = false;
+  sendPose = sendProf = sendFx = sendEm = sendNews = null; addStreamTo = removeStreamAll = null;
   try { await old?.leave?.(); } catch (e) {}
   for (const id of [...peers.keys()]) removePeer(id);
   for (const E of [...EMS.list]) emClear(E);
@@ -4148,173 +4238,8 @@ async function switchRoom(code) {
   const run = ++matchRun; matching = false; await goRoom(code.toLowerCase(), code);
   for (let w = 0; w < 8000; w += 500) { await waitMs(500); if (run !== matchRun) return; if (peers.size + 1 > MAX_PLAYERS) { notify('Room ' + code + ' is full. Finding a public lobby.', 'net'); joinPublic(); return; } }
 }
-// =====================================================================================================================
-// ---------- the owner and admins (signed with Ed25519: nobody can fake a command) ----------
-// =====================================================================================================================
-const OWNER_PUB = 'fcd7f7b3b0226f50e8b232a715fe304eb38129dba9bcc45a38b67c428bc6d4c9';
-let edLib = null;
-const loadEd = () => edLib || (edLib = import('https://cdn.jsdelivr.net/npm/@noble/ed25519@2.1.0/+esm'));
-const toHex = u => [...u].map(b => b.toString(16).padStart(2, '0')).join('');
-const fromHex = h => new Uint8Array((String(h).match(/../g) || []).map(b => parseInt(b, 16)));
-const enc = t => new TextEncoder().encode(t);
-let ownerSeed = null;
-async function ownerKeyFrom(pass) {
-  const km = await crypto.subtle.importKey('raw', enc(String(pass).trim().toLowerCase()), 'PBKDF2', false, ['deriveBits']);
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc('vanilla-owner-v1'), iterations: 150000 }, km, 256));
-}
-async function becomeOwner(seed) { const ed = await loadEd(); if (toHex(await ed.getPublicKeyAsync(seed)) !== OWNER_PUB) return false; ownerSeed = seed; isOwner = true; store('cc_owner', toHex(seed)); announceOwner(); phoneDirty = true; return true; }
-async function ownerLogin(pass) { try { return await becomeOwner(await ownerKeyFrom(pass)); } catch (e) { return false; } }
-if (stored('cc_owner')) becomeOwner(fromHex(stored('cc_owner'))).catch(() => {});
-const ownerSign = async t => toHex(await (await loadEd()).signAsync(enc(t), ownerSeed));
-async function ownerCheck(t, sig) { try { return typeof sig === 'string' && await (await loadEd()).verifyAsync(fromHex(sig), enc(t), fromHex(OWNER_PUB)); } catch (e) { return false; } }
-const roomKey = () => room?.__key || '';
-async function announceOwner(to) { if (!isOwner || !sendOwn) return; const t = Date.now(); sendOwn({ t, s: await ownerSign('own|' + selfId + '|' + roomKey() + '|' + t) }, to); }
-async function onOwn(d, id) { if (!d || !Number.isFinite(d.t) || Math.abs(Date.now() - d.t) > 600000) return; if (!await ownerCheck('own|' + id + '|' + roomKey() + '|' + d.t, d.s)) return; const p = peers.get(id); if (!p || p.owner) return; p.owner = true; relabel(p); phoneDirty = true; }
-const ADM = { frozen: new Set(), muted: new Set() };
-const admSeen = new Set();
-async function adm(c, v = '*', a = '', to) {
-  if (!isOwner && !isAdmin) return; const t = Date.now(), n = Math.random().toString(36).slice(2, 10);
-  if (!to) applyAdm({ c, v, a, t }, selfId, isOwner ? 'owner' : 'admin');
-  if (!sendAdm) return; const txt = ['adm', selfId, roomKey(), c, v, a, t, n].join('|');
-  if (isOwner) sendAdm({ c, v, a, t, n, s: await ownerSign(txt) }, to);
-  else if (adminCert) sendAdm({ c, v, a, t, n, k: devPub, e: adminCert.e, cs: adminCert.cs, s: await devSign(txt) }, to);
-}
-async function onAdm(d, id) {
-  if (!d || typeof d.c !== 'string' || typeof d.v !== 'string' || typeof d.a !== 'string' || !Number.isFinite(d.t) || typeof d.n !== 'string') return;
-  if (Math.abs(Date.now() - d.t) > 300000 || admSeen.has(d.n)) return;
-  const txt = ['adm', id, roomKey(), d.c, d.v, d.a, d.t, d.n].join('|'); let rank = null;
-  if (d.k) { if (await certOk(d.k, d.e, d.cs) && await keyCheck(d.k, txt, d.s)) rank = 'admin'; } else if (await ownerCheck(txt, d.s)) rank = 'owner';
-  if (!rank || admSeen.has(d.n)) return; admSeen.add(d.n);
-  const p = peers.get(id); if (!p) return;
-  if (rank === 'owner' && !p.owner) { p.owner = true; relabel(p); }
-  if (rank === 'admin') noteAdmin(d.k, p.name, d.e);
-  if (rank === 'admin' && !p.admin) { p.admin = true; p.adminPub = d.k; p.adminE = +d.e; relabel(p); }
-  applyAdm(d, id, rank);
-}
-function applyAdm(d, from, rank = 'owner') {
-  const me = d.v === selfId, all = d.v === '*', on = d.a === '1', fromOther = from !== selfId, who = rank === 'admin' ? 'An admin' : 'The owner';
-  const tp = peers.get(d.v), targetStaff = me ? (isOwner || isAdmin) : !!(tp && (tp.owner || tp.admin));
-  if (rank === 'admin' && !all && targetStaff) return;
-  switch (d.c) {
-    case 'freeze': if (on) ADM.frozen.add(d.v); else ADM.frozen.delete(d.v); if (me) { adminFrozen = on; notify(on ? who + ' froze you.' : who + ' unfroze you.', 'staff'); } break;
-    case 'mute': if (on) ADM.muted.add(d.v); else ADM.muted.delete(d.v); if (me) notify(on ? who + ' muted you.' : who + ' unmuted you.', 'staff'); break;
-    case 'home': if ((me || all) && fromOther && !(all && rank === 'admin' && (isOwner || isAdmin))) { goHome(); notify(who + ' sent you home.', 'staff'); } break;
-    case 'bring': if (me) { const P = d.a.split(',').map(Number); if (P.length === 3 && P.every(Number.isFinite)) { teleportHead(P[0], P[1], P[2]); notify(who + ' brought you to them.', 'staff'); } } break;
-    case 'kick': if (me) beKicked(who); break;
-    case 'ban': if (me) { if (!isOwner) beBanned(who, d.t, rank); } else if (tp) noteBan(tp, d.t, from); break;
-    case 'em': if (fromOther || true) { if (all && d.a && EM_TYPES[d.a] && amLeader()) { const D = { id: (Date.now() % 1e9) + Math.floor(Math.random()*1000), seed: Math.floor(Math.random()*1e6), t0: Date.now(), kind: d.a }; emStart(D); netEm('start', D); } } break;
-    case 'grant': {
-      if (rank !== 'owner') break; const [k, e, cs] = d.a.split('.'), E = +e; if (!/^[0-9a-f]{64}$/.test(k || '')) break;
-      revoked.delete(k); saveRevoked(); if (tp) { tp.admin = true; tp.adminPub = k; tp.adminE = E; relabel(tp); }
-      if (k === devPub && !isOwner) certOk(k, E, cs).then(ok => { if (!ok) return; adminCert = { e: E, cs }; store('cc_admin', JSON.stringify(adminCert)); isAdmin = true; announceStaff(); notify('The owner made you an ADMIN! Press Y to open the staff tablet on your hand.', 'staff'); });
-      break; }
-    case 'ungrant': {
-      if (rank !== 'owner' || !/^[0-9a-f]{64}$/.test(d.a)) break; revoked.add(d.a); saveRevoked();
-      for (const q of peers.values()) if (q.adminPub === d.a && q.admin) { q.admin = false; relabel(q); }
-      if (d.a === devPub && isAdmin) { isAdmin = false; adminCert = null; store('cc_admin', ''); STAFF.close(); notify('The owner took away your admin powers.', 'staff'); }
-      break; }
-  }
-  phoneDirty = true; STAFF.dirty = true;
-}
-function ownerGone() { ADM.frozen.clear(); ADM.muted.clear(); adminFrozen = false; }
-function staffHello(id) {
-  announceStaff(id);
-  if (isOwner) for (const k of [...revoked].slice(-20)) adm('ungrant', '*', k, id);
-  for (const v of ADM.frozen) adm('freeze', v, '1', id);
-  for (const v of ADM.muted) adm('mute', v, '1', id);
-}
-// kicked: off to another lobby, and not back into this room for 10 minutes. Banned: 24 hours alone
-const kickedFrom = key => { try { return (JSON.parse(stored('cc_kick') || '{}')[key] || 0) > Date.now(); } catch (e) { return false; } };
-function beKicked(who = 'The owner') {
-  let k = {}; try { k = JSON.parse(stored('cc_kick') || '{}'); } catch (e) {} for (const key in k) if (k[key] < Date.now()) delete k[key];
-  k[roomKey()] = Date.now() + 10*60000; store('cc_kick', JSON.stringify(k)); notify(who + ' kicked you from this room.', 'staff');
-  joinPublic(String(roomName).startsWith('PUBLIC') ? pubNow + 1 : 1);
-}
-const banLeft = () => Math.max(0, (+stored('cc_ban') || 0) - Date.now());
-function beBanned(who = 'The owner', t = Date.now(), rank = 'owner') { store('cc_ban', String(Date.now() + 24*3600000)); store('cc_banat', String(t)); store('cc_banby', rank); notify(who + ' BANNED you for 24 hours.', 'staff'); toJail(); }
-function toJail() { ++matchRun; matching = false; goRoom('jail-' + String(selfId).slice(0, 12), 'BANNED').then(paroleSync); }
-var bans = (() => { try { const a = JSON.parse(stored('cc_bans') || '[]'); return Array.isArray(a) ? a.filter(b => b && typeof b.n === 'string' && Number.isFinite(b.t) && b.e > Date.now()) : []; } catch (e) { return []; } })();
-const saveBans = () => { bans = bans.filter(b => b.e > Date.now()).slice(-100); store('cc_bans', JSON.stringify(bans)); };
-function noteBan(p, t, from) { if (from !== selfId && !isOwner) return; const k = /^[0-9a-f]{64}$/.test(p.devPub || '') ? p.devPub : ''; t = +t || Date.now(); if (k) bans = bans.filter(b => b.k !== k); bans.push({ k, n: String(p.name).slice(0, 20), t, e: Date.now() + 24*3600000 }); saveBans(); }
-const pardText = (k, t) => 'pardon|' + k + '|' + t;
-async function unban(b) {
-  if (!b.k || b.p || !(isOwner || isAdmin && adminCert)) return; const t = Math.max(Date.now(), b.t + 1), x = pardText(b.k, t);
-  b.p = isOwner ? { k: b.k, t, s: await ownerSign(x) } : { k: b.k, t, s: await devSign(x), a: devPub, e: adminCert.e, cs: adminCert.cs };
-  saveBans(); notify('Unbanned ' + b.n + '. It reaches them as soon as you\'re both playing.', 'staff'); sendPard?.([b.p]); paroleSync(); STAFF.dirty = true;
-}
-var parole = null, paroleBusy = false, paroleStay = 0, sendPard = null;
-const pardWait = () => isOwner || isAdmin ? bans.filter(b => b.p && b.e > Date.now()).map(b => b.p) : [];
-async function paroleSync() {
-  if (paroleBusy) return; const want = !!room && (banLeft() > 0 || pardWait().length > 0 || Date.now() < paroleStay);
-  if (want === !!parole) return; paroleBusy = true;
-  try {
-    if (!want) { const o = parole; parole = null; sendPard = null; await o.leave?.(); }
-    else { const T = await import(TRYSTERO), R = T.joinRoom(NET_CFG(), 'parole'), a = R.makeAction('pard'), old = Array.isArray(a);
-      sendPard = old ? (d, to) => a[0](d, to) : (d, to) => a.send(d, to ? { target: to } : undefined);
-      if (old) a[1]((d, id) => onPard(d, id)); else a.onMessage = (d, meta) => onPard(d, meta?.peerId ?? meta);
-      const joined = id => { const L = pardWait(); if (L.length) sendPard?.(L, id); }; if (old) R.onPeerJoin(joined); else R.onPeerJoin = joined; parole = R; }
-  } catch (e) {}
-  paroleBusy = false;
-}
-setInterval(paroleSync, 4000);
-async function onPard(d, id) {
-  if (!Array.isArray(d)) return;
-  for (const r of d.slice(0, 100)) {
-    if (!r || typeof r.k !== 'string' || !Number.isFinite(r.t) || typeof r.s !== 'string') continue;
-    if (r.ok) { const b = bans.find(b => b.k === r.k && b.p?.t === r.t); if (!b || !await keyCheck(r.k, 'pardoned|' + r.k + '|' + r.t, r.s)) continue; bans = bans.filter(q => q !== b); saveBans(); notify(b.n + ' is unbanned and can play again.', 'staff'); continue; }
-    if (r.k !== devPub || !banLeft() || r.t > Date.now() + 864e5) continue;
-    const at = +stored('cc_banat') || (+stored('cc_ban') - 24*3600000); if (r.t < at) continue;
-    const x = pardText(r.k, r.t), good = r.a ? stored('cc_banby') === 'admin' && await certOk(r.a, r.e, r.cs) && await keyCheck(r.a, x, r.s) : await ownerCheck(x, r.s);
-    if (!good || !banLeft()) continue;
-    store('cc_ban', ''); paroleStay = Date.now() + 6000; sendPard?.([{ ok: 1, k: r.k, t: r.t, s: await devSign('pardoned|' + r.k + '|' + r.t) }], id);
-    notify('You\'ve been UNBANNED! Finding you a lobby.', 'staff'); joinPublic();
-  }
-}
-// ----- admins: the owner signs a player's device key with an expiry date -----
-const ADMIN_DAYS = 60;
-let devSeed = null, devPub = '', adminCert = null;
-{ let h = stored('cc_dev'); if (!/^[0-9a-f]{64}$/.test(h || '')) { h = toHex(crypto.getRandomValues(new Uint8Array(32))); store('cc_dev', h); } devSeed = fromHex(h); }
-const revoked = new Set((() => { try { const a = JSON.parse(stored('cc_revoked') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })());
-const saveRevoked = () => store('cc_revoked', JSON.stringify([...revoked].slice(-100)));
-var revokes = new Map((() => { try { const a = JSON.parse(stored('cc_revokes') || '[]'); return Array.isArray(a) ? a.filter(r => r && /^[0-9a-f]{64}$/.test(r.k) && Number.isFinite(r.t) && typeof r.s === 'string').map(r => [r.k, r]) : []; } catch (e) { return []; } })());
-const saveRevokes = () => store('cc_revokes', JSON.stringify([...revokes.values()].slice(-200)));
-const revList = () => [...revokes.values()].slice(-200);
-const revokedCert = (k, e) => { const r = revokes.get(k); return !!r && r.t >= +e - ADMIN_DAYS*864e5; };
-async function onRevk(d) {
-  if (!Array.isArray(d)) return; let changed = false;
-  for (const r of d.slice(0, 200)) { if (!r || !/^[0-9a-f]{64}$/.test(r.k) || !Number.isFinite(r.t) || r.t > Date.now() + 864e5 || typeof r.s !== 'string') continue; const old = revokes.get(r.k); if (old && old.t >= r.t) continue; if (!await ownerCheck('revoke|' + r.k + '|' + r.t, r.s)) continue; revokes.set(r.k, { k: r.k, t: r.t, s: r.s }); changed = true; applyRevoke(r.k); }
-  if (changed) saveRevokes();
-}
-function applyRevoke(k) {
-  for (const q of peers.values()) if (q.admin && q.adminPub === k && (!Number.isFinite(q.adminE) || revokedCert(k, q.adminE))) { q.admin = false; relabel(q); }
-  if (k === devPub && isAdmin && adminCert && revokedCert(k, adminCert.e)) { isAdmin = false; adminCert = null; store('cc_admin', ''); STAFF.close(); notify('The owner took away your admin powers.', 'staff'); }
-  const i = adminList.findIndex(a => a.k === k); if (i >= 0 && revokedCert(k, adminList[i].e || 0)) { adminList.splice(i, 1); saveAdminList(); }
-  STAFF.dirty = true;
-}
-var adminList = (() => { try { const a = JSON.parse(stored('cc_admins') || '[]'); return Array.isArray(a) ? a.filter(r => r && /^[0-9a-f]{64}$/.test(r.k)) : []; } catch (e) { return []; } })();
-const saveAdminList = () => store('cc_admins', JSON.stringify(adminList.slice(-100)));
-function noteAdmin(k, name, e) { if (!isOwner || !/^[0-9a-f]{64}$/.test(k || '') || !Number.isFinite(+e) || revokedCert(k, e)) return; let r = adminList.find(a => a.k === k); if (!r) { r = { k }; adminList.push(r); } if (name && name !== 'Player') r.n = String(name).slice(0, 20); r.e = Math.max(+e, r.e || 0); saveAdminList(); }
-async function revokeAdmin(k) {
-  if (!isOwner || !/^[0-9a-f]{64}$/.test(k || '')) return; const t = Date.now(), s = await ownerSign('revoke|' + k + '|' + t);
-  revokes.set(k, { k, t, s }); saveRevokes(); const i = adminList.findIndex(a => a.k === k); if (i >= 0) { adminList.splice(i, 1); saveAdminList(); }
-  applyRevoke(k); sendRevk?.([{ k, t, s }]); adm('ungrant', '*', k);
-}
-const certText = (k, e) => 'admin|' + k + '|' + e;
-async function certOk(k, e, cs) { return typeof k === 'string' && /^[0-9a-f]{64}$/.test(k) && Number.isFinite(+e) && +e > Date.now() && !revoked.has(k) && !revokedCert(k, e) && await ownerCheck(certText(k, +e), cs); }
-async function keyCheck(k, t, sig) { try { return typeof sig === 'string' && await (await loadEd()).verifyAsync(fromHex(sig), enc(t), fromHex(k)); } catch (e) { return false; } }
-const devSign = async t => toHex(await (await loadEd()).signAsync(enc(t), devSeed));
-loadEd().then(async ed => {
-  devPub = toHex(await ed.getPublicKeyAsync(devSeed));
-  let c = null; try { c = JSON.parse(stored('cc_admin') || 'null'); } catch (e) {}
-  if (c && await certOk(devPub, c.e, c.cs)) { adminCert = c; isAdmin = true; announceStaff(); }
-  sendProf?.(myProf());
-}).catch(() => {});
-async function announceStaff(to) { if (isOwner) return announceOwner(to); if (!isAdmin || !adminCert || !sendStaff) return; const t = Date.now(); sendStaff({ k: devPub, e: adminCert.e, cs: adminCert.cs, t, s: await devSign('staff|' + selfId + '|' + roomKey() + '|' + t) }, to); }
-async function onStaff(d, id) {
-  if (!d || !Number.isFinite(d.t) || Math.abs(Date.now() - d.t) > 600000) return;
-  if (!await certOk(d.k, d.e, d.cs) || !await keyCheck(d.k, 'staff|' + id + '|' + roomKey() + '|' + d.t, d.s)) return;
-  const p = peers.get(id); if (!p) return; noteAdmin(d.k, p.name, d.e); if (p.admin) return; p.admin = true; p.adminPub = d.k; p.adminE = +d.e; relabel(p);
-}
+// (no owner, admins, kicks or bans: everyone in a room is just a player)
+const kickedFrom = () => false, banLeft = () => 0, toJail = () => {};
 // =====================================================================================================================
 // ---------- voice chat: your mic goes to everyone in the room, and you hear each player from where they are ----------
 // =====================================================================================================================
@@ -4345,7 +4270,7 @@ let muteBtnPrev = false;
 onTick(82, () => {
   const mb = mode === 'vr' && !!hands[0].gp?.buttons?.[3]?.pressed; if (mb && !muteBtnPrev) toggleMute(); muteBtnPrev = mb;   // (left thumbstick click)
   if (!ac) return;
-  for (const p of peers.values()) { const v = p.voice; if (!v) continue; v.g.gain.value = ADM.muted.has(p.id) || !p.has ? 0 : 1.8; setAudioPos(v.pan, p.head.x, p.head.y, p.head.z);
+  for (const p of peers.values()) { const v = p.voice; if (!v) continue; v.g.gain.value = !p.has ? 0 : 1.8; setAudioPos(v.pan, p.head.x, p.head.y, p.head.z);
     v.an.getByteTimeDomainData(v.buf); let s = 0; for (let i = 0; i < v.buf.length; i++) { const q = (v.buf[i] - 128)/128; s += q*q; } v.level = Math.max(Math.sqrt(s/v.buf.length), v.level*0.9); p.tag.material.color.set(v.level > 0.03 ? '#8cff9a' : '#ffffff'); }
 });
 // ---------- self-update: if the live page is newer, reload (or, in VR, buzz your phone and reload when you leave VR) ----------
@@ -4381,7 +4306,7 @@ function placeAt(p, yaw = 0) { rig.position.copy(p); rig.rotation.set(0, yaw, 0)
   } catch (e) { console.error(e); setStatus('Something went wrong loading the city: ' + (e.message || e)); }
 })();
 // VR only: on a computer or phone the game doesn't start. (window.__dev is only ever set by the local test server)
-const NO_VR = 'CAPE CALLOWAY IS A VR GAME. OPEN THIS PAGE IN THE BROWSER ON A META QUEST HEADSET TO PLAY.';
+const NO_VR = 'METAHUMAN IS A VR GAME. OPEN THIS PAGE IN THE BROWSER ON A META QUEST HEADSET TO PLAY.';
 async function start() {
   if (started || !window.__ready) return;
   if (!xrOK && !window.__dev) { setStatus(NO_VR); return; }
@@ -4400,18 +4325,12 @@ async function start() {
 // the first time in: sound on, dressed, at home, and into a lobby (or the room in the link: ?room=CODE)
 let onStart = () => {
   startAudio(); dressSelf(); if (firstStart) return; firstStart = true;
-  claimHome(); goHome(); notify('Welcome to Cape Calloway. This is your home: you are safe here, and nobody sees you change. The phone on your wrist has everything else.', 'home');
+  claimHome(); goHome(); notify('Welcome to METAHUMAN. This is your home in Cape Calloway: you are safe here, and nobody sees you change. Your phone is on your right hip: grab it to use it.', 'home');
   const code = new URLSearchParams(location.search).get('room'); if (code) switchRoom(code); else joinPublic();
   if (micWanted) enableMic();
 };
 let firstStart = false;
 $('splash').addEventListener('click', start);
-// the owner unlocks their powers here: tap the version number and type the owner key (the game remembers it on this device)
-$('ver').addEventListener('click', async e => {
-  e.stopPropagation(); const k = prompt(isOwner ? 'You are the owner on this device. Type LOGOUT to remove the owner key from it.' : 'Owner key:'); if (!k) return;
-  if (isOwner && k.trim().toUpperCase() === 'LOGOUT') { store('cc_owner', ''); isOwner = false; ownerSeed = null; alert('Owner key removed from this device.'); return; }
-  alert(await ownerLogin(k) ? 'Owner key accepted. In VR, press Y to open the staff tablet on your left hand.' : 'That key is not right.');
-});
 $('splash').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') start(); });
 const HEAD = new V3();
 const PERF = { draws: 0, tris: 0, ms: 0 };

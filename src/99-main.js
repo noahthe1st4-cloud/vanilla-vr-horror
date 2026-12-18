@@ -20,7 +20,7 @@ function placeAt(p, yaw = 0) { rig.position.copy(p); rig.rotation.set(0, yaw, 0)
   } catch (e) { console.error(e); setStatus('Something went wrong loading the city: ' + (e.message || e)); }
 })();
 // VR only: on a computer or phone the game doesn't start. (window.__dev is only ever set by the local test server)
-const NO_VR = 'CAPE CALLOWAY IS A VR GAME. OPEN THIS PAGE IN THE BROWSER ON A META QUEST HEADSET TO PLAY.';
+const NO_VR = 'METAHUMAN IS A VR GAME. OPEN THIS PAGE IN THE BROWSER ON A META QUEST HEADSET TO PLAY.';
 async function start() {
   if (started || !window.__ready) return;
   if (!xrOK && !window.__dev) { setStatus(NO_VR); return; }
@@ -39,18 +39,12 @@ async function start() {
 // the first time in: sound on, dressed, at home, and into a lobby (or the room in the link: ?room=CODE)
 let onStart = () => {
   startAudio(); dressSelf(); if (firstStart) return; firstStart = true;
-  claimHome(); goHome(); notify('Welcome to Cape Calloway. This is your home: you are safe here, and nobody sees you change. The phone on your wrist has everything else.', 'home');
+  claimHome(); goHome(); notify('Welcome to METAHUMAN. This is your home in Cape Calloway: you are safe here, and nobody sees you change. Your phone is on your right hip: grab it to use it.', 'home');
   const code = new URLSearchParams(location.search).get('room'); if (code) switchRoom(code); else joinPublic();
   if (micWanted) enableMic();
 };
 let firstStart = false;
 $('splash').addEventListener('click', start);
-// the owner unlocks their powers here: tap the version number and type the owner key (the game remembers it on this device)
-$('ver').addEventListener('click', async e => {
-  e.stopPropagation(); const k = prompt(isOwner ? 'You are the owner on this device. Type LOGOUT to remove the owner key from it.' : 'Owner key:'); if (!k) return;
-  if (isOwner && k.trim().toUpperCase() === 'LOGOUT') { store('cc_owner', ''); isOwner = false; ownerSeed = null; alert('Owner key removed from this device.'); return; }
-  alert(await ownerLogin(k) ? 'Owner key accepted. In VR, press Y to open the staff tablet on your left hand.' : 'That key is not right.');
-});
 $('splash').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') start(); });
 const HEAD = new V3();
 const PERF = { draws: 0, tris: 0, ms: 0 };

@@ -403,14 +403,15 @@ function hellfire(o, d, col, remote) {
   if (Math.random() < 0.15) puff(_fxw.copy(o).addScaledVector(d, 6), _fxv.set(0, 1.5, 0), '#2a2420', 0.6, 1.8, 0.35, 2);
 }
 // =====================================================================================================================
-// FERALBLADE: the CLAWS come out while you squeeze a grip (and punches slash for three times the damage). HEALING (see hurtMe).
+// FERALBLADE: a hand's CLAWS come out while you hold its trigger AND its grip together (and punches slash for three times the damage). HEALING (see hurtMe).
 // Both clawed fists raised over your head: ROAR. Everyone close is stunned, and you hit twice as hard for six seconds
 // =====================================================================================================================
 function fbTick(dt) {
-  headWorld(tD); const was = PW.claws; PW.claws = ME.suited && (mode !== 'vr' || hands[0].grip > 0.5 || hands[1].grip > 0.5);
-  if (PW.claws && !was && mode === 'vr') { sfx('block', hands[1].pos); rumble(0.6, 60); }
+  headWorld(tD); PW.clawsH = PW.clawsH || [false, false];
+  for (const h of hands) { const on = ME.suited && (mode !== 'vr' || h.grip > 0.5 && h.trig > 0.5); if (on && !PW.clawsH[h.i] && mode === 'vr') { sfx('block', h.pos); pulse(h, 0.7, 60); } PW.clawsH[h.i] = on; }
+  PW.claws = PW.clawsH[0] || PW.clawsH[1];
   PW.berserk = Math.max(0, (PW.berserk || 0) - dt); PW.roarCool = (PW.roarCool || 0) - dt;
-  const up = mode === 'vr' && hands.every(h => h.grip > 0.6 && h.pos.y > tD.y + 0.15);
+  const up = mode === 'vr' && hands.every(h => PW.clawsH[h.i] && h.pos.y > tD.y + 0.15);
   if ((up || deskPress('KeyR')) && PW.roarCool <= 0) { PW.roarCool = 10; PW.berserk = 6; roarFx(tD.clone(), false); }
   if (PW.berserk > 0 && Math.random() < 0.3) spark(_fxw.copy(tD).add(_r3().multiplyScalar(0.4)).addScaledVector(Y_UP, -0.4), _fxv.set(0, 1, 0), '#ff4020', 0.05, 0.4);
 }
@@ -483,10 +484,10 @@ function shotTick(dt) {
   for (const s of SMOKES) s.t -= dt; while (SMOKES.length && SMOKES[0].t <= 0) SMOKES.shift();
 }
 // ----- on a computer: keys pressed this frame -----
-const DPRESS = new Set(); deskKey = c => { if (mode !== 'desk') return; DPRESS.add(c); if (c === 'KeyT') suitToggle(); if (c === 'Tab') { PHONE.deskOpen = !PHONE.deskOpen; } if (c === 'KeyY' && (isOwner || isAdmin)) { STAFF.open = !STAFF.open; STAFF.dirty = true; } if (/^Digit[0-9]$/.test(c) && window.__dev) setHero(HEROES[(+c.slice(5) + 9) % 10].id); };
+const DPRESS = new Set(); deskKey = c => { if (mode !== 'desk') return; DPRESS.add(c); if (c === 'KeyT') suitToggle(); if (c === 'Tab') { PHONE.deskOpen = !PHONE.deskOpen; } if (/^Digit[0-9]$/.test(c) && window.__dev) setHero(HEROES[(+c.slice(5) + 9) % 10].id); };
 addEventListener('keydown', e => { if (e.code === 'Tab' && started) e.preventDefault(); });
 const deskPress = c => DPRESS.has(c);
-deskClick = () => { if (mode !== 'desk' || !DESK.locked) return; if (panelClick(PHONE) || panelClick(STAFF) || deskButtonClick() || deskPunch()) return; if (ME.hero === 'tj') { if (PW.line[1]) tjRelease(1); else tjFire(1, lookDir(tA).clone(), headWorld(tB).clone()); } };
+deskClick = () => { if (mode !== 'desk' || !DESK.locked) return; if (panelClick(PHONE) || deskButtonClick() || deskPunch()) return; if (ME.hero === 'tj') { if (PW.line[1]) tjRelease(1); else tjFire(1, lookDir(tA).clone(), headWorld(tB).clone()); } };
 // ----- every frame -----
 MOVE.override = dt => {
   if (ME.ko) { vel.set(0, 0, 0); return true; }
@@ -509,7 +510,7 @@ onTick(99, () => DPRESS.clear());   // (last: every system has seen this frame's
 // switching hero drops whatever the old one was doing
 function setHero(id) {
   if (!HERO_BY[id] || id === ME.hero) return; for (const i of [0, 1]) { tjRelease(i); if (PW.held[i]) { PROPS.release(PW.held[i], new V3()); PW.held[i] = null; } }
-  PW.fly = PW.glide = PW.swFly = PW.claws = false; PW.zip = null; PW.berserk = 0; PW.rep = null; beamOff(); PW.ham = 'away'; HAMMER.visible = false;
+  PW.fly = PW.glide = PW.swFly = PW.claws = false; PW.clawsH = [false, false]; PW.zip = null; PW.berserk = 0; PW.rep = null; beamOff(); PW.ham = 'away'; HAMMER.visible = false;
   for (const i of [0, 1]) { chainTick(CHAIN[i], null, 0, false); if (PW.chainOn?.[i]) { PW.chainOn[i] = 0; fxOut('chain', { i, on: 0 }); } if (PW.fireOn?.[i]) { PW.fireOn[i] = 0; fxOut('fire', { i, on: 0 }); } }
   ME.hero = id; store('cc_hero', id); dressSelf(); notify('You are ' + HERO_BY[id].name + '. ' + HERO_BY[id].blurb, 'hero');
 }

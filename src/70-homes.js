@@ -69,12 +69,7 @@ function furnish(H) {
   const geo = mergeGeometries(parts.map(p => { p.deleteAttribute('uv'); return p.index ? p.toNonIndexed() : p; })); const m = new THREE.Mesh(geo, furnMat); m.castShadow = m.receiveShadow = true; g.add(m);
   for (const b of Cx) { const bx = b; bx.tag = 'home'; addBox(bx); }
   put(mid, 3.45, 6, 0.8, 0.08, 0.8, '#fff4d8', false); put(mid, 3.35, 6, 0.5, 0.1, 0.5, '#fffaf0', false);   // (the ceiling lamp)
-  // the front door: opens for its owner (and anyone with them)
-  const [dx, dz] = F.at(mid, 0.15); const door = new THREE.Group(); door.position.set(dx, 0.15, dz); door.rotation.y = F.rot;
-  const vc = (gg, col) => { gg = gg.toNonIndexed(); gg.deleteAttribute('uv'); const c = new THREE.Color(col), n = gg.attributes.position.count, cc = new Float32Array(n*3); for (let i = 0; i < n; i++) c.toArray(cc, i*3); gg.setAttribute('color', new THREE.BufferAttribute(cc, 3)); return gg; };
-  const leaf = new THREE.Mesh(mergeGeometries([vc(new THREE.BoxGeometry(1.36, 2.45, 0.07).translate(0.68, 1.225, 0), ['#2a3a5a', '#5a1a1a', '#1a3a2a', '#2a2a2a', '#6a4a20'][H.n % 5]), vc(new THREE.SphereGeometry(0.035, 8, 6).translate(1.2, 1.05, -0.05), '#d8b048'), vc(new THREE.SphereGeometry(0.035, 8, 6).translate(1.2, 1.05, 0.05), '#d8b048')]), furnMat); leaf.position.x = -0.68; door.add(leaf);
-  scene.add(door); H.doorG = door; H.door = door; H.leaf = leaf; H.doorOpen = 0;
-  const db = [0, 0, 0, 0, 0, 0]; { const s = Math.abs(Math.sin(F.rot)) > 0.5; db[0] = dx - (s ? 0.1 : 0.7); db[1] = 0; db[2] = dz - (s ? 0.7 : 0.1); db[3] = dx + (s ? 0.1 : 0.7); db[4] = 2.6; db[5] = dz + (s ? 0.7 : 0.1); } DYN.push(db); H.doorBox = db;
+  // (no front door: an open doorway, so it can never stick shut on you)
   scene.add(g); H.g = g; H.F = F;
 }
 // ----- your own home's controls: the wardrobe, the suit pods, the board, the bed, the TV, the mirror -----
@@ -108,9 +103,12 @@ function buildHomeUI(H) {
   // THE SUIT PODS (along the back wall): one glass pod per hero, wearing your chosen suit. One long screen under them all
   const podMat = new THREE.MeshLambertMaterial({ color: '#a8d8ff', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }), baseMat = new THREE.MeshLambertMaterial({ color: '#2a2e34' });
   const podGeo = mergeGeometries([new THREE.CylinderGeometry(0.25, 0.27, 0.12, 16).translate(0, 0.06, 0), new THREE.CylinderGeometry(0.25, 0.27, 0.12, 16).translate(0, 2.0, 0)]), glassGeo = new THREE.CylinderGeometry(0.235, 0.235, 1.88, 16, 1, true).translate(0, 1.06, 0);
+  // (each pod lit in its hero's colour: a glowing ring at the floor and the top, and a light strip up the back)
+  const podRing = new THREE.TorusGeometry(0.255, 0.012, 6, 24).rotateX(Math.PI/2), podStrip = new THREE.BoxGeometry(0.05, 1.7, 0.01).translate(0, 1.06, 0.228);
   const PODW = 0.54, podA = i => a0 + 3.3 + i*PODW, nPods = HEROES.length;
   HEROES.forEach((Hh, i) => {
     const a = podA(i), b = b1 - 0.4; place(new THREE.Mesh(podGeo, baseMat), a, y0, b, 0); place(new THREE.Mesh(glassGeo, podMat), a, y0, b, 0);
+    { const lm = new THREE.MeshBasicMaterial({ color: Hh.col, toneMapped: false }); place(new THREE.Mesh(podRing, lm), a, y0 + 0.125, b, 0); place(new THREE.Mesh(podRing, lm), a, y0 + 1.995, b, 0); place(new THREE.Mesh(podStrip, lm), a, y0, b, 0); }
     const A = makePlayer(), [px, pz] = F.at(a, b), q = new Q4().setFromAxisAngle(Y_UP, F.rot); A.yaw = F.rot;   // (facing out into the room)
     const P = { head: new V3(px, y0 + 1.42, pz), hq: q, hand: [], handQ: [], grip: [0.5, 0.5], trig: [0.4, 0.4], vel: new V3(), fly: 0 }; const right = new V3(1, 0, 0).applyQuaternion(q), fwd = new V3(0, 0, -1).applyQuaternion(q);
     for (const s of [-1, 1]) { P.hand.push(P.head.clone().addScaledVector(right, s*0.17).addScaledVector(fwd, 0.08).add(new V3(0, -0.92, 0))); P.handQ.push(q.clone().multiply(new Q4().setFromAxisAngle(new V3(1, 0, 0), -1.35))); }
@@ -161,18 +159,11 @@ function homeBoards() {
     const N = NEWS[0] || { t: 'QUIET NIGHT IN CAPE CALLOWAY' }; x.font = '900 46px Nunito, sans-serif'; fitText(x, N.t, W - 80, 46); x.fillText(N.t, 40, HH - 44);
     x.font = '800 30px Nunito, sans-serif'; x.fillStyle = '#c8d8f0'; NEWS.slice(1, 6).forEach((n, i) => { fitText(x, n.t, W - 80, 30, '800 {s}px Nunito, sans-serif'); x.fillText('• ' + n.t, 40, 170 + i*56); }); });
 }
-// ----- the door, and claiming a home -----
+// ----- homes: building them as you come near, and claiming one -----
 function homeTick(dt, at) {
   // build the homes once you're near the row
   for (const H of HOMES) if (!H.built && Math.hypot(H.B.x0 - at.x, H.B.z0 - at.z) < 150) furnish(H);
   for (const H of HOMES) { if (!H.built) continue;
-    // a door opens for its owner standing in front of it (or anyone, if its owner is right there), and for anyone inside who wants out
-    const [dx, dz] = H.F.at(H.F.mid, 0); let open = false;
-    const who = H.n === ME.home || homeAt(at) === H ? at : null; if (who && Math.hypot(who.x - dx, who.z - dz) < 2.6) open = true;
-    for (const p of peers.values()) if (p.home === H.n && p.has && Math.hypot(p.head.x - dx, p.head.z - dz) < 2.6) open = true;
-    if (open && Math.hypot(at.x - dx, at.z - dz) < 4) open = true;
-    H.doorOpen = clamp(H.doorOpen + (open ? dt : -dt)*2.5, 0, 1); H.leaf.rotation.y = -H.doorOpen*1.6; H.doorBox.off = H.doorOpen > 0.6;
-    if (open !== H.wasOpen) { H.wasOpen = open; sfx(open ? 'doorOpen' : 'doorClose', _v.set(dx, 1, dz)); }
     H.g.visible = Math.hypot(H.B.x0 - at.x, H.B.z0 - at.z) < 70;
     if (H.mirror) H.mirror.visible = H.n === ME.home && atHome(at);
   }
@@ -220,7 +211,7 @@ onSuitChange = on => {
 };
 const nearPlayers = (p, r) => { let n = 0; for (const q of peers.values()) if (q.has && q.head.distanceTo(p) < r) n++; return n; };
 function addHeat(k, why) {
-  const was = ME.heat; ME.heat = Math.min(100, ME.heat + k); store('cc_heat', String(Math.round(ME.heat))); watchDirty = true; homeBoards(); sfx('gasp'); notify(why, 'id');
+  const was = ME.heat; ME.heat = Math.min(100, ME.heat + k); store('cc_heat', String(Math.round(ME.heat))); watchDirty = true; homeBoards(); notify(why, 'id');
   PEOPLE.scare?.(HEAD, 8, 2);
   const H = HERO_BY[ME.hero];
   if (was < 50 && ME.heat >= 50) newsItem('RUMOUR: IS ' + H.name + ' SECRETLY SOMEONE FROM CALLOWAY ROW?', 'id');

@@ -241,7 +241,7 @@ function suitGeo(g, rest = null) {
 }
 // ----- painting a suit: one shader for every hero, the hero and their suit's colours are uniforms -----
 // part: 0 the body (and its chest patch), 1 the face, 2 upper arm, 3 forearm, 4 hand. Style: which hero (see SUIT_STYLE); 20: street clothes
-const SUIT_STYLE = { ms: 1, tj: 2, hn: 3, bp: 4, cs: 5, rx: 6, sw: 7, cx: 8, fb: 9, sl: 10 };
+const SUIT_STYLE = { ms: 1, tj: 2, hn: 3, bp: 4, cs: 5, rx: 6, sw: 7, cx: 8, fb: 9, sl: 10, v1: 11, v2: 12 };   // (v1, v2: the villains)
 const SUIT_GLSL = `
 float sSeg(vec2 q, vec2 a, vec2 b, float w0, float w1) { vec2 d = b - a; float h = clamp(dot(q - a, d)/dot(d, d), 0.0, 1.0); return length(q - a - d*h) - mix(w0, w1, h); }
 float sBolt(vec2 q) { return min(sSeg(q, vec2(-0.026, 0.076), vec2(0.008, 0.002), 0.004, 0.015), sSeg(q, vec2(-0.009, 0.010), vec2(0.026, -0.078), 0.015, 0.0)); }
@@ -267,101 +267,128 @@ const SUIT_PAINT = {
     return;
   }
   c = c1;
-  if (s == 1) {   // MILLISECOND: scarlet, a gold bolt through a dark diamond, a lightning belt
-    if (head) { c = c1; } else {
-      float ax = abs(p.x); if (ax > 0.115) c = c1*0.6; if (abs(ax - 0.115) < 0.0018) { c = c3; lit = 0.25; }
-      float zz = abs(fract(ang*1.9) - 0.5)*0.05; if (abs(p.y + 0.505 - zz) < 0.0085) { c = c3; lit = 0.3; }
-      if (front) { float r = (abs(q.x)*1.05 + abs(q.y)*0.82)*0.94; if (r < 0.062) { c = r > 0.056 ? c3 : c2; lit = r > 0.056 ? 0.3 : 0.0; } float b = sBolt(q); if (b < 0.0) { c = mix(c3, vec3(1.0, 0.85, 0.35), 0.4); lit = 0.45; } }
+  if (s == 1) {   // MILLISECOND: teal, white speed slashes running down the sides, two coral chevrons pointing up on the chest; a white crown
+    if (head) { if (p.y > 0.06) c = c2; } else {
+      if (fract((p.y + abs(p.x)*0.8)*7.0) < 0.16 && abs(p.x) > 0.06) c = c2;
+      if (p.y < -0.48) c = c1*0.55; if (abs(p.y + 0.48) < 0.008) { c = c3; lit = 0.3; }
+      if (front) { float ch = 1.0; for (int i = 0; i < 2; i++) { vec2 w = vec2(abs(q.x), q.y + 0.012 - float(i)*0.034); ch = min(ch, sSeg(w, vec2(0.0, 0.022), vec2(0.036, -0.01), 0.007, 0.007)); } if (ch < 0.0) { c = c3; lit = 0.35; } }
     }
-  } else if (s == 2) {   // SKYTHREAD: red over the head, chest and shoulders, blue down the sides; a net of fine dark threads on the red
-    float rd = 1.0; if (!head) { bool side = abs(p.x) > 0.075 + max(0.0, -p.y - 0.36)*0.4 && p.y < -0.2; if (side || p.y < -0.47) rd = 0.0; }
-    c = rd > 0.5 ? c1 : c2;
-    if (rd > 0.5) { vec2 o = head ? vec2(0.0, -0.01) : vec2(0.0, -0.285); vec2 w = vec2(p.x, p.y) - o; float r = length(w) + (front ? 0.0 : 0.04), th = atan(w.x, w.y);
-      float spokes = abs(fract(th*12.0/6.2832) - 0.5)*r*6.2832/12.0, rings = abs(fract(r*28.0 + 0.5*abs(fract(th*12.0/6.2832) - 0.5)) - 0.5)/28.0;
-      if (spokes < 0.0011 || rings < 0.0009) c = c3; }
-    if (front && !head) { vec2 e = q; float st = sStar(e*vec2(1.0, 1.0), 0.03); if (st < 0.0) c = c3; }
-  } else if (s == 3) {   // HIGHNOON: blue, a gold-rimmed shield with a gold sun, a red band and a gold belt at the waist; dark hair
+  } else if (s == 2) {   // SKYTHREAD: violet with charcoal sides, a lime honeycomb over the shoulders, three linked lime rings on the chest
+    if (!head) {
+      if (abs(p.x) > 0.09 || p.y < -0.47) c = c2;
+      if (p.y > -0.22) { vec2 h = vec2(p.x + p.z*0.6, p.y)*34.0; vec2 r = vec2(1.0, 1.732); vec2 a1 = mod(h, r) - r*0.5, b1 = mod(h - r*0.5, r) - r*0.5; vec2 g = dot(a1, a1) < dot(b1, b1) ? a1 : b1; vec2 ag = abs(g); float e = 0.5 - max(dot(ag, vec2(0.5, 0.866)), ag.x); if (e < 0.07) c = mix(c, c3, 0.75); }
+      if (front) { float k = 1.0; for (int i = 0; i < 3; i++) { float an = float(i)*2.0944; k = min(k, abs(length(q - vec2(sin(an), cos(an))*0.017) - 0.02) - 0.0028); } if (k < 0.0) { c = c3; lit = 0.4; } }
+    }
+  } else if (s == 3) {   // HIGHNOON: ivory with copper piping, a copper sunrise (half a sun on a horizon) on the chest; dark hair
     if (head) c = c3; else {
-      if (p.y < -0.49) c = c2; if (abs(p.y + 0.49) < 0.012) { c = vec3(0.95, 0.74, 0.18); lit = 0.15; }
-      if (front) { float sh = sShield(q); if (sh < 0.0) { c = sh > -0.006 ? vec3(0.95, 0.74, 0.18) : c2; lit = sh > -0.006 ? 0.2 : 0.0; float sun = length(q - vec2(0.0, -0.005)); float ray = abs(fract(atan(q.x, q.y - 0.005)*8.0/6.2832) - 0.5); if (sun < 0.018 || (sun < 0.034 && ray < 0.18)) { c = vec3(1.0, 0.78, 0.2); lit = 0.35; } } }
+      if (p.y < -0.46) c = c2; if (abs(p.y + 0.46) < 0.01) c = c2*0.6;
+      if (abs(abs(p.x) - 0.1) < 0.007 && p.y > -0.46) c = c2;
+      if (front) { vec2 v = q - vec2(0.0, -0.015); float r = length(v); bool up = v.y > 0.0;
+        if (up && r < 0.026) { c = c2; lit = 0.25; }
+        float ray = abs(fract(atan(v.x, v.y)*5.0/3.1416 + 0.5) - 0.5); if (up && r > 0.032 && r < 0.052 && ray < 0.13) { c = c2; lit = 0.2; }
+        if (abs(v.y + 0.002) < 0.004 && abs(v.x) < 0.058) c = c2*0.7; }
     }
-  } else if (s == 4) {   // LUMEN: emerald front, black shoulders and sides, a glowing lamp-ring on the chest; dark hair
+  } else if (s == 4) {   // LUMEN: navy, darker sides, a glowing prism on the chest: one white ray goes in, three coloured rays fan out
     if (head) c = c3; else {
-      if (abs(p.x) > 0.1 || p.y > -0.18 || p.y < -0.5) c = c2;
-      if (front && abs(p.x) < 0.1 && p.y > -0.18 && p.y < -0.16) c = c2;
-      if (front) { float r = length(q); if (abs(r - 0.04) < 0.007) { c = c4; lit = 0.9; } if (r < 0.03 && abs(q.x) < 0.006) { c = c4; lit = 0.9; } if (abs(r - 0.052) < 0.003) c = c2; }
+      if (abs(p.x) > 0.1 || p.y < -0.48) c = c2;
+      if (front) { float t = max(abs(q.x)*0.866 + q.y*0.5, -q.y) - 0.014;
+        if (abs(t) < 0.003) { c = c4; lit = 0.9; }
+        if (sSeg(q, vec2(-0.075, 0.03), vec2(-0.008, 0.006), 0.002, 0.002) < 0.0) { c = vec3(0.95); lit = 0.5; }
+        for (int i = 0; i < 3; i++) if (sSeg(q, vec2(0.01, 0.008), vec2(0.075, 0.035 - float(i)*0.03), 0.0015, 0.003) < 0.0) { c = c4; lit = 0.7; } }
     }
-  } else if (s == 5) {   // BRUTEFORCE: no suit at all. Green, with torn purple shorts at the waist
-    c = c1; if (head && p.y > 0.06 && p.z > -0.08) c = c3;
-    if (!head && p.y < -0.46 + 0.018*abs(fract(ang*3.1) - 0.5)*2.0) c = c2;
-    if (!head && abs(p.y + 0.46) < 0.006) c = c2*0.6;
-  } else if (s == 6) {   // REACTOR: crimson plates and gold, seamed like armour, a glowing core in the chest
-    c = c1; if (!head) { if (front && p.y < -0.33 && abs(p.x) < 0.09) c = c2; if (abs(p.x) > 0.105 && p.y > -0.4) c = c2*0.9; }
+  } else if (s == 5) {   // BRUTEFORCE: no suit. Basalt-dark skin split by glowing magma cracks, a dark wrap at the waist
+    float cr = abs(fract((p.x*1.3 + p.y)*9.0 + sin(p.y*40.0 + p.x*25.0)*0.25) - 0.5), cr2 = abs(fract((p.y - p.x*1.1)*7.0 + sin(p.x*33.0 + p.z*20.0)*0.3) - 0.5);
+    if (min(cr, cr2) < 0.03) { c = c4; lit = 0.8; }
+    if (head && p.y > 0.06 && p.z > -0.08) { c = c3; lit = 0.0; }
+    if (!head && p.y < -0.46) { c = c2; lit = 0.0; if (abs(fract(ang*2.0) - 0.5) < 0.05) c = c2*1.8; }
+  } else if (s == 6) {   // REACTOR: navy armour plates with silver shoulders, hexagonal seams, a glowing triangle core pointing down
+    c = c1; if (!head) { if (abs(p.x) > 0.105 && p.y > -0.4) c = c2*0.85; if (front && p.y < -0.33 && abs(p.x) < 0.08) c = c3; }
     if (head && front && p.z < -0.11 && p.y < 0.07) c = c2;
-    float seam = min(abs(fract(p.y*14.0) - 0.5), abs(fract(ang*2.5) - 0.5)*0.6); if (seam < 0.03) c *= 0.55;
-    if (front && !head) { float r = length(q - vec2(0.0, 0.0)); if (r < 0.026) { c = c4; lit = 1.3; } else if (r < 0.034) c = vec3(0.4); }
-  } else if (s == 7) {   // STORMWARDEN: dark armour with two rows of silver discs, a silver helm
-    c = c1; if (head && p.y > 0.03) c = c3; if (head && p.y <= 0.03) c = c2*0.0 + vec3(0.92, 0.78, 0.45);
-    if (!head && front) { vec2 d = vec2(abs(q.x) - 0.055, mod(q.y + 0.2, 0.075) - 0.0375); float r = length(d); if (r < 0.022 && q.y < 0.04 && q.y > -0.2) { c = c3*(0.8 + 0.4*(1.0 - r/0.022)); lit = 0.1; } }
-    if (!head && p.y < -0.48) c = c1*0.6;
-  } else if (s == 8) {   // CINDERSKULL: a black leather jacket, studs and a chain across it; the head is a bare skull
-    if (head) { c = vec3(0.86, 0.82, 0.72); } else {
-      c = c1; if (front && abs(p.x + (p.y + 0.3)*0.15) < 0.006) c = c3;
-      float ch = abs(p.y + 0.28 - p.x*0.9); if (front && ch < 0.012) { c = c3*(0.6 + 0.4*step(0.5, fract(p.x*40.0))); lit = 0.05; }
-      if (p.y > -0.2 && abs(fract(ang*4.0) - 0.5) < 0.06 && abs(p.y + 0.17) < 0.012) c = c3;
+    float hx = abs(fract(ang*2.7 + floor(p.y*14.0)*0.5) - 0.5), hy = abs(fract(p.y*14.0) - 0.5); if (min(hx*1.2, hy) < 0.035) c *= 0.6;
+    if (front && !head) { float t = max(abs(q.x)*0.866 - q.y*0.5, q.y) - 0.016; if (t < 0.0) { c = c4; lit = 1.3; } else if (t < 0.006) c = vec3(0.4); }
+  } else if (s == 7) {   // STORMWARDEN: slate armour, a yellow zigzag band across the chest, the eye of a storm (a yellow spiral) over the heart
+    if (head) { c = p.y > 0.03 ? c1*1.25 : vec3(0.92, 0.78, 0.6); } else {
+      float zz = abs(fract((p.x + p.z)*10.0) - 0.5)*0.04; if (abs(p.y + 0.42 + zz) < 0.008) { c = c2; lit = 0.25; }
+      if (front) { vec2 v = q - vec2(-0.04, 0.025); float r = length(v), th = atan(v.x, v.y); if (r < 0.034 && fract(r*110.0 - th/6.2832) < 0.32) { c = c2; lit = 0.35; } }
+      if (p.y < -0.48) c = c1*0.6;
     }
-  } else if (s == 9) {   // FERALBLADE: amber, a dark mask that sweeps up into points, dark stripes slashing down the sides
-    c = c1; if (head) { if (p.y > 0.0 && abs(p.x) < 0.12 && front) c = c2; } else {
-      if (abs(p.x) > 0.07 && p.y > -0.47) { float stp = fract((p.y + abs(p.x)*0.8)*16.0); if (stp < 0.35 && abs(p.x) > 0.09) c = c2; else c = c1; }
-      if (p.y < -0.47) c = c2; if (abs(p.y + 0.47) < 0.012) c = c3;
-      if (front) { float r = sDiamond(q - vec2(0.0, -0.17), vec2(0.03, 0.022)); if (r < 0.0) c = c3; }
+  } else if (s == 8) {   // CINDERSKULL: a charcoal coat, ember seams down the sides, a glowing flame outline on the chest; an ember-cracked hood
+    if (head) { c = c2*0.5; if (abs(fract((p.x + p.y*0.7)*14.0) - 0.5) < 0.03) { c = c4; lit = 0.6; } } else {
+      c = c1; if (front && abs(p.x) < 0.006) c = c3*0.5;
+      if (abs(abs(p.x) - 0.11) < 0.004) { c = c4; lit = 0.6; }
+      if (p.y < -0.48) c = c2;
+      if (front) { vec2 v = q - vec2(-0.05, 0.015); float d = v.y < 0.0 ? length(v) - 0.018 : abs(v.x + sin(v.y*90.0)*0.003) - 0.018*(1.0 - v.y/0.05); if (v.y > 0.05) d = 1.0; if (abs(d) < 0.003) { c = c4; lit = 0.9; } else if (d < -0.009) { c = c4*0.7; lit = 0.5; } }
     }
-  } else if (s == 10) {   // SIGHTLINE: navy, gold straps over the shoulders, a gold belt with a round buckle
-    c = c1; if (!head) { if (abs(abs(p.x) - 0.06) < 0.012 && p.y > -0.47) c = c3; if (abs(p.y + 0.47) < 0.014) c = c3; if (front) { float r = length(p.xy - vec2(0.0, -0.47)); if (r < 0.026) { c = c3*0.7; if (abs(p.y + 0.47) < 0.004 && abs(p.x) < 0.016) { c = c4; lit = 0.8; } } } }
+  } else if (s == 9) {   // FERALBLADE: forest green, bone-white trunks, three bone-white claw slashes torn across the chest
+    if (!head) {
+      if (abs(p.x) > 0.1) c = c1*0.7;
+      if (p.y < -0.46) c = c2*0.8; if (abs(p.y + 0.46) < 0.01) c = c3;
+      if (front) for (int i = 0; i < 3; i++) { float o = float(i - 1)*0.028; float d = sSeg(q, vec2(-0.05 + o, 0.05), vec2(0.03 + o, -0.06), 0.002, 0.007); if (d < 0.0) c = c2; else if (d < 0.003) c = c3; }
+    }
+  } else if (s == 10) {   // SIGHTLINE: white, a charcoal sash from shoulder to hip, a rose target reticle on the chest
+    if (!head) {
+      if (front && abs(p.x*0.8 + p.y + 0.3) < 0.035) c = c2; if (abs(p.y + 0.47) < 0.014) c = c2; if (p.y < -0.48) c = c2*1.5;
+      if (front) { vec2 v = q - vec2(0.05, 0.03); float r = length(v); bool gap = abs(v.x) < 0.004 || abs(v.y) < 0.004; if ((abs(r - 0.022) < 0.0035 && !gap) || r < 0.005) { c = c3; lit = 0.5; } if ((abs(v.x) < 0.002 || abs(v.y) < 0.002) && r > 0.011 && r < 0.032) c = c3; }
+    }
+  } else if (s == 11) {   // VILLAIN ARMOUR: heavy dark plates, glowing chevrons pointing down the chest, spiked trim
+    if (!head) { if (abs(p.x) > 0.1) c = c2; float ch = abs(abs(p.x)*0.9 - (q.y + 0.04) - fract(q.y*9.0)*0.0); if (front) { for (int i = 0; i < 3; i++) { float d = abs(abs(q.x)*0.8 + q.y - 0.05 + float(i)*0.035); if (d < 0.006 && abs(q.x) < 0.07) { c = c4; lit = 0.9; } } }
+      if (p.y < -0.46) c = c3*0.6; if (abs(p.y + 0.46) < 0.01) c = c3; }
+    else { c = c2; if (p.y > 0.05 && abs(fract(atan(p.x, p.z)*1.6) - 0.5) < 0.12) c = c3; }
+  } else if (s == 12) {   // VILLAIN COAT: a long dark hooded coat, a glowing eye-sigil on the chest, glowing hems
+    if (head) c = c2; else {
+      if (front && abs(p.x) < 0.035 + max(0.0, -p.y - 0.3)*0.3) c = c3;
+      if (front) { vec2 v = q - vec2(0.0, 0.02); float e = length(vec2(v.x*0.6, v.y*1.4)); if (abs(e - 0.02) < 0.003) { c = c4; lit = 1.0; } if (length(v) < 0.007) { c = c4; lit = 1.2; } }
+      if (abs(p.y + 0.52) < 0.006) { c = c4; lit = 0.7; }
+    }
   }`,
   face: `
   vec3 sk = c; float ey = p.y - 0.015, ex = abs(p.x) - 0.045; c = sk;
-  if (s == 1) { if (p.y > -0.035) c = c1; }                                                                                      // a cowl to the nose
-  else if (s == 2) { c = c1; float e = length(vec2(ex*0.9 - ey*0.25, ey*1.3)); if (e < 0.034) c = e > 0.028 ? c3 : vec3(0.95); }  // a full mask, big white eyes
-  else if (s == 4) { if (abs(ey) < 0.028 && abs(p.x) < 0.11) c = c1; if (length(vec2(ex, ey)) < 0.014) { c = c4; lit = 1.0; } }    // a mask across the eyes, glowing white
-  else if (s == 5) { c = sk*vec3(0.55, 1.05, 0.5) + c1*0.25; }                                                                  // green skin
-  else if (s == 6) { c = c2; float slit = max(abs(ey) - 0.006, ex*ex - 0.0004); if (abs(ey) < 0.007 && abs(ex) < 0.02) { c = c4; lit = 1.2; } if (abs(p.y + 0.06) < 0.003 && abs(p.x) < 0.03) c = c2*0.4; }   // a gold faceplate, glowing slits
-  else if (s == 8) { c = vec3(0.86, 0.82, 0.72); float e = length(vec2(ex, ey + 0.005)); if (e < 0.026) { c = vec3(0.02); if (e < 0.01) { c = c4; lit = 1.5; } } if (abs(p.x) < 0.012 && p.y < -0.015 && p.y > -0.04) c = vec3(0.05); if (p.y < -0.055 && p.y > -0.08 && fract(p.x*90.0) < 0.2) c = vec3(0.1); }   // a skull
-  else if (s == 9) { if (p.y > -0.03) { c = c2; float e = length(vec2(ex*0.8, ey*1.6)); if (e < 0.02) c = vec3(0.95); } }      // a dark mask, white eyes
-  else if (s == 10) { if (p.y > 0.04) c = c1; }                                                                                  // a cowl (the visor sits over the eyes)
+  if (s == 1) { if (p.y > -0.01) c = c1; if (abs(ey) < 0.012 && abs(p.x) < 0.095) c = c2; }                                    // a teal cowl, a white goggle band
+  else if (s == 2) { c = c1; float sx = sign(p.x); if (abs(ex) < 0.024 && abs(ey - ex*0.35) < 0.008) { c = c3; lit = 0.6; } }     // a full mask, narrow slanted lime lenses
+  else if (s == 4) { if (abs(ey) < 0.022 - abs(p.x)*0.08 && abs(p.x) < 0.1) c = c2; if (length(vec2(ex, ey)) < 0.012) { c = c4; lit = 1.0; } }   // an angular mask, glowing eyes
+  else if (s == 5) { c = sk*0.3 + c1*0.6; if (length(vec2(ex, ey)) < 0.008) { c = c4; lit = 1.0; } }                              // basalt skin, ember eyes
+  else if (s == 6) { c = c1; if (abs(ey) < 0.008 && abs(p.x) < 0.07) { c = c4; lit = 1.2; } if (p.y < -0.05 && abs(p.x) < 0.03 && fract(p.x*80.0) < 0.3) c = c1*0.4; }   // a faceplate with one wide visor
+  else if (s == 8) { c = vec3(0.06); if (abs(fract((p.x*1.4 - p.y)*18.0) - 0.5) < 0.04) { c = c4*0.8; lit = 0.6; } if (length(vec2(ex, ey)) < 0.012) { c = c4; lit = 1.5; } }   // an obsidian mask, ember cracks
+  else if (s == 9) { if (p.y > -0.02 && p.y < 0.075) { c = c1; float e = length(vec2(ex*0.9, ey*1.8)); if (e < 0.018) c = c2; } }   // a green band mask
+  else if (s == 10) { if (p.y > 0.04) c = c1; }                                                                                  // a cowl (the goggles sit over the eyes)
+  else if (s == 11) { c = c2; if (abs(ey) < 0.007 && abs(ex) < 0.022) { c = c4; lit = 1.3; } if (p.y < -0.04 && abs(p.x) < 0.04 && fract(p.x*70.0) < 0.35) c = c3*0.7; }   // a villain's helm: glowing eye slits, a grille
+  else if (s == 12) { c = c2*0.5; if (length(vec2(ex, ey)) < 0.009) { c = c4; lit = 1.4; } }                                     // a face lost in the hood, eyes glowing
   else if (s == 20) { a = 0.0; }`,
   up: `
   c = c1;
   if (s == 20) { if (uTop > 6.5) a = 0.0; if (uTop > 4.5 && uTop < 5.5 && abs(fract(atan(p.x, p.z)/6.2832 + 0.25) - 0.5) < 0.05) c = c3; if (uTop > 0.5 && uTop < 1.5 && p.y > 0.4) a = 0.0; return; }
-  if (s == 1) { if (abs(p.y - 0.1) < 0.008) { c = c3; lit = 0.25; } }
+  if (s == 1) { if (fract(p.y*3.0 + atan(p.x, p.z)*0.3) < 0.15) c = c2; }
   else if (s == 2) { if (p.z > 0.02) c = c2; }
-  else if (s == 4 || s == 10) { c = s == 4 ? c2 : c1; }
-  else if (s == 6) { c = p.y < 0.5 ? c2 : c1; if (abs(fract(p.y*5.0) - 0.5) < 0.04) c *= 0.55; }
-  else if (s == 7) { c = vec3(0.45, 0.47, 0.5)*(0.8 + 0.3*step(0.5, fract(p.y*30.0 + step(0.5, fract(atan(p.x, p.z)*3.0))*0.5))); }
-  else if (s == 9) { c = c2; if (abs(p.x) > 0.03 && fract(p.y*6.0) < 0.3) c = c1; }`,
+  else if (s == 3) { if (p.y < 0.12) c = c2; }
+  else if (s == 4) c = c2;
+  else if (s == 5) { float cr = abs(fract((p.x*1.3 + p.y)*9.0 + sin(p.y*40.0)*0.25) - 0.5); if (cr < 0.03) { c = c4; lit = 0.8; } }
+  else if (s == 6) { c = p.y < 0.4 ? c2 : c1; if (abs(fract(p.y*5.0) - 0.5) < 0.04) c *= 0.55; }
+  else if (s == 7) { if (abs(p.y - 0.5) < 0.03) { c = c2; lit = 0.2; } }
+  else if (s == 9) c = c1*0.85;
+  else if (s == 10) { if (p.y < 0.15) c = c2; }`,
   fore: `
   c = c1;
   if (s == 20) { if (uTop > 6.5 || uTop > 0.5 && uTop < 1.5) a = 0.0; if (p.y > 0.86) c = c1*0.7; return; }
-  if (s == 1) { float zz = abs(fract(atan(p.x, p.z)*1.6) - 0.5)*0.12; if (p.y > 0.6 - zz) c = c1*0.5; if (abs(p.y - 0.6 + zz) < 0.02) { c = c3; lit = 0.35; } }
-  else if (s == 2) { if (p.z > 0.02) c = c2; }
-  else if (s == 3) { if (p.y > 0.85) c = c2; }
-  else if (s == 4) { c = p.y > 0.55 ? vec3(0.95) : c1; }
+  if (s == 1) { if (p.y > 0.65) c = c2; if (abs(p.y - 0.65) < 0.02) { c = c3; lit = 0.35; } }
+  else if (s == 2) { if (p.z > 0.02) c = c2; if (abs(p.y - 0.85) < 0.015) { c = c3; lit = 0.3; } }
+  else if (s == 3) { if (p.y > 0.8) c = c2; }
+  else if (s == 4) { c = p.y > 0.6 ? c2 : c1; if (abs(p.y - 0.6) < 0.018) { c = c4; lit = 0.9; } }
+  else if (s == 5) { float cr = abs(fract((p.x*1.3 + p.y)*9.0 + sin(p.y*40.0)*0.25) - 0.5); if (cr < 0.03) { c = c4; lit = 0.8; } }
   else if (s == 6) { c = c1; if (p.y > 0.6) c = c2; if (abs(fract(p.y*5.0) - 0.5) < 0.04) c *= 0.55; }
-  else if (s == 7) { c = c1*0.7; if (abs(p.y - 0.6) < 0.03) c = c3; }
-  else if (s == 8) { c = c1; if (abs(p.y - 0.82) < 0.025) c = c3; }
-  else if (s == 9) { c = c1; if (p.y > 0.7) c = c2; }
-  else if (s == 10) { if (p.y > 0.6) c = c3; }`,
+  else if (s == 7) { c = c1*0.8; if (abs(p.y - 0.6) < 0.03) c = c2; }
+  else if (s == 8) { c = c1; if (abs(p.y - 0.82) < 0.02) { c = c4; lit = 0.6; } }
+  else if (s == 9) { c = c1; if (p.y > 0.7) c = c2*0.8; }
+  else if (s == 10) { if (p.y > 0.6) c = c2; }`,
   hand: `
   c = c1;
   if (s == 20) { a = 0.0; return; }
-  if (s == 1) { c = c1*0.55; if (p.y > 0.014 && p.y < 0.02) { c = c3; lit = 0.35; } }
+  if (s == 1 || s == 2 || s == 4 || s == 10) c = c2;
   else if (s == 3) c = c1;
-  else if (s == 4) c = vec3(0.95);
-  else if (s == 5) c = c1;
-  else if (s == 6) { c = c1; if (length(vec2(p.x*float(1), p.z) - vec2(0.0, 0.0)) < 0.018 && p.y < -0.0 && p.y > -0.05 && abs(p.x) > 0.01) { c = c4; lit = 1.0; } }
-  else if (s == 7 || s == 8) c = c1*0.35 + vec3(0.03);
-  else if (s == 9) c = c2;
-  else if (s == 10) c = c3;`,
+  else if (s == 5) c = c1*0.9;
+  else if (s == 6) { c = c2; if (length(vec2(p.x*float(1), p.z) - vec2(0.0, 0.0)) < 0.018 && p.y < -0.0 && p.y > -0.05 && abs(p.x) > 0.01) { c = c4; lit = 1.0; } }
+  else if (s == 7) c = c1*0.5;
+  else if (s == 8) c = vec3(0.08);
+  else if (s == 9) c = c1*0.7;`,
 };
 function suitMat(part, U) {
   const name = ['body', 'face', 'up', 'fore', 'hand'][part];
@@ -381,14 +408,14 @@ function suitMat(part, U) {
 function suitUniforms() { return { uFur: { value: FUR_TEX }, uS: { value: 1 }, uTop: { value: 0 }, uT: { value: 0 }, uInfl: { value: 0 }, uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() }, uC3: { value: new THREE.Color() }, uC4: { value: new THREE.Color() } }; }
 // ----- accessories: small things worn on the head, the body or the hands (built once, shared) -----
 const ACC = (() => {
-  const fin = (() => { const s = new THREE.Shape(); [[0, -0.02], [0.062, 0.0], [0.056, 0.016], [0.15, 0.062], [0.04, 0.034], [0.046, 0.02], [0, 0.016]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 }).translate(0, 0, -0.003); })();
+  const fin0 = (() => { const s = new THREE.Shape(); [[0, -0.02], [0.062, 0.0], [0.056, 0.016], [0.15, 0.062], [0.04, 0.034], [0.046, 0.02], [0, 0.016]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 }).translate(0, 0, -0.003); })();
   const wing = (() => { const s = new THREE.Shape(); [[0, 0], [0.05, 0.02], [0.11, 0.09], [0.07, 0.07], [0.09, 0.11], [0.04, 0.07], [0.05, 0.1], [0.0, 0.05]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: false }).translate(0, 0, -0.003); })();
   const ear = (() => { const s = new THREE.Shape(); [[0, 0], [0.04, 0.0], [0.11, 0.12], [0.02, 0.05]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: false }).translate(0, 0, -0.006); })();
   const blade = new THREE.BoxGeometry(0.006, 0.17, 0.014).translate(0, -0.085, 0); { const P = blade.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) < -0.16) { P.setZ(i, P.getZ(i)*0.1); } }
   const claws = mergeGeometries([-0.02, 0, 0.02].map(z => blade.clone().translate(0, -0.12, z)));
-  return { fin, wing, ear, claws,
-    visor: new THREE.TorusGeometry(0.14, 0.022, 6, 24, Math.PI*0.75).rotateX(Math.PI/2).rotateY(Math.PI*0.125 + Math.PI/2).scale(1, 0.9, 1.05),
-    spike: new THREE.ConeGeometry(0.018, 0.07, 5), ring: new THREE.TorusGeometry(0.019, 0.006, 6, 14),
+  return { claws,
+    goggles: mergeGeometries([-1, 1].map(s => new THREE.CylinderGeometry(0.027, 0.03, 0.02, 16).rotateX(Math.PI/2).translate(s*0.047, 0, 0).toNonIndexed())),
+    crest: new THREE.BoxGeometry(0.02, 0.035, 0.24).toNonIndexed(), gem: new THREE.OctahedronGeometry(0.014).scale(1, 1.6, 1),
     cap: mergeGeometries([new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI*2, 0, Math.PI*0.42).toNonIndexed(), new THREE.CylinderGeometry(0.15, 0.15, 0.008, 16, 1, false, Math.PI*0.75, Math.PI*0.5).translate(0, 0.02, 0).scale(1, 1, 1.35).toNonIndexed()]),
     beanie: new THREE.SphereGeometry(0.152, 14, 8, 0, Math.PI*2, 0, Math.PI*0.5).scale(1, 1.08, 1),
     phones: mergeGeometries([new THREE.TorusGeometry(0.155, 0.012, 6, 20, Math.PI).toNonIndexed(), ...[-1, 1].map(s => new THREE.CylinderGeometry(0.04, 0.04, 0.03, 12).rotateZ(Math.PI/2).translate(s*0.15, 0, 0).toNonIndexed())]),
@@ -471,12 +498,9 @@ function dressPlayer(G, L, force) {
   M.accA.color.set(L.c3 || '#ddd'); M.accA.emissive?.set?.('#000'); M.accB.color.set(L.c2 || '#444'); M.glow.color.set(L.c4 || '#ff3040');
   const put = (geo, mat, g, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.setScalar(s); g.add(o); return o; };
   if (L.suit) {
-    if (L.hero === 'ms') for (const s of [-1, 1]) for (const k of [0, 1]) put(ACC.fin, M.accA, G.headG, s*0.148 + 0.003, 0.05 - k*0.05, -0.01, 0, -Math.PI/2, 0, k ? 0.75 : 1);
-    if (L.hero === 'sw') for (const s of [-1, 1]) put(ACC.wing, M.accA, G.headG, s*0.145, 0.05, 0.0, 0, -Math.PI/2, 0, 1.15);
-    if (L.hero === 'fb') for (const s of [-1, 1]) put(ACC.ear, M.accB, G.headG, s*0.1, 0.07, -0.04, 0, -Math.PI/2, 0, 1);
-    if (L.hero === 'sl') put(ACC.visor, M.glow, G.headG, 0, 0.015, -0.008);
-    if (L.hero === 'cx') for (const s of [-1, 1]) for (const k of [0, 1, 2]) { const o = put(ACC.spike, M.accA, G.accBody, s*(0.13 + k*0.012), -0.17 - k*0.01, -0.02 + k*0.04); o.rotation.z = -s*1.0; }
-    if (L.hero === 'bp') { const r = put(ACC.ring, M.glow, G.hands[1], 0.0, -0.058, -0.025, Math.PI/2, 0, 0); r.userData.acc = 1; }
+    if (L.hero === 'sl') put(ACC.goggles, M.glow, G.headG, 0, 0.015, -0.162);                                   // twin round goggles
+    if (L.hero === 'sw') put(ACC.crest, M.accB, G.headG, 0, 0.13, 0.0);                                        // a low storm-fin crest along the helm
+    if (L.hero === 'bp') for (const i of [0, 1]) { const r = put(ACC.gem, M.glow, G.hands[i], (i ? 1 : -1)*0.026, 0.0, 0.0); r.userData.acc = 1; }   // a light crystal on the back of each wrist
   } else {
     if (L.hat) { const o = put(ACC[L.hat], M.accB, G.headG, 0, L.hat === 'phones' ? 0.02 : L.hat === 'bucket' ? 0.1 : 0.04, L.hat === 'phones' ? 0.01 : 0.01); M.accB.color.set(L.hatC || '#333'); }
     if (L.glasses) put(ACC[L.glasses], L.glasses === 'shades' ? M.glow : M.accA, G.headG, 0, 0.015, -0.168);
@@ -515,7 +539,7 @@ function posePlayer(G, P, dt) {
   G.wq[BI.chest].copy(R.quaternion); G.wq[BI.hips].copy(R.quaternion); G.wp[BI.chest].set(0, -0.33*G.k, 0.0).applyQuaternion(R.quaternion).add(P.head);
   if (G.cape && G.cape.mesh.visible) capeTick(G, dt);
   // the claws come out with the grip (FERALBLADE)
-  const clawsOn = !!(G.look?.suit && G.look.hero === 'fb' && P.claws); for (const i of [0, 1]) G.claws[i].visible = clawsOn && (P.grip?.[i] || 0) > 0.5;
+  const clawsOn = !!(G.look?.suit && G.look.hero === 'fb' && P.claws); for (const i of [0, 1]) G.claws[i].visible = clawsOn && (P.grip?.[i] || 0) > 0.5 && (P.trig?.[i] || 0) > 0.5;
 }
 // what can be seen: the body (head, body, cape, things worn) and the limbs (arms and hands)
 function showPlayer(G, body, limbs) {

@@ -1,4 +1,4 @@
-CAPE CALLOWAY - CREDITS
+METAHUMAN - CREDITS
 
 PLAYER MODEL (player.glb)
   "gorilla tag fangame player model (comes w rig)" by DioxideJrs - CC Attribution 4.0
@@ -52,4 +52,4 @@ CODE
   Arm movement: a JavaScript port of GorillaLocomotion by Another-Axiom - MIT License
                  https://github.com/Another-Axiom/GorillaLocomotion
 
-All heroes, names, suits and symbols in Cape Calloway are original to this game.
+All heroes, names, suits and symbols in METAHUMAN are original to this game.

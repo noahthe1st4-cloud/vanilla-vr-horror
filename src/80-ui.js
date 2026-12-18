@@ -1,6 +1,6 @@
 // =====================================================================================================================
-// ---------- no pop-ups, no HUD. You've got a watch on your left wrist, and a phone: raise your wrist and look at it and the phone
-// comes up above it. Tap it with your right index finger. On a computer: TAB takes the phone out, click to tap ----------
+// ---------- no pop-ups, no HUD. You've got a phone in a holster on your right hip: grab it (squeeze the grip by your hip) and it's in
+// your hand. Tap it with your other forefinger. On a computer: TAB takes the phone out, click to tap ----------
 // =====================================================================================================================
 const INBOX = [];
 let onNotify = null;
@@ -27,15 +27,15 @@ function panelHit(P, x, y) { for (const s of P.spots) if (x >= s.x && x <= s.x +
 // finger comes in from the front and touches the glass. Brushing past, or reaching through from behind, does nothing; to press again,
 // lift your finger off first.
 const DOT_GEO = new THREE.RingGeometry(0.0028, 0.0048, 20), DOT_MAT = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, fog: false, transparent: true, opacity: 0.9, depthTest: false });
-function panelTick(P, dt) {
+function panelTick(P, dt, ti = 1) {
   P.cool -= dt; if (!P.dot) { P.dot = new THREE.Mesh(DOT_GEO, DOT_MAT); P.dot.renderOrder = 10; P.g.add(P.dot); P.lastZ = 1; P.armed = true; }
-  P.dot.visible = false; if (!P.g.visible || mode !== 'vr' || !hands[1].ctrl) { P.lastZ = 1; return; }
-  _pm.copy(P.face.matrixWorld).invert(); _pl.copy(tipW[1]).applyMatrix4(_pm);
-  const inside = Math.abs(_pl.x) < P.w/2 && Math.abs(_pl.y) < P.h/2, z = _pl.z;
+  P.dot.visible = false; if (!P.g.visible || mode !== 'vr' || !hands[ti].ctrl) { P.lastZ = 1; return; }
+  _pm.copy(P.face.matrixWorld).invert(); _pl.copy(tipW[ti]).applyMatrix4(_pm); const k = P.g.scale.x;
+  const inside = Math.abs(_pl.x) < P.w/2 && Math.abs(_pl.y) < P.h/2, z = _pl.z*k;
   if (!inside || z > 0.015) P.armed = true;                                   // (lifted off: ready to press again)
-  if (inside && z < 0.06 && z > -0.03) { P.dot.visible = true; P.dot.position.set(_pl.x, _pl.y, 0.0015); P.dot.scale.setScalar(z > 0 ? 1 + z*25 : 1); }
+  if (inside && z < 0.06 && z > -0.03) { P.dot.visible = true; P.dot.position.set(_pl.x, _pl.y, 0.0015); P.dot.scale.setScalar((z > 0 ? 1 + z*25 : 1)/k); }
   if (inside && P.armed && P.cool <= 0 && z < 0.004 && z > -0.03 && P.lastZ >= 0.004) {
-    P.armed = false; P.cool = 0.25; pulse(hands[1], 0.5, 25); panelHit(P, (_pl.x/P.w + 0.5)*P.W, (0.5 - _pl.y/P.h)*P.H); }
+    P.armed = false; P.cool = 0.25; pulse(hands[ti], 0.5, 25); panelHit(P, (_pl.x/P.w + 0.5)*P.W, (0.5 - _pl.y/P.h)*P.H); }
   P.lastZ = z;
 }
 // a click on a computer: what's under the crosshair
@@ -56,7 +56,7 @@ function wrapText(P, t, x, y, w, size, col, lh = 1.25, maxL = 6) { const X = P.x
 // =====================================================================================================================
 const PHONE = makePanel(0.13, 0.24, 520);
 PHONE.app = 'HOME'; PHONE.zoom = 0; PHONE.open = false; PHONE.t = 0; PHONE.scroll = 0; PHONE.code = '';
-const APPS = [['DISPATCH', '#d83a2a', '🚨'], ['MAP', '#2a8a5a', '🗺'], ['HERO', '#2a5ad8', '🦸'], ['NEWS', '#c8a020', '📰'], ['MESSAGES', '#7a3ad8', '💬'], ['ROOM', '#2a9ab8', '👥'], ['SETTINGS', '#5a5a6a', '⚙'], ['HOME', '#8a5a3a', '🏠']];
+const APPS = [['DISPATCH', '#d83a2a', '🚨'], ['MAP', '#2a8a5a', '🗺'], ['HERO', '#2a5ad8', '🦸'], ['NEWS', '#c8a020', '📰'], ['MESSAGES', '#7a3ad8', '💬'], ['ROOM', '#2a9ab8', '👥'], ['SETTINGS', '#5a5a6a', '⚙'], ['HOME', '#8a5a3a', '🏠'], ['MISSIONS', '#c86a2a', '⭐']];
 let WAYPOINT = null;
 function drawPhone() {
   const P = PHONE, X = P.x, W = P.W, H = P.H; P.spots = []; P.dirty = false;
@@ -64,6 +64,7 @@ function drawPhone() {
   const g = X.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1c2440'); g.addColorStop(1, '#0d1018'); X.fillStyle = g; X.fillRect(0, 0, W, H);
   // the status bar
   const d = new Date(); pText(P, d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0'), 30, 30, 26, '#cfd8ff');
+  pText(P, '♥ ' + Math.round(ME.hp), 150, 30, 26, ME.hp > 35 ? '#7aff9a' : '#ff6a5a');
   pText(P, (roomName || 'OFFLINE') + ' · ' + (peers.size + 1) + '/' + MAX_PLAYERS, W - 30, 30, 22, '#cfd8ff', 'right', 300);
   const app = P.app;
   if (app !== 'HOME') { pBtn(P, 16, 58, 110, 56, '◀', () => { P.app = 'HOME'; P.scroll = 0; }, { bg: '#2a3050' }); pText(P, app, W/2 + 40, 86, 40, '#fff', 'center', W - 200, '{s}px Bangers, Impact, sans-serif'); }
@@ -80,12 +81,19 @@ function drawPhone() {
   }
   if (app === 'DISPATCH') {
     const L = EMS.list.filter(e => !e.done).sort((a, b) => a.p.distanceTo(HEAD) - b.p.distanceTo(HEAD));
-    if (!L.length) wrapText(P, 'All quiet in Cape Calloway. Emergencies come up all the time; this buzzes when one does.', 30, y0 + 40, W - 60, 28, '#cfd8ff');
+    if (!L.length) wrapText(P, 'All quiet in the city. Emergencies come up all the time; this buzzes when one does.', 30, y0 + 40, W - 60, 28, '#cfd8ff');
     L.slice(0, 5).forEach((e, i) => { const y = y0 + 10 + i*150, d = Math.round(e.p.distanceTo(HEAD)), on = WAYPOINT === e;
       X.fillStyle = on ? '#4a1a1a' : '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, 136, 20); X.fill();
       pText(P, e.title, 40, y + 32, 34, '#ff7a6a', 'left', W - 200, '{s}px Bangers, Impact, sans-serif'); pText(P, d + ' m', W - 40, y + 32, 26, '#fff', 'right');
       pText(P, e.where, 40, y + 72, 22, '#cfd8ff', 'left', W - 80);
       pBtn(P, 40, y + 92, W - 80, 36, on ? 'GUIDING YOU THERE ✓' : 'SHOW ME THE WAY', () => { WAYPOINT = on ? null : e; }, { bg: on ? '#2a8a4a' : '#3a4a8a', size: 22, r: 14 }); });
+  }
+  if (app === 'MISSIONS') {
+    pText(P, 'Finish one for renown; a new one takes its place.', 30, y0 + 20, 22, '#9aa6d0', 'left', W - 60);
+    MISSIONS.forEach((m, i) => { const y = y0 + 50 + i*170, done = m.p >= m.n; X.fillStyle = done ? '#1a4a2a' : '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, 150, 22); X.fill();
+      pText(P, (done ? '✓ ' : '') + m.t.toUpperCase(), 40, y + 36, 32, done ? '#7aff9a' : '#ffd040', 'left', W - 80, '{s}px Bangers, Impact, sans-serif');
+      X.fillStyle = '#ffffff22'; X.fillRect(40, y + 74, W - 80, 22); X.fillStyle = done ? '#3ad06a' : '#ffb020'; X.fillRect(40, y + 74, (W - 80)*Math.min(1, m.p/m.n), 22);
+      pText(P, m.p + ' / ' + m.n + '   ·   +' + m.xp + ' RENOWN', 40, y + 124, 24, '#cfd8ff', 'left', W - 80); });
   }
   if (app === 'MAP') {
     const mx = 20, my = y0, mw = W - 40, mh = H - y0 - 30, cx = HEAD.x, cz = HEAD.z, S = 0.55 + PHONE.zoom*0.5, X0 = mx + mw/2, Z0 = my + mh/2;
@@ -138,131 +146,53 @@ function drawPhone() {
     row('TIME OF DAY', timeMode.toUpperCase(), () => { timeMode = timeMode === 'live' ? 'day' : timeMode === 'day' ? 'night' : 'live'; store('cc_time', timeMode); forceShadow(); });
     row('NAME', myName, () => { myName = NAMES[(NAMES.indexOf(myName) + 1) % NAMES.length] || NAMES[0]; store('cc_name', myName); netProfile?.(); });
     row('GO HOME', 'TOUCH TWICE', () => goHomeAsk());
-    pText(P, 'CAPE CALLOWAY ' + BUILD, W/2, H - 30, 20, '#6a7090', 'center');
+    pText(P, 'METAHUMAN ' + BUILD, W/2, H - 30, 20, '#6a7090', 'center');
   }
   P.tex.needsUpdate = true;
 }
 // going home is two taps (so you don't by accident)
 let homeArm = 0; function goHomeAsk() { if (performance.now() < homeArm) { homeArm = 0; goHome(); notify('You went home.', 'home'); } else { homeArm = performance.now() + 2500; notify('Touch GO HOME again to go home.', 'home'); } }
-// ----- holding it: raise your left wrist and look at it -----
-const _hp = new V3(), _hd = new V3();
-function phoneTick(dt) {
-  let want = false;
-  if (mode === 'vr' && hands[0].ctrl) { headWorld(_hp); _hd.copy(hands[0].pos).sub(_hp); const d = _hd.length(); lookDir(tB); want = d < 0.55 && d > 0.15 && _hd.normalize().dot(tB) > 0.82 && hands[0].pos.y > _hp.y - 0.5 && !PW.fly && !PW.glide; }
-  else if (mode === 'desk') want = PHONE.deskOpen;
-  PHONE.t = want ? Math.min(1, PHONE.t + dt*4) : Math.max(0, PHONE.t - dt*6);
-  const show = PHONE.t > 0.6 || (PHONE.open && PHONE.t > 0.2); if (show !== PHONE.open) { PHONE.open = show; if (show) { sfx('select'); PHONE.dirty = true; } }
-  PHONE.g.visible = PHONE.open;
-  if (PHONE.open) {
-    headWorld(_hp);
-    if (mode === 'vr') { PHONE.g.position.copy(hands[0].pos).add(_v.set(0, 0.16, 0)); _v.copy(_hp).sub(PHONE.g.position).normalize(); PHONE.g.position.addScaledVector(_v, 0.03); PHONE.g.lookAt(_hp); }
-    else { PHONE.g.position.set(0, -0.02, -0.38).applyMatrix4(camera.matrixWorld); PHONE.g.quaternion.copy(camera.getWorldQuaternion(_q)); }
-    PHONE.redrawT = (PHONE.redrawT || 0) - dt; if (PHONE.dirty || phoneDirty || PHONE.redrawT <= 0) { phoneDirty = false; PHONE.redrawT = PHONE.app === 'MAP' ? 0.15 : 1; drawPhone(); }
-    panelTick(PHONE, dt);
+// ----- the phone lives in a holster on your right hip. Reach down and squeeze the grip by your hip (either hand) to pull it out; it stays
+// in that hand wherever it goes. Tap it with your other hand's forefinger. Let go of the grip and it goes back on your hip.
+// (While a hand holds the phone, that hand's grip and trigger do nothing else: no powers go off by accident) -----
+const _hp = new V3(), _hd = new V3(), HIP = new V3(), _hf = new V3(), _hr = new V3(), _hm = new THREE.Matrix4();
+PHONE.held = -1; PHONE.rawPrev = [0, 0];
+const PHONE_HIP_K = 0.55, PHONE_HAND_K = 0.8;   // (smaller in the holster, phone-sized in your hand)
+function hipSpot(out) {   // your right hip, from where your head is and which way you face
+  headWorld(_hp); lookDir(_hf); _hf.y = 0; if (_hf.lengthSq() < 1e-4) _hf.set(0, 0, -1); _hf.normalize(); _hr.set(-_hf.z, 0, _hf.x);
+  return out.copy(_hp).setY(_hp.y - 0.62).addScaledVector(_hr, 0.2).addScaledVector(_hf, 0.03);
+}
+onTick(5, () => {   // (before the powers look at your hands)
+  if (mode !== 'vr') { PHONE.held = -1; return; }
+  hipSpot(HIP);
+  for (const h of hands) { const raw = h.grip || 0, was = PHONE.rawPrev[h.i]; PHONE.rawPrev[h.i] = raw;
+    if (PHONE.held === h.i) { if (!h.ctrl || raw < 0.3) { PHONE.held = -1; sfx('off'); pulse(h, 0.3, 30); } else { h.grip = 0; h.trig = 0; h.pGrip = 0; h.pTrig = 0; } continue; }
+    if (PHONE.held < 0 && h.ctrl && raw > 0.6 && was <= 0.6 && h.pos.distanceTo(HIP) < 0.25 && !ME.ko) { PHONE.held = h.i; PHONE.dirty = true; sfx('select'); pulse(h, 0.6, 40); h.grip = 0; h.trig = 0; h.pGrip = 0; h.pTrig = 0; }
   }
-}
-onTick(32, phoneTick);
-// =====================================================================================================================
-// THE WATCH: always on your left wrist, like a real one: on the back of your forearm just above the hand, strapped round the arm, so you
-// read it the way you'd read a watch (raise your arm, back of the wrist towards you). Health, renown, how much the city suspects you,
-// and a light when your phone has news
-// =====================================================================================================================
-const WATCH = makePanel(0.046, 0.046, 192);
-WATCH.g.children[0].geometry = mergeGeometries([new THREE.CylinderGeometry(0.0235, 0.0245, 0.009, 28).rotateX(Math.PI/2).translate(0, 0, -0.0045),   // the case
-  new THREE.BoxGeometry(0.004, 0.003, 0.004).translate(0.0255, 0, -0.002)]);                                                                    // the crown
-WATCH.g.children[0].material.color.set('#8a8e96');
-WATCH.face.geometry = new THREE.CircleGeometry(0.0205, 28);
-const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.021, 0.0018, 6, 28), new THREE.MeshLambertMaterial({ color: '#c8ccd4' })); bezel.position.z = 0.0005; WATCH.g.add(bezel);
-const strap = new THREE.Mesh(new THREE.TorusGeometry(1, 0.17, 6, 28), new THREE.MeshLambertMaterial({ color: '#1e1e24' })); WATCH.strap = strap; scene.add(strap);
-const _wA = new V3(), _wB = new V3(), _wN = new V3(), _wX = new V3(), _wM = new THREE.Matrix4();
-// where it sits: 12% of the way up the forearm from the wrist, on the side the back of your hand faces
-function placeWatch() {
-  const arm = SELF.arms[0], fore = arm.fore, hand = SELF.hands[0]; fore.updateMatrixWorld();
-  fore.localToWorld(_wA.set(0, 0.88, 0)); fore.localToWorld(_wB.set(0, 1, 0)); const ax = _wB.sub(_wA).normalize();   // (along the arm, towards the hand)
-  _wN.set(-1, 0, 0).applyQuaternion(hand.quaternion); _wN.addScaledVector(ax, -_wN.dot(ax)); if (_wN.lengthSq() < 1e-6) _wN.set(0, 1, 0); _wN.normalize();
-  const r = 0.033*arm.thick;   // (the forearm's radius there, fur and all)
-  WATCH.g.position.copy(_wA).addScaledVector(_wN, r + 0.009);
-  _wX.crossVectors(ax, _wN); _wM.makeBasis(_wX, ax, _wN); WATCH.g.quaternion.setFromRotationMatrix(_wM);   // (12 o'clock towards your fingers)
-  strap.position.copy(_wA); strap.quaternion.setFromRotationMatrix(_wM.makeBasis(_wX, _wN, ax)); strap.scale.set(r + 0.004, r + 0.004, 0.07);   // (a band 2 cm wide)
-}
-function drawWatch() {
-  const X = WATCH.x, S = 192, c = S/2; X.fillStyle = '#0a0c12'; X.fillRect(0, 0, S, S);
-  const ring = (r, f, col, w = 12) => { X.lineWidth = w; X.strokeStyle = '#ffffff18'; X.beginPath(); X.arc(c, c, r, 0, 7); X.stroke(); X.strokeStyle = col; X.beginPath(); X.arc(c, c, r, -Math.PI/2, -Math.PI/2 + Math.PI*2*clamp(f, 0, 1)); X.stroke(); };
-  const L = myLevel(), into = ME.xp - xpFor(L), need = L >= MAX_LEVEL ? 1 : xpFor(L + 1) - xpFor(L);
-  ring(86, ME.hp/100, ME.hp > 35 ? '#3ad06a' : '#ff3a2a'); ring(70, into/need, '#ffd040', 9); ring(57, ME.heat/100, ME.known ? '#ff2a5a' : '#ff8a2a', 7);
-  const d = new Date(); X.fillStyle = '#fff'; X.textAlign = 'center'; X.textBaseline = 'middle'; X.font = '900 34px Nunito, sans-serif'; X.fillText(d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0'), c, c - 6);
-  X.font = '800 18px Nunito, sans-serif'; X.fillStyle = '#ffd040'; X.fillText('LV ' + L, c, c + 24);
-  if (micStream && micMuted) { X.fillStyle = '#ff5a4a'; X.fillText('MIC OFF', c, c + 44); }
-  const unread = INBOX.filter(m => !m.read).length; if (unread) { X.fillStyle = '#ff3a2a'; X.beginPath(); X.arc(c + 46, c - 46, 12, 0, 7); X.fill(); }
-  WATCH.tex.needsUpdate = true;
-}
-let watchT = 0;
-onTick(61, dt => {   // (after your arms are posed, so it never lags behind them)
-  const on = mode === 'vr' && !!hands[0].ctrl && !!SELF; WATCH.g.visible = strap.visible = on;
-  if (!on) return; placeWatch();
-  watchT -= dt; if (watchDirty || watchT <= 0) { watchDirty = false; watchT = 5; drawWatch(); }
 });
-// your phone buzzes when something comes in: in your left hand, and a light on the watch
-onNotify = m => { watchDirty = true; phoneDirty = true; if (started) { pulse(hands[0], m.k === 'em' || m.k === 'bad' ? 0.9 : 0.4, m.k === 'em' ? 160 : 60); if (m.k !== 'xp') sfx('buzz', null, 0.6); } };
+function phoneTick(dt) {
+  if (mode === 'vr') {
+    PHONE.open = PHONE.held >= 0; PHONE.g.visible = !ME.ko;
+    if (PHONE.open) {   // in your hand, screen turned towards your eyes
+      const h = hands[PHONE.held]; headWorld(_hp); h.ctrl.getWorldQuaternion(_q);
+      PHONE.g.position.copy(h.last || h.pos).add(_hd.set(0, 0.05, -0.07).applyQuaternion(_q)); PHONE.g.scale.setScalar(PHONE_HAND_K); PHONE.g.lookAt(_hp);
+    } else {   // on your hip: standing up, screen facing out to the side
+      _hd.crossVectors(Y_UP, _hr); _hm.makeBasis(_hd, Y_UP, _hr); PHONE.g.position.copy(HIP); PHONE.g.quaternion.setFromRotationMatrix(_hm); PHONE.g.scale.setScalar(PHONE_HIP_K);
+    }
+  } else { PHONE.open = mode === 'desk' && PHONE.deskOpen; PHONE.g.visible = PHONE.open; PHONE.g.scale.setScalar(1);
+    if (PHONE.open) { PHONE.g.position.set(0, -0.02, -0.38).applyMatrix4(camera.matrixWorld); PHONE.g.quaternion.copy(camera.getWorldQuaternion(_q)); } }
+  if (!PHONE.g.visible) return;
+  PHONE.redrawT = (PHONE.redrawT || 0) - dt;
+  if (PHONE.dirty || (PHONE.open && phoneDirty) || PHONE.redrawT <= 0) { phoneDirty = false; PHONE.redrawT = !PHONE.open ? 3 : PHONE.app === 'MAP' ? 0.15 : 1; drawPhone(); }
+  if (PHONE.open) panelTick(PHONE, dt, PHONE.held === 0 ? 1 : 0); else if (PHONE.dot) PHONE.dot.visible = false;
+}
+onTick(61, phoneTick);   // (after your arms are posed, so it never lags behind your hand)
+// your phone buzzes when something comes in
+onNotify = m => { phoneDirty = true; if (started) { pulse(hands[PHONE.held >= 0 ? PHONE.held : 1], m.k === 'em' || m.k === 'bad' ? 0.9 : 0.4, m.k === 'em' ? 160 : 60); if (m.k !== 'xp') sfx('buzz', null, 0.6); } };
 // ----- the way to an emergency: a column of light in the world, not an arrow on your face -----
 const BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 BEACON.visible = false; scene.add(BEACON);
 onTick(34, (dt, at) => { if (WAYPOINT && (WAYPOINT.done || !EMS.list.includes(WAYPOINT))) WAYPOINT = null; BEACON.visible = !!WAYPOINT && WAYPOINT.p.distanceTo(at) > 12; if (WAYPOINT) { BEACON.position.copy(WAYPOINT.p).setY(0); BEACON.material.opacity = 0.16 + Math.sin(performance.now()/300)*0.06; } });
-// =====================================================================================================================
-// THE STAFF TABLET (owner and admins): press Y and it's in your left palm. Pages of powers; tap with your right finger
-// =====================================================================================================================
-const STAFF = makePanel(0.2, 0.26, 600);
-Object.assign(STAFF, { open: false, cat: 'SPEED', sub: 0, sel: null, arm: null, armT: 0 });
-STAFF.close = () => { STAFF.open = false; STAFF.g.visible = false; };
-const TELEPORTS = () => [['HOME', null], ...CITY.landmarks.slice(0, 14).map(l => [l.n, l]), ['SUBWAY', { x: 0, z: -40, y: -8 }]];
-function staffPages() {
-  const P = [], page = (cat, rows) => { const n = Math.max(1, Math.ceil(rows.length/6)); for (let i = 0; i < n; i++) P.push({ cat, sub: i, n, rows: rows.slice(i*6, i*6 + 6) }); };
-  const say = t => notify(t, 'staff'), list = [...peers.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  page('SPEED', [...[[1, 'NORMAL'], [1.5, 'FAST'], [2, 'FASTER'], [3, 'INSANE']].map(([k, t]) => ({ t: t + ' SPEED', sel: mySpeed === k, f: () => { mySpeed = k; BODY.armK = k; } })),
-    { t: 'FLY', on: ownerFly === 1, f: () => { ownerFly = ownerFly === 1 ? 0 : 1; } }, { t: 'NO-CLIP', on: ownerFly === 2, f: () => { ownerFly = ownerFly === 2 ? 0 : 2; } }]);
-  page('TELEPORT', TELEPORTS().map(([n, l]) => ({ t: n, f: () => { if (!l) goHome(); else teleportHead(l.x + 6, l.y < 0 ? l.y : groundAt(l.x + 6, l.z + 6) + 1.7, l.z + 6); } })));
-  const p = STAFF.sel && peers.get(STAFF.sel);
-  if (!p) page('PLAYERS', list.length ? list.map(q => ({ t: q.name + (q.owner ? ' ★' : q.admin ? ' ◆' : '') + (ADM.frozen.has(q.id) ? ' ❄' : '') + (ADM.muted.has(q.id) ? ' (muted)' : ''), f: () => { STAFF.sel = q.id; STAFF.sub = 0; } })) : [{ t: 'Nobody else is here.', note: 1 }]);
-  else { const back = { t: '◀ ALL PLAYERS', f: () => { STAFF.sel = null; } }, fr = ADM.frozen.has(p.id), mu = ADM.muted.has(p.id), armed = STAFF.arm === p.id && performance.now() < STAFF.armT;
-    if (!isOwner && (p.owner || p.admin)) page('PLAYERS', [back, { t: p.name, note: 1 }, { t: 'Admin powers don\'t work on staff.', note: 1 }]);
-    else page('PLAYERS', [back, { t: p.name + ' · ' + (p.suited ? HERO_BY[p.hero].name : 'civilian'), note: 1 },
-      [{ t: 'GO TO', f: () => { if (p.has) teleportHead(p.head.x + 1, p.head.y, p.head.z); } }, { t: 'BRING', f: () => { headWorld(tA); lookDir(tB); tB.y = 0; tB.setLength(1); adm('bring', p.id, [tA.x + tB.x, tA.y, tA.z + tB.z].map(r3).join(',')); } }],
-      [{ t: 'FREEZE', on: fr, f: () => adm('freeze', p.id, fr ? '0' : '1') }, { t: 'MUTE', on: mu, f: () => adm('mute', p.id, mu ? '0' : '1') }],
-      [{ t: 'SEND HOME', f: () => adm('home', p.id) }, isOwner ? { t: 'ADMIN', on: !!p.admin, f: () => {
-        if (p.admin) { revokeAdmin(p.adminPub || p.devPub || ''); say(p.name + ' is no longer an admin.'); return; }
-        if (!p.devPub) { say(p.name + '\'s game needs to update first.'); return; } const k = p.devPub, e = Date.now() + ADMIN_DAYS*864e5;
-        ownerSign(certText(k, e)).then(cs => { adm('grant', p.id, k + '.' + e + '.' + cs); noteAdmin(k, p.name, e); say(p.name + ' is now an admin.'); }); } } : { t: '', note: 1 }],
-      [{ t: armed === 'k' ? 'AGAIN TO KICK' : 'KICK', hot: 1, f: () => { if (STAFF.arm === p.id && STAFF.armK === 'k' && performance.now() < STAFF.armT) { adm('kick', p.id); say('Kicked ' + p.name + '.'); STAFF.sel = null; } else { STAFF.arm = p.id; STAFF.armK = 'k'; STAFF.armT = performance.now() + 3000; } } },
-       { t: 'BAN 24H', hot: 1, f: () => { if (STAFF.arm === p.id && STAFF.armK === 'b' && performance.now() < STAFF.armT) { adm('ban', p.id); say('Banned ' + p.name + ' for 24 hours.'); STAFF.sel = null; } else { STAFF.arm = p.id; STAFF.armK = 'b'; STAFF.armT = performance.now() + 3000; say('Touch BAN again to ban ' + p.name + '.'); } } }]]); }
-  page('BANS', bans.some(b => b.e > Date.now()) ? bans.filter(b => b.e > Date.now()).map(b => b.p ? { t: b.n + ': unbanned, waiting', note: 1 } : b.k ? { t: 'UNBAN ' + b.n, f: () => unban(b) } : { t: b.n + ': can\'t unban', note: 1 }) : [{ t: 'Nobody is banned.', note: 1 }]);
-  page('EVERYONE', [{ t: 'SEND EVERYONE HOME', f: () => { adm('home'); say('Sent everyone home.'); } }, ...Object.keys(EM_TYPES).map(k => ({ t: 'START: ' + EM_TYPES[k].title, f: () => { adm('em', '*', k); say('Started a ' + EM_TYPES[k].title + '.'); } }))]);
-  page('LEVELS', [{ t: 'YOUR LEVEL: ' + myLevel(), note: 1 }, { t: '+1 LEVEL', f: () => giveLevels(1) }, { t: '+5 LEVELS', f: () => giveLevels(5) }, { t: 'MAX LEVEL', f: () => giveLevels(MAX_LEVEL) }]);
-  if (isOwner) page('ADMINS', adminList.length ? adminList.map(a => ({ t: 'REMOVE ' + String(a.n || 'UNKNOWN').slice(0, 14), hot: 1, f: () => { revokeAdmin(a.k); say((a.n || 'That player') + ' is no longer an admin.'); } })) : [{ t: 'No admins yet.', note: 1 }]);
-  return P;
-}
-function giveLevels(k) { const L = myLevel(); if (L >= MAX_LEVEL) return; gainXP(xpFor(Math.min(MAX_LEVEL, L + k)) - ME.xp + 1, isOwner ? 'OWNER POWERS' : 'ADMIN POWERS'); }
-function drawStaff() {
-  const P = STAFF, X = P.x, W = P.W, H = P.H, pages = staffPages(); P.spots = []; P.dirty = false;
-  let at = pages.findIndex(p => p.cat === P.cat && p.sub === P.sub); if (at < 0) at = Math.max(0, pages.findIndex(p => p.cat === P.cat)); const pg = pages[at]; P.cat = pg.cat; P.sub = pg.sub;
-  X.fillStyle = '#14161c'; X.fillRect(0, 0, W, H); X.fillStyle = isOwner ? '#5a4410' : '#103a5a'; X.fillRect(0, 0, W, 96);
-  pText(P, (isOwner ? '★ OWNER' : '◆ ADMIN') + ' TABLET', 24, 28, 24, isOwner ? '#ffd34a' : '#6ad0ff'); pText(P, pg.cat + (pg.n > 1 ? ' ' + (pg.sub + 1) : ''), 24, 68, 44, '#fff', 'left', W - 140, '{s}px Bangers, Impact, sans-serif');
-  pBtn(P, W - 96, 14, 76, 68, '✕', () => STAFF.close(), { bg: '#6a1a1a' });
-  const row = (b, x, y, w) => { if (!b) return; if (b.note) { pText(P, b.t, x + 12, y + 40, 26, '#b8c0e0', 'left', w - 24); return; } pBtn(P, x, y, w, 80, b.t + (typeof b.on === 'boolean' ? (b.on ? '  ● ON' : '  ○ OFF') : ''), b.f, { bg: b.sel ? '#b8860e' : b.hot ? '#8a1f24' : b.on ? '#2a7a4a' : '#3a3270', size: 28 }); };
-  pg.rows.forEach((b, i) => { const y = 112 + i*92; if (Array.isArray(b)) b.forEach((q, j) => row(q, 16 + j*((W - 40)/2 + 8), y, (W - 40)/2)); else row(b, 16, y, W - 32); });
-  const go = d => () => { const q = pages[(at + d + pages.length) % pages.length]; P.cat = q.cat; P.sub = q.sub; if (q.cat !== 'PLAYERS') P.sel = null; };
-  pBtn(P, 16, H - 96, 150, 80, '◀', go(-1), { bg: '#c4392e' }); pBtn(P, W - 166, H - 96, 150, 80, '▶', go(1), { bg: '#c4392e' }); pText(P, (at + 1) + ' / ' + pages.length, W/2, H - 56, 28, '#b8c0e0', 'center');
-  P.tex.needsUpdate = true;
-}
-let yPrev = false;
-onTick(35, dt => {
-  const staff = isOwner || isAdmin; if (!staff) { if (STAFF.open) STAFF.close(); return; }
-  const y = mode === 'vr' && !!hands[0].gp?.buttons?.[5]?.pressed; if (y && !yPrev) { STAFF.open = !STAFF.open; STAFF.dirty = true; sfx(STAFF.open ? 'on' : 'off'); } yPrev = y;
-  STAFF.g.visible = STAFF.open; if (!STAFF.open) return;
-  if (mode === 'vr' && hands[0].ctrl) { headWorld(_hp); STAFF.g.position.copy(hands[0].pos).add(_v.set(0, 0.12, 0)); STAFF.g.lookAt(_hp); }
-  else { STAFF.g.position.set(0.05, 0, -0.42).applyMatrix4(camera.matrixWorld); STAFF.g.quaternion.copy(camera.getWorldQuaternion(_q)); }
-  STAFF.redrawT = (STAFF.redrawT || 0) - dt; if (STAFF.dirty || STAFF.redrawT <= 0) { STAFF.redrawT = 1; drawStaff(); }
-  panelTick(STAFF, dt);
-});
 // ----- you, in your own body. In first person you see your own arms and hands, exactly where your controllers are (your hands stop
 // at walls, like they do for everyone else); your head and body would only get in your eyes, so they're drawn just in the mirror -----
 const SELF_P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], grip: [0, 0], trig: [0, 0], vel: new V3(), fly: 0, claws: false };
@@ -270,7 +200,7 @@ onTick(60, (dt, at) => {
   if (!SELF) return; const P = SELF_P; P.head.copy(at); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.fly = PW.fly ? 1 : 0; P.claws = !!PW.claws;
   for (const i of [0, 1]) { const h = hands[i], live = mode === 'vr' && h.ctrl && !h.lost;
     P.hand[i].copy(live ? h.last : h.pos); if (live) h.ctrl.getWorldQuaternion(P.handQ[i]); else P.handQ[i].copy(P.hq);
-    P.grip[i] = mode === 'vr' ? h.grip || 0 : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
+    P.grip[i] = mode === 'vr' ? (PHONE.held === i ? 0.75 : h.grip || 0) : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
   posePlayer(SELF, P, dt);
   showPlayer(SELF, false, !!mode && !ME.ko);
 });
