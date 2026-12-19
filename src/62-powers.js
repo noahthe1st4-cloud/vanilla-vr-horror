@@ -313,14 +313,21 @@ function csTick(dt) {
   if (mode === 'vr' && hands[0].pos.y > tA.y + 0.05 && hands[1].pos.y > tA.y + 0.05) PW.slamUp = 0.8; else PW.slamUp -= dt;
   if ((PW.slamUp > 0 && hands[0].vel.y < -4 && hands[1].vel.y < -4) || deskPress('KeyQ')) { PW.slamUp = 0; const g = tB.set(tA.x, Math.max(groundAt(tA.x, tA.z), rig.position.y), tA.z); hurtArea(g, 10*powerK(), 40*powerK(), 16); dustRing(g, 5, 36); burst(g, '#ffcf80', 30, 8, 0.1, 0.6, 9); sfx('slam', g); rumble(1, 200); reveal('power'); fxOut('slam', { p: [g.x, g.y, g.z] }); if (!grounded) vel.y = -20; }
   // the super leap: crouch, then spring
-  const standH = ME.stand, low = tA.y - rig.position.y < standH - 0.38;
+  const standH = ME.stand, low = (tA.y - rig.position.y)/rig.scale.y < standH - 0.38;
   if (mode === 'vr') { if (low && grounded) PW.crouchT = 0.6; else PW.crouchT -= dt; }
   const headVy = (tA.y - (PW.lastHeadY ?? tA.y))/dt; PW.lastHeadY = tA.y;
   if (faceHeld()) { PW.jumpCharge = Math.min(1, (PW.jumpCharge || 0) + dt*1.2); if (Math.random() < 0.5) dustRing(rig.position, 0.6 + PW.jumpCharge, 4); for (const h of hands) pulse(h, 0.2 + PW.jumpCharge*0.5, 20); }
   else if (PW.jumpCharge > 0) { const c = PW.jumpCharge; PW.jumpCharge = 0; if (grounded || airT < 0.3) { vel.set(headFwd.x*(6 + c*10), (14 + c*16)*powerK(), headFwd.z*(6 + c*10)); dustRing(rig.position, 2 + c*4, 24); burst(rig.position, '#ffcf80', 20, 6); sfx('slam', rig.position); rumble(0.8, 100); reveal('power'); xrHold = 0; for (const h of hands) h.wasTouch = false; } }
   if ((PW.crouchT > 0 && headVy > 1.3 && !low) || deskPress('KeyR')) { PW.crouchT = 0; vel.set(headFwd.x*10, 24*powerK(), headFwd.z*10); dustRing(rig.position, 2); sfx('leap'); reveal('power'); xrHold = 0; for (const h of hands) h.wasTouch = false; }
-  // the clap
-  if (clapped(dt)) { hurtArea(tA.clone().addScaledVector(headFwd, 4), 6, 20, 22, 'clap'); flashAt(tA, '#ffffff', 0.6); for (let k = 0; k < 30; k++) puff(tA.clone().addScaledVector(headFwd, 1), _fxv.copy(headFwd).multiplyScalar(14).add(_r3().multiplyScalar(3)), '#d8d0c0', 0.6, 1, 0.35, 3); sfx('thunder'); reveal('power'); fxOut('clap', {}); }
+  // the clap. Fingers pointing at the ground when you clap: a THUNDER LAUNCH, the shockwave blasts you up into the sky (clap again
+  // on the way up to go higher and further: that's how BRUTEFORCE flies)
+  const clap = clapped(dt), down = mode === 'vr' && hands.every(h => _v.set(0, 0, -1).applyQuaternion(h.q).y < -0.5);
+  if ((down && clap) || (mode === 'desk' && deskPress('KeyY'))) { PW.clapCool = 0.45; const K = powerK(), fw = _fxv.copy(headFwd).setY(0); if (fw.lengthSq() < 1e-4) fw.set(0, 0, -1); fw.normalize();
+    const g = tB.set(tA.x, Math.max(groundAt(tA.x, tA.z), rig.position.y), tA.z), onGround = grounded || airT < 0.3;
+    if (onGround) vel.set(fw.x*7, 21*K, fw.z*7); else { vel.y = Math.min(Math.max(vel.y, 0) + 15*K, 28); vel.x += fw.x*6; vel.z += fw.z*6; }
+    flashAt(tA, '#ffffff', 0.7); if (onGround) { hurtArea(g, 7, 18*K, 14, 'clap'); dustRing(g, 5, 30); } for (let k = 0; k < 24; k++) puff(rig.position.clone(), _r3().multiplyScalar(5).setY(-6 - Math.random()*6), '#d8d0c0', 0.8, 1, 0.35, 3);
+    sfx('thunder'); rumble(1, 160); reveal('power'); fxOut('clap', {}); xrHold = 0; for (const h of hands) h.wasTouch = false; }
+  else if (clap) { hurtArea(tA.clone().addScaledVector(headFwd, 4), 6, 20, 22, 'clap'); flashAt(tA, '#ffffff', 0.6); for (let k = 0; k < 30; k++) puff(tA.clone().addScaledVector(headFwd, 1), _fxv.copy(headFwd).multiplyScalar(14).add(_r3().multiplyScalar(3)), '#d8d0c0', 0.6, 1, 0.35, 3); sfx('thunder'); reveal('power'); fxOut('clap', {}); }
 }
 // a hard landing makes a crater of a shockwave
 impactFn = (s, n) => { if (ME.hero === 'cs' && s > 14 && n.y > 0.6) { headWorld(tA); tA.y = rig.position.y; hurtArea(tA, 6, s*1.5, 10); dustRing(tA, 4); sfx('slam', tA); rumble(1, 150); } };
@@ -603,11 +610,12 @@ MOVE.override = dt => {
 onTick(10, dt => {
   deskHands(); headWorld(tA); lookDir(headFwd); chestPt.copy(tA).addScaledVector(Y_UP, -0.32).addScaledVector(_v.copy(headFwd).setY(0).normalize(), 0.08);
   bodyTick(); suitGesture(dt);
+  { const gT = ME.hero === 'cs' && ME.suited && !ME.atHome && !ME.ko ? GIANT : 1, s = rig.scale.x; if (s !== gT) { let n = s + (gT - s)*(1 - Math.exp(-2.5*dt)); if (Math.abs(gT - n) < 0.003) n = gT; rig.scale.setScalar(n); rig.updateMatrixWorld(); } BODY.armK = rig.scale.x; }
   if (!ME.ko) { punchTick();
     switch (ME.hero) { case 'ms': msTick(dt); break; case 'tj': tjTick(dt); break; case 'hn': hnTick(dt); break; case 'bp': bpTick(dt); break; case 'cs': csTick(dt); break; case 'rx': rxTick(dt); break; case 'sw': swTick(dt); break; case 'cx': cxTick(dt); break; case 'fb': fbTick(dt); break; case 'sl': slTick(dt); break; } }
   conTick(dt); shotTick(dt);
   // keep track of how tall you stand (for crouching)
-  const hh = tA.y - rig.position.y; if (grounded && mode === 'vr') ME.stand = Math.max(ME.stand*0.999 + hh*0.001, Math.min(hh, 2.1));
+  const hh = (tA.y - rig.position.y)/rig.scale.y; if (grounded && mode === 'vr') ME.stand = Math.max(ME.stand*0.999 + hh*0.001, Math.min(hh, 2.1));
 });
 onTick(99, () => DPRESS.clear());   // (last: every system has seen this frame's key presses)
 // switching hero drops whatever the old one was doing

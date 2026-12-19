@@ -109,7 +109,7 @@ function netTick(dt) {
     p.head.lerp(p.tHead, k); p.hq.slerp(p.tHq, k); for (const i of [0, 1]) { p.hand[i].lerp(p.tHand[i], k); p.handQ[i].slerp(p.tHandQ[i], k); }
     const far = p.head.distanceTo(tA); const vis = far < 260; showPlayer(p.A, vis, vis && far < 70);
     p.tag.visible = vis && far < 60; p.tag.position.copy(p.head).setY(p.head.y + 0.42);
-    if (vis) { p.P.fly = p.flags & 1 ? 1 : 0; if (far < 90 || (frameN & 3) === 0) posePlayer(p.A, p.P, far < 90 ? dt : dt*4); }
+    if (vis) { p.P.fly = p.flags & 1 ? 1 : 0; p.P.big = p.flags & 8 ? 0 : 1; if (far < 90 || (frameN & 3) === 0) posePlayer(p.A, p.P, far < 90 ? dt : dt*4); }
     peerPowerTick(p, dt, vis, far);
     // their powers, as everyone sees them
     for (const i of [0, 1, 2]) { const a = p.fx.line[i]; if (a && vis) setBeam(p.lines[i], p.hand[i === 2 ? 1 : i], a); else p.lines[i].visible = false; }

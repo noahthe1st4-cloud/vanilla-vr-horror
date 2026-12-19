@@ -1,4 +1,4 @@
-const BUILD = 'b101';
+const BUILD = 'b102';
 let netProfile = null, phoneDirty = true, watchDirty = true;   // (set later: tell the room about you; redraw the phone; redraw the watch)
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, $ = s => document.getElementById(s);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a)*t, smooth = t => t*t*(3 - 2*t);
@@ -44,6 +44,7 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.05, 6000);
 const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+const GIANT = 1.4;   // how much bigger BRUTEFORCE stands in his suit, out in the city (the whole of you scales: eyes, reach, stride)
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 const headWorld = out => out.copy(camera.position).applyMatrix4(rig.matrixWorld);
 

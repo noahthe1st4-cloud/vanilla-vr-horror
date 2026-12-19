@@ -49,7 +49,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 {
 
 // ===== 05-base.js =====
-const BUILD = 'b101';
+const BUILD = 'b102';
 let netProfile = null, phoneDirty = true, watchDirty = true;   // (set later: tell the room about you; redraw the phone; redraw the watch)
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, $ = s => document.getElementById(s);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a)*t, smooth = t => t*t*(3 - 2*t);
@@ -95,6 +95,7 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.05, 6000);
 const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+const GIANT = 1.4;   // how much bigger BRUTEFORCE stands in his suit, out in the city (the whole of you scales: eyes, reach, stride)
 addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 const headWorld = out => out.copy(camera.position).applyMatrix4(rig.matrixWorld);
 
@@ -1332,7 +1333,7 @@ function moveBody(mv) {
   for (let k = 0; k < n; k++) { rig.position.add(svB); rig.updateMatrixWorld(true); pushHead(); pushBody(); }
 }
 function pushBody() {
-  headWorld(bodyP); bodyP.y -= mode === 'desk' ? 1.45 : BODY_DROP; bodyQ.copy(bodyP);
+  headWorld(bodyP); bodyP.y -= (mode === 'desk' ? 1.45 : BODY_DROP)*rig.scale.y; bodyQ.copy(bodyP);
   const n = resolve(bodyQ, BODY_R); if (!n) return;
   if (n.y > 0.6) grounded = true;
   rig.position.add(bodyQ.sub(bodyP)); const into = vel.dot(n); if (into < 0) vel.addScaledVector(n, -into); rig.updateMatrixWorld(true);
@@ -2257,8 +2258,9 @@ function dressPlayer(G, L, force) {
   // arms and hands: the suit, or sleeves over fur
   const anySl = !L.suit && L.top >= 0 && L.top !== 7, longSl = anySl && L.top !== 1;
   for (const a of G.arms) { dressMesh(a.upper, L.suit || anySl ? M.suit[2] : null); dressMesh(a.fore, L.suit || longSl ? M.suit[3] : null); a.thick = L.hero === 'cs' && L.suit ? 1.35 : 1; }
+  G.cs = L.hero === 'cs' && !!L.suit; G.k0 = G.cs ? 1.14 : 1; G.gk = G.cs ? G.gk || 0 : 0;
   for (const h of G.hands) dressMesh(h, L.suit ? M.suit[4] : null);
-  G.k = L.suit && L.hero === 'cs' ? 1.14 : 1; G.root.scale.setScalar(G.k);
+  G.k = G.k0*(1 + (GIANT - 1)*G.gk); G.root.scale.setScalar(G.k);
   // things worn
   for (const g of [G.headG, G.accBody]) while (g.children.length) g.remove(g.children[0]);
   M.accA.color.set(L.c3 || '#ddd'); M.accA.emissive?.set?.('#000'); M.accB.color.set(L.c2 || '#444'); M.glow.color.set(L.c4 || '#ff3040');
@@ -2281,6 +2283,9 @@ function dressPlayer(G, L, force) {
 const nkE = new THREE.Euler(), nkQ = new Q4(), nkV = new V3(), lnQ = new Q4(), plS = new V3(), plW = new V3(), plE = new V3(), plQ = new Q4();
 function posePlayer(G, P, dt) {
   const R = G.root; R.position.copy(P.head);
+  // BRUTEFORCE out in the city in his suit: a giant (growing and shrinking takes a moment)
+  if (G.cs || G.gk) { const gt = G.cs ? P.big || 0 : 0; G.gk += (gt - G.gk)*(1 - Math.exp(-4*dt)); if (Math.abs(gt - G.gk) < 0.002) G.gk = gt;
+    const kk = (G.k0 || 1)*(1 + (GIANT - 1)*G.gk); if (Math.abs(kk - G.k) > 1e-4) { G.k = kk; R.scale.setScalar(kk); for (const a of G.arms) a.thick = (G.cs ? 1.35 : 1) + 0.25*G.gk; } }
   nkE.setFromQuaternion(P.hq, 'YXZ'); const yaw = nkE.y, pitch = nkE.x, roll = nkE.z;
   // the body turns to follow the head, a moment behind (never more than 50 degrees off), and leans with it
   let d = Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)); G.yaw += d*(1 - Math.exp(-5*dt));
@@ -2332,7 +2337,7 @@ const HEROES = [
     suits: [{ n: 'MERIDIAN', lv: 1, c1: '#3a7ad8', c2: '#d8342a', c3: '#ffd23a', c4: '#ff5a2a', cape: '#c82e26', capeIn: '#8a1a14' }] },
   { id: 'bp', name: 'LUMEN', power: 'LIGHT CONSTRUCTS', col: '#2ad86a', how: [['Hold the trigger and draw in the air, then let go', 'build it from solid LIGHT'], ['A straight line / an upward stroke / a downward stroke', 'BRIDGE / PLATFORM / WALL'], ['A circle / a zigzag / a quick jab', 'SHIELD / HAMMER / flying FIST'], ['Press A or X', 'a BUBBLE: right hand out from your chest flies it']], blurb: 'Hold the trigger and draw in the air: let go and it is built from solid light. A straight line is a BRIDGE, an upward stroke a rising PLATFORM, a downward stroke a WALL, a circle a SHIELD, a zigzag a HAMMER, a quick jab a flying FIST.',
     suits: [{ n: 'EMERALD', lv: 1, c1: '#16a058', c2: '#0a120e', c3: '#e8f0e8', c4: '#7aff9a', g: '#4aff7a' }] },
-  { id: 'cs', name: 'BRUTEFORCE', power: 'SUPER STRENGTH', col: '#5ab03a', how: [['Squeeze the grip on a car, dumpster or girder', 'LIFT it; swing and let go to THROW'], ['Both fists up high, then bring them down hard', 'SLAM the ground'], ['Hold A or X, then let go', 'charged SUPER JUMP (longer hold, higher)'], ['Crouch down, then spring up', 'a quick LEAP'], ['Clap your hands', 'THUNDERCLAP'], ['Punch', 'three times as hard as anyone']], blurb: 'Squeeze the grip on anything heavy (a car, a dumpster, a girder) to lift it, and throw it. Raise both fists and bring them down to SLAM the ground. Crouch and spring up for a SUPER LEAP. Clap for a THUNDERCLAP.',
+  { id: 'cs', name: 'BRUTEFORCE', power: 'SUPER STRENGTH', col: '#5ab03a', how: [['Squeeze the grip on a car, dumpster or girder', 'LIFT it; swing and let go to THROW'], ['Both fists up high, then bring them down hard', 'SLAM the ground'], ['Hold A or X, then let go', 'charged SUPER JUMP (longer hold, higher)'], ['Crouch down, then spring up', 'a quick LEAP'], ['Clap your hands', 'THUNDERCLAP'], ['Clap with your fingers pointing at the ground', 'THUNDER LAUNCH: blast up into the sky (clap again to fly on)'], ['Punch', 'three times as hard as anyone']], blurb: 'Squeeze the grip on anything heavy (a car, a dumpster, a girder) to lift it, and throw it. Raise both fists and bring them down to SLAM the ground. Crouch and spring up for a SUPER LEAP. Clap for a THUNDERCLAP, or clap with your fingers pointing at the ground to blast yourself into the sky and keep clapping to fly. In his suit, out in the city, he stands a giant.',
     suits: [{ n: 'JADE', lv: 1, c1: '#4a8a36', c2: '#5a2a7e', c3: '#2a1a3a', c4: '#c8ff5a' }] },
   { id: 'rx', name: 'REACTOR', power: 'ARMOUR & REPULSORS', col: '#c8342a', how: [['Hold both triggers, palms facing the ground', 'FLY on your thrusters'], ['Turn your palms back (or to a side)', 'fly the other way'], ['One open hand out, pull its trigger', 'REPULSOR blast'], ['Both grips, fists at your chest', 'CHEST BEAM (it overheats)']], blurb: 'Hold both triggers and push your hands the way you want to fly on your thrusters. Hold one open hand out and pull its trigger: a REPULSOR blast from your palm. Squeeze both grips with your fists at your chest: CHEST BEAM.',
     suits: [{ n: 'CRIMSON MK I', lv: 1, c1: '#b0302a', c2: '#e0b040', c3: '#3a2620', c4: '#a8f0ff' }] },
@@ -2863,14 +2868,21 @@ function csTick(dt) {
   if (mode === 'vr' && hands[0].pos.y > tA.y + 0.05 && hands[1].pos.y > tA.y + 0.05) PW.slamUp = 0.8; else PW.slamUp -= dt;
   if ((PW.slamUp > 0 && hands[0].vel.y < -4 && hands[1].vel.y < -4) || deskPress('KeyQ')) { PW.slamUp = 0; const g = tB.set(tA.x, Math.max(groundAt(tA.x, tA.z), rig.position.y), tA.z); hurtArea(g, 10*powerK(), 40*powerK(), 16); dustRing(g, 5, 36); burst(g, '#ffcf80', 30, 8, 0.1, 0.6, 9); sfx('slam', g); rumble(1, 200); reveal('power'); fxOut('slam', { p: [g.x, g.y, g.z] }); if (!grounded) vel.y = -20; }
   // the super leap: crouch, then spring
-  const standH = ME.stand, low = tA.y - rig.position.y < standH - 0.38;
+  const standH = ME.stand, low = (tA.y - rig.position.y)/rig.scale.y < standH - 0.38;
   if (mode === 'vr') { if (low && grounded) PW.crouchT = 0.6; else PW.crouchT -= dt; }
   const headVy = (tA.y - (PW.lastHeadY ?? tA.y))/dt; PW.lastHeadY = tA.y;
   if (faceHeld()) { PW.jumpCharge = Math.min(1, (PW.jumpCharge || 0) + dt*1.2); if (Math.random() < 0.5) dustRing(rig.position, 0.6 + PW.jumpCharge, 4); for (const h of hands) pulse(h, 0.2 + PW.jumpCharge*0.5, 20); }
   else if (PW.jumpCharge > 0) { const c = PW.jumpCharge; PW.jumpCharge = 0; if (grounded || airT < 0.3) { vel.set(headFwd.x*(6 + c*10), (14 + c*16)*powerK(), headFwd.z*(6 + c*10)); dustRing(rig.position, 2 + c*4, 24); burst(rig.position, '#ffcf80', 20, 6); sfx('slam', rig.position); rumble(0.8, 100); reveal('power'); xrHold = 0; for (const h of hands) h.wasTouch = false; } }
   if ((PW.crouchT > 0 && headVy > 1.3 && !low) || deskPress('KeyR')) { PW.crouchT = 0; vel.set(headFwd.x*10, 24*powerK(), headFwd.z*10); dustRing(rig.position, 2); sfx('leap'); reveal('power'); xrHold = 0; for (const h of hands) h.wasTouch = false; }
-  // the clap
-  if (clapped(dt)) { hurtArea(tA.clone().addScaledVector(headFwd, 4), 6, 20, 22, 'clap'); flashAt(tA, '#ffffff', 0.6); for (let k = 0; k < 30; k++) puff(tA.clone().addScaledVector(headFwd, 1), _fxv.copy(headFwd).multiplyScalar(14).add(_r3().multiplyScalar(3)), '#d8d0c0', 0.6, 1, 0.35, 3); sfx('thunder'); reveal('power'); fxOut('clap', {}); }
+  // the clap. Fingers pointing at the ground when you clap: a THUNDER LAUNCH, the shockwave blasts you up into the sky (clap again
+  // on the way up to go higher and further: that's how BRUTEFORCE flies)
+  const clap = clapped(dt), down = mode === 'vr' && hands.every(h => _v.set(0, 0, -1).applyQuaternion(h.q).y < -0.5);
+  if ((down && clap) || (mode === 'desk' && deskPress('KeyY'))) { PW.clapCool = 0.45; const K = powerK(), fw = _fxv.copy(headFwd).setY(0); if (fw.lengthSq() < 1e-4) fw.set(0, 0, -1); fw.normalize();
+    const g = tB.set(tA.x, Math.max(groundAt(tA.x, tA.z), rig.position.y), tA.z), onGround = grounded || airT < 0.3;
+    if (onGround) vel.set(fw.x*7, 21*K, fw.z*7); else { vel.y = Math.min(Math.max(vel.y, 0) + 15*K, 28); vel.x += fw.x*6; vel.z += fw.z*6; }
+    flashAt(tA, '#ffffff', 0.7); if (onGround) { hurtArea(g, 7, 18*K, 14, 'clap'); dustRing(g, 5, 30); } for (let k = 0; k < 24; k++) puff(rig.position.clone(), _r3().multiplyScalar(5).setY(-6 - Math.random()*6), '#d8d0c0', 0.8, 1, 0.35, 3);
+    sfx('thunder'); rumble(1, 160); reveal('power'); fxOut('clap', {}); xrHold = 0; for (const h of hands) h.wasTouch = false; }
+  else if (clap) { hurtArea(tA.clone().addScaledVector(headFwd, 4), 6, 20, 22, 'clap'); flashAt(tA, '#ffffff', 0.6); for (let k = 0; k < 30; k++) puff(tA.clone().addScaledVector(headFwd, 1), _fxv.copy(headFwd).multiplyScalar(14).add(_r3().multiplyScalar(3)), '#d8d0c0', 0.6, 1, 0.35, 3); sfx('thunder'); reveal('power'); fxOut('clap', {}); }
 }
 // a hard landing makes a crater of a shockwave
 impactFn = (s, n) => { if (ME.hero === 'cs' && s > 14 && n.y > 0.6) { headWorld(tA); tA.y = rig.position.y; hurtArea(tA, 6, s*1.5, 10); dustRing(tA, 4); sfx('slam', tA); rumble(1, 150); } };
@@ -3153,11 +3165,12 @@ MOVE.override = dt => {
 onTick(10, dt => {
   deskHands(); headWorld(tA); lookDir(headFwd); chestPt.copy(tA).addScaledVector(Y_UP, -0.32).addScaledVector(_v.copy(headFwd).setY(0).normalize(), 0.08);
   bodyTick(); suitGesture(dt);
+  { const gT = ME.hero === 'cs' && ME.suited && !ME.atHome && !ME.ko ? GIANT : 1, s = rig.scale.x; if (s !== gT) { let n = s + (gT - s)*(1 - Math.exp(-2.5*dt)); if (Math.abs(gT - n) < 0.003) n = gT; rig.scale.setScalar(n); rig.updateMatrixWorld(); } BODY.armK = rig.scale.x; }
   if (!ME.ko) { punchTick();
     switch (ME.hero) { case 'ms': msTick(dt); break; case 'tj': tjTick(dt); break; case 'hn': hnTick(dt); break; case 'bp': bpTick(dt); break; case 'cs': csTick(dt); break; case 'rx': rxTick(dt); break; case 'sw': swTick(dt); break; case 'cx': cxTick(dt); break; case 'fb': fbTick(dt); break; case 'sl': slTick(dt); break; } }
   conTick(dt); shotTick(dt);
   // keep track of how tall you stand (for crouching)
-  const hh = tA.y - rig.position.y; if (grounded && mode === 'vr') ME.stand = Math.max(ME.stand*0.999 + hh*0.001, Math.min(hh, 2.1));
+  const hh = (tA.y - rig.position.y)/rig.scale.y; if (grounded && mode === 'vr') ME.stand = Math.max(ME.stand*0.999 + hh*0.001, Math.min(hh, 2.1));
 });
 onTick(99, () => DPRESS.clear());   // (last: every system has seen this frame's key presses)
 // switching hero drops whatever the old one was doing
@@ -4315,13 +4328,48 @@ onNotify = m => { phoneDirty = true; if (started) { showToast(m); pulse(hands[1]
 // ----- the way to an emergency: a column of light in the world, not an arrow on your face -----
 const BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 BEACON.visible = false; scene.add(BEACON);
+// ----- THE WAY HOME: a warm gold column of light over Calloway House whenever you're out, and a compass on your left wrist -----
+// Raise your left hand in front of your eyes and hold it there: an arrow home, how far, and a HOME button. Touch the button twice
+// with your right forefinger to go straight home (desk: H twice)
+const HOME_BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ff8a10', transparent: true, opacity: 0.14, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+HOME_BEACON.visible = false; scene.add(HOME_BEACON);
+const homeDoorAt = out => { const H = myHome() || HOMES[0]; if (!H) return null; const F = homeFrame(H.B), [x, z] = F.at(F.mid, -1.5); return out.set(x, 0, z); };
+const WRIST = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 200; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.117), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false, toneMapped: false }));
+  g.renderOrder = 999; g.visible = false; scene.add(g); return { c, x: c.getContext('2d'), tex, g, hold: 0, t: 0, ang: 0, dist: 0, touch: false }; })();
+const _wh = new V3(), _wf = new V3(), _wd = new V3(), _wb = new V3();
+function drawWrist(W, home) {
+  const x = W.x; x.clearRect(0, 0, 256, 200); x.fillStyle = 'rgba(14,18,28,0.86)'; x.beginPath(); x.roundRect(4, 4, 248, 192, 22); x.fill(); x.strokeStyle = '#ffc23a'; x.lineWidth = 4; x.stroke();
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffd36a'; x.font = '30px Bangers, Impact, sans-serif';
+  if (home) { x.fillText("YOU'RE HOME", 128, 100); W.tex.needsUpdate = true; return; }
+  x.save(); x.translate(70, 86); x.rotate(W.ang); x.fillStyle = '#ffc23a'; x.beginPath(); x.moveTo(0, -46); x.lineTo(28, 14); x.lineTo(9, 6); x.lineTo(9, 40); x.lineTo(-9, 40); x.lineTo(-9, 6); x.lineTo(-28, 14); x.closePath(); x.fill(); x.restore();
+  x.fillText('HOME', 182, 52); x.fillStyle = '#fff'; x.font = '800 34px Nunito, sans-serif'; x.fillText(W.dist >= 1000 ? (W.dist/1000).toFixed(1) + ' km' : Math.round(W.dist) + ' m', 182, 98);
+  x.fillStyle = W.touch ? '#ffe08a' : '#ffc23a'; x.beginPath(); x.roundRect(24, 146, 208, 42, 14); x.fill(); x.fillStyle = '#1a1408'; x.font = '800 22px Nunito, sans-serif'; x.fillText(performance.now() < homeArm ? 'TOUCH AGAIN' : 'GO HOME', 128, 168);
+  W.tex.needsUpdate = true;
+}
+onTick(35, (dt, at) => {
+  const door = homeDoorAt(_wb); const out = !!door && started && !ME.atHome;
+  HOME_BEACON.visible = out && door.distanceTo(_wd.set(at.x, 0, at.z)) > 25; if (HOME_BEACON.visible) { HOME_BEACON.position.copy(door); const s = Math.max(1, _wd.distanceTo(door)/90); HOME_BEACON.scale.set(s, 1, s); HOME_BEACON.material.opacity = 0.16 + Math.sin(performance.now()/450)*0.04; }
+  if (mode === 'desk' && deskPress('KeyH') && started && !ME.ko) goHomeAsk();
+  const W = WRIST, h = hands[0];
+  let see = false; if (mode === 'vr' && h.ctrl && !h.lost && door && !ME.ko) { headWorld(_wh); lookDir(_wf); _wd.copy(h.pos).sub(_wh); const d = _wd.length(); see = d < 0.7 && _wd.normalize().dot(_wf) > 0.8 && h.vel.length() < 1.2; }
+  W.hold = see ? W.hold + dt : (W.g.visible && mode === 'vr' && h.ctrl ? W.hold - dt*3 : 0); if (W.hold > 0.6) W.hold = 0.6;
+  const show = W.hold > (W.g.visible ? 0 : 0.3); W.g.visible = show; if (!show) return;
+  W.g.position.copy(h.pos).addScaledVector(Y_UP, 0.1); W.g.lookAt(_wh); W.g.updateMatrixWorld();
+  // the arrow: which way home is, seen from where you're looking (straight up on the dial = straight ahead)
+  _wd.copy(door).sub(at).setY(0); W.dist = _wd.length(); const f = Math.atan2(_wf.x, _wf.z), t = Math.atan2(_wd.x, _wd.z); W.ang = -(t - f);
+  // the button: touch it with your right forefinger
+  _wd.set(0, -0.0398, 0.005).applyMatrix4(W.g.matrixWorld); const was = W.touch; W.touch = !ME.atHome && hands[1].pos.distanceTo(_wd) < 0.045;
+  if (W.touch && !was) { pulse(hands[1], 0.5, 40); goHomeAsk(); }
+  W.t -= dt; if (W.t <= 0 || W.touch !== was) { W.t = 0.12; drawWrist(W, ME.atHome); }
+});
 // (with no screen out in the city, the nearest emergency always has its column of light, unless you picked one on the computer)
 onTick(34, (dt, at) => { if (WAYPOINT && (WAYPOINT.done || !EMS.list.includes(WAYPOINT))) WAYPOINT = null; let WP = WAYPOINT; if (!WP) { let bd = 1e9; for (const e of EMS.list) if (!e.done) { const d = e.p.distanceTo(at); if (d < bd) { bd = d; WP = e; } } } BEACON.visible = !!WP && WP.p.distanceTo(at) > 12; if (WP) { BEACON.position.copy(WP.p).setY(0); BEACON.material.opacity = 0.16 + Math.sin(performance.now()/300)*0.06; } });
 // ----- you, in your own body. In first person you see your own arms and hands, exactly where your controllers are (your hands stop
 // at walls, like they do for everyone else); your head and body would only get in your eyes, so they're drawn just in the mirror -----
 const SELF_P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], grip: [0, 0], trig: [0, 0], vel: new V3(), fly: 0, claws: false };
 onTick(60, (dt, at) => {
-  if (!SELF) return; const P = SELF_P; P.head.copy(at); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.fly = PW.fly ? 1 : 0; P.claws = !!PW.claws;
+  if (!SELF) return; const P = SELF_P; P.head.copy(at); P.big = (rig.scale.x - 1)/(GIANT - 1); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.fly = PW.fly ? 1 : 0; P.claws = !!PW.claws;
   for (const i of [0, 1]) { const h = hands[i], live = mode === 'vr' && h.ctrl && !h.lost;
     P.hand[i].copy(live ? h.last : h.pos); if (live) h.ctrl.getWorldQuaternion(P.handQ[i]); else P.handQ[i].copy(P.hq);
     P.grip[i] = mode === 'vr' ? h.grip || 0 : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
@@ -4527,7 +4575,7 @@ function netTick(dt) {
     p.head.lerp(p.tHead, k); p.hq.slerp(p.tHq, k); for (const i of [0, 1]) { p.hand[i].lerp(p.tHand[i], k); p.handQ[i].slerp(p.tHandQ[i], k); }
     const far = p.head.distanceTo(tA); const vis = far < 260; showPlayer(p.A, vis, vis && far < 70);
     p.tag.visible = vis && far < 60; p.tag.position.copy(p.head).setY(p.head.y + 0.42);
-    if (vis) { p.P.fly = p.flags & 1 ? 1 : 0; if (far < 90 || (frameN & 3) === 0) posePlayer(p.A, p.P, far < 90 ? dt : dt*4); }
+    if (vis) { p.P.fly = p.flags & 1 ? 1 : 0; p.P.big = p.flags & 8 ? 0 : 1; if (far < 90 || (frameN & 3) === 0) posePlayer(p.A, p.P, far < 90 ? dt : dt*4); }
     peerPowerTick(p, dt, vis, far);
     // their powers, as everyone sees them
     for (const i of [0, 1, 2]) { const a = p.fx.line[i]; if (a && vis) setBeam(p.lines[i], p.hand[i === 2 ? 1 : i], a); else p.lines[i].visible = false; }

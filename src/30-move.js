@@ -59,7 +59,7 @@ function moveBody(mv) {
   for (let k = 0; k < n; k++) { rig.position.add(svB); rig.updateMatrixWorld(true); pushHead(); pushBody(); }
 }
 function pushBody() {
-  headWorld(bodyP); bodyP.y -= mode === 'desk' ? 1.45 : BODY_DROP; bodyQ.copy(bodyP);
+  headWorld(bodyP); bodyP.y -= (mode === 'desk' ? 1.45 : BODY_DROP)*rig.scale.y; bodyQ.copy(bodyP);
   const n = resolve(bodyQ, BODY_R); if (!n) return;
   if (n.y > 0.6) grounded = true;
   rig.position.add(bodyQ.sub(bodyP)); const into = vel.dot(n); if (into < 0) vel.addScaledVector(n, -into); rig.updateMatrixWorld(true);

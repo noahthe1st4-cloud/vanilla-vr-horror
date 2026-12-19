@@ -493,8 +493,9 @@ function dressPlayer(G, L, force) {
   // arms and hands: the suit, or sleeves over fur
   const anySl = !L.suit && L.top >= 0 && L.top !== 7, longSl = anySl && L.top !== 1;
   for (const a of G.arms) { dressMesh(a.upper, L.suit || anySl ? M.suit[2] : null); dressMesh(a.fore, L.suit || longSl ? M.suit[3] : null); a.thick = L.hero === 'cs' && L.suit ? 1.35 : 1; }
+  G.cs = L.hero === 'cs' && !!L.suit; G.k0 = G.cs ? 1.14 : 1; G.gk = G.cs ? G.gk || 0 : 0;
   for (const h of G.hands) dressMesh(h, L.suit ? M.suit[4] : null);
-  G.k = L.suit && L.hero === 'cs' ? 1.14 : 1; G.root.scale.setScalar(G.k);
+  G.k = G.k0*(1 + (GIANT - 1)*G.gk); G.root.scale.setScalar(G.k);
   // things worn
   for (const g of [G.headG, G.accBody]) while (g.children.length) g.remove(g.children[0]);
   M.accA.color.set(L.c3 || '#ddd'); M.accA.emissive?.set?.('#000'); M.accB.color.set(L.c2 || '#444'); M.glow.color.set(L.c4 || '#ff3040');
@@ -517,6 +518,9 @@ function dressPlayer(G, L, force) {
 const nkE = new THREE.Euler(), nkQ = new Q4(), nkV = new V3(), lnQ = new Q4(), plS = new V3(), plW = new V3(), plE = new V3(), plQ = new Q4();
 function posePlayer(G, P, dt) {
   const R = G.root; R.position.copy(P.head);
+  // BRUTEFORCE out in the city in his suit: a giant (growing and shrinking takes a moment)
+  if (G.cs || G.gk) { const gt = G.cs ? P.big || 0 : 0; G.gk += (gt - G.gk)*(1 - Math.exp(-4*dt)); if (Math.abs(gt - G.gk) < 0.002) G.gk = gt;
+    const kk = (G.k0 || 1)*(1 + (GIANT - 1)*G.gk); if (Math.abs(kk - G.k) > 1e-4) { G.k = kk; R.scale.setScalar(kk); for (const a of G.arms) a.thick = (G.cs ? 1.35 : 1) + 0.25*G.gk; } }
   nkE.setFromQuaternion(P.hq, 'YXZ'); const yaw = nkE.y, pitch = nkE.x, roll = nkE.z;
   // the body turns to follow the head, a moment behind (never more than 50 degrees off), and leans with it
   let d = Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)); G.yaw += d*(1 - Math.exp(-5*dt));

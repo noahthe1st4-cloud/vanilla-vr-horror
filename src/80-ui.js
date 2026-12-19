@@ -212,13 +212,48 @@ onNotify = m => { phoneDirty = true; if (started) { showToast(m); pulse(hands[1]
 // ----- the way to an emergency: a column of light in the world, not an arrow on your face -----
 const BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 BEACON.visible = false; scene.add(BEACON);
+// ----- THE WAY HOME: a warm gold column of light over Calloway House whenever you're out, and a compass on your left wrist -----
+// Raise your left hand in front of your eyes and hold it there: an arrow home, how far, and a HOME button. Touch the button twice
+// with your right forefinger to go straight home (desk: H twice)
+const HOME_BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ff8a10', transparent: true, opacity: 0.14, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+HOME_BEACON.visible = false; scene.add(HOME_BEACON);
+const homeDoorAt = out => { const H = myHome() || HOMES[0]; if (!H) return null; const F = homeFrame(H.B), [x, z] = F.at(F.mid, -1.5); return out.set(x, 0, z); };
+const WRIST = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 200; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.117), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false, toneMapped: false }));
+  g.renderOrder = 999; g.visible = false; scene.add(g); return { c, x: c.getContext('2d'), tex, g, hold: 0, t: 0, ang: 0, dist: 0, touch: false }; })();
+const _wh = new V3(), _wf = new V3(), _wd = new V3(), _wb = new V3();
+function drawWrist(W, home) {
+  const x = W.x; x.clearRect(0, 0, 256, 200); x.fillStyle = 'rgba(14,18,28,0.86)'; x.beginPath(); x.roundRect(4, 4, 248, 192, 22); x.fill(); x.strokeStyle = '#ffc23a'; x.lineWidth = 4; x.stroke();
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffd36a'; x.font = '30px Bangers, Impact, sans-serif';
+  if (home) { x.fillText("YOU'RE HOME", 128, 100); W.tex.needsUpdate = true; return; }
+  x.save(); x.translate(70, 86); x.rotate(W.ang); x.fillStyle = '#ffc23a'; x.beginPath(); x.moveTo(0, -46); x.lineTo(28, 14); x.lineTo(9, 6); x.lineTo(9, 40); x.lineTo(-9, 40); x.lineTo(-9, 6); x.lineTo(-28, 14); x.closePath(); x.fill(); x.restore();
+  x.fillText('HOME', 182, 52); x.fillStyle = '#fff'; x.font = '800 34px Nunito, sans-serif'; x.fillText(W.dist >= 1000 ? (W.dist/1000).toFixed(1) + ' km' : Math.round(W.dist) + ' m', 182, 98);
+  x.fillStyle = W.touch ? '#ffe08a' : '#ffc23a'; x.beginPath(); x.roundRect(24, 146, 208, 42, 14); x.fill(); x.fillStyle = '#1a1408'; x.font = '800 22px Nunito, sans-serif'; x.fillText(performance.now() < homeArm ? 'TOUCH AGAIN' : 'GO HOME', 128, 168);
+  W.tex.needsUpdate = true;
+}
+onTick(35, (dt, at) => {
+  const door = homeDoorAt(_wb); const out = !!door && started && !ME.atHome;
+  HOME_BEACON.visible = out && door.distanceTo(_wd.set(at.x, 0, at.z)) > 25; if (HOME_BEACON.visible) { HOME_BEACON.position.copy(door); const s = Math.max(1, _wd.distanceTo(door)/90); HOME_BEACON.scale.set(s, 1, s); HOME_BEACON.material.opacity = 0.16 + Math.sin(performance.now()/450)*0.04; }
+  if (mode === 'desk' && deskPress('KeyH') && started && !ME.ko) goHomeAsk();
+  const W = WRIST, h = hands[0];
+  let see = false; if (mode === 'vr' && h.ctrl && !h.lost && door && !ME.ko) { headWorld(_wh); lookDir(_wf); _wd.copy(h.pos).sub(_wh); const d = _wd.length(); see = d < 0.7 && _wd.normalize().dot(_wf) > 0.8 && h.vel.length() < 1.2; }
+  W.hold = see ? W.hold + dt : (W.g.visible && mode === 'vr' && h.ctrl ? W.hold - dt*3 : 0); if (W.hold > 0.6) W.hold = 0.6;
+  const show = W.hold > (W.g.visible ? 0 : 0.3); W.g.visible = show; if (!show) return;
+  W.g.position.copy(h.pos).addScaledVector(Y_UP, 0.1); W.g.lookAt(_wh); W.g.updateMatrixWorld();
+  // the arrow: which way home is, seen from where you're looking (straight up on the dial = straight ahead)
+  _wd.copy(door).sub(at).setY(0); W.dist = _wd.length(); const f = Math.atan2(_wf.x, _wf.z), t = Math.atan2(_wd.x, _wd.z); W.ang = -(t - f);
+  // the button: touch it with your right forefinger
+  _wd.set(0, -0.0398, 0.005).applyMatrix4(W.g.matrixWorld); const was = W.touch; W.touch = !ME.atHome && hands[1].pos.distanceTo(_wd) < 0.045;
+  if (W.touch && !was) { pulse(hands[1], 0.5, 40); goHomeAsk(); }
+  W.t -= dt; if (W.t <= 0 || W.touch !== was) { W.t = 0.12; drawWrist(W, ME.atHome); }
+});
 // (with no screen out in the city, the nearest emergency always has its column of light, unless you picked one on the computer)
 onTick(34, (dt, at) => { if (WAYPOINT && (WAYPOINT.done || !EMS.list.includes(WAYPOINT))) WAYPOINT = null; let WP = WAYPOINT; if (!WP) { let bd = 1e9; for (const e of EMS.list) if (!e.done) { const d = e.p.distanceTo(at); if (d < bd) { bd = d; WP = e; } } } BEACON.visible = !!WP && WP.p.distanceTo(at) > 12; if (WP) { BEACON.position.copy(WP.p).setY(0); BEACON.material.opacity = 0.16 + Math.sin(performance.now()/300)*0.06; } });
 // ----- you, in your own body. In first person you see your own arms and hands, exactly where your controllers are (your hands stop
 // at walls, like they do for everyone else); your head and body would only get in your eyes, so they're drawn just in the mirror -----
 const SELF_P = { head: new V3(), hq: new Q4(), hand: [new V3(), new V3()], handQ: [new Q4(), new Q4()], grip: [0, 0], trig: [0, 0], vel: new V3(), fly: 0, claws: false };
 onTick(60, (dt, at) => {
-  if (!SELF) return; const P = SELF_P; P.head.copy(at); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.fly = PW.fly ? 1 : 0; P.claws = !!PW.claws;
+  if (!SELF) return; const P = SELF_P; P.head.copy(at); P.big = (rig.scale.x - 1)/(GIANT - 1); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.fly = PW.fly ? 1 : 0; P.claws = !!PW.claws;
   for (const i of [0, 1]) { const h = hands[i], live = mode === 'vr' && h.ctrl && !h.lost;
     P.hand[i].copy(live ? h.last : h.pos); if (live) h.ctrl.getWorldQuaternion(P.handQ[i]); else P.handQ[i].copy(P.hq);
     P.grip[i] = mode === 'vr' ? h.grip || 0 : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
