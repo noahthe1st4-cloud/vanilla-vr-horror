@@ -57,7 +57,7 @@ function addPeer(id) {
 }
 function removePeer(id) {
   const p = peers.get(id); if (!p) return;
-  disposePlayer(p.A); scene.remove(p.tag, p.ham); for (const l of [...p.lines, p.beam, p.beam2]) l.visible = false; for (const c of p.chain) { chainTick(c, null, 0, false); for (const m of c.seg) scene.remove(m); }
+  disposePlayer(p.A); scene.remove(p.tag, p.ham); for (const m of [p.bubbleM, p.bikeM, p.cell]) if (m) scene.remove(m); for (const l of [...p.lines, p.beam, p.beam2]) l.visible = false; for (const c of p.chain) { chainTick(c, null, 0, false); for (const m of c.seg) scene.remove(m); }
   detachVoice(p); peers.delete(id);
   phoneDirty = true; claimHome();
 }
@@ -71,16 +71,19 @@ function drawTag(p) {
     if (sub) { x.fillStyle = '#ffb0a0'; x.font = '800 30px Nunito, sans-serif'; x.fillText(sub, W/2, 92); } });
 }
 const relabel = p => drawTag(p);
-function myProf() { return { n: myName, h: ME.hero, s: suitOf(ME.hero), c: ME.civ, su: ME.suited ? 1 : 0, l: myLevel(), k: ME.known ? 1 : 0, ho: ME.home, j: MY_JOIN, b: BUILD, p: peers.size + 1 }; }
+function myProf() { return { n: myName, h: ME.hero, s: suitOf(ME.hero), c: ME.civ, su: ME.suited ? 1 : 0, l: myLevel(), k: ME.known ? 1 : 0, ho: ME.home, j: MY_JOIN, t: Date.now(), b: BUILD, p: peers.size + 1 }; }
 netProfile = () => sendProf?.(myProf());
 function onProf(d, id) {
   if (!d || typeof d !== 'object') return; const p = addPeer(id);
   p.name = String(d.n || 'Player').slice(0, 14); p.hero = HERO_BY[d.h] ? d.h : 'ms'; p.suit = clamp(d.s | 0, 0, 2); p.suited = !!d.su; p.level = clamp(d.l | 0, 1, MAX_LEVEL); p.known = !!d.k; p.seen = Math.min(99, +d.p || 0);
   if (d.c && typeof d.c === 'object') { const c = {}; for (const k of ['top', 'hat', 'hatC', 'glasses', 'fur']) c[k] = Math.max(0, d.c[k] | 0); p.civ = c; }
   const ho = Number.isInteger(d.ho) ? d.ho : -1, jt = +d.j || Infinity; if (p.home !== ho || p.joinT !== jt) { p.home = ho; p.joinT = jt; claimHome(); }
+  if (Number.isFinite(d.t)) { p.clk = Math.max(p.clk ?? -Infinity, d.t - Date.now()); clockSync(); }
   if (/^[0-9a-f]{64}$/.test(d.dk || '')) p.devPub = d.dk;
   dressPeer(p); phoneDirty = true; if (buildNum(d.b) > buildNum(BUILD)) checkUpdate();
 }
+// everyone's clock follows whoever has been in the room longest (the best guess is the message that took the least time to arrive)
+function clockSync() { let L = null; for (const p of peers.values()) if (Number.isFinite(p.joinT) && p.clk !== undefined && (p.joinT < MY_JOIN || (p.joinT === MY_JOIN && p.id < selfId)) && (!L || p.joinT < L.joinT || (p.joinT === L.joinT && p.id < L.id))) L = p; const o = L ? clamp(L.clk, -9e7, 9e7) : 0; if (Math.abs(o - NETT.off) > 60) NETT.off = o; }
 // ----- where you are, 20 times a second -----
 const r3 = v => Math.round(v*1000)/1000, r2 = v => Math.round(v*100)/100;
 let poseTimer = 0;
@@ -88,7 +91,7 @@ const _pq = new Q4(), _pe = new THREE.Euler();
 function poseMsg() {
   headWorld(tA); camera.getWorldQuaternion(_pq); const out = [r3(tA.x), r3(tA.y), r3(tA.z), r3(_pq.x), r3(_pq.y), r3(_pq.z), r3(_pq.w)];
   for (const i of [0, 1]) { const P = SELF_P.hand[i], q = SELF_P.handQ[i]; out.push(r3(P.x), r3(P.y), r3(P.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w)); }
-  out.push(r2(SELF_P.grip[0]), r2(SELF_P.grip[1]), (PW.fly ? 1 : 0) | (ME.ko ? 4 : 0) | (ME.atHome ? 8 : 0) | (PW.claws ? 16 : 0) | (PW.ham === 'hand' ? 32 : 0), r2(vel.x), r2(vel.y), r2(vel.z), r2(SELF_P.trig[0]), r2(SELF_P.trig[1]));
+  out.push(r2(SELF_P.grip[0]), r2(SELF_P.grip[1]), (PW.fly ? 1 : 0) | (ME.ko ? 4 : 0) | (ME.atHome ? 8 : 0) | (PW.claws ? 16 : 0) | (PW.ham === 'hand' ? 32 : 0) | (CELL.held === 0 ? 64 : 0) | (CELL.held === 1 ? 128 : 0), r2(vel.x), r2(vel.y), r2(vel.z), r2(SELF_P.trig[0]), r2(SELF_P.trig[1])); if (FLIP.tilt) out.push(r3(FLIP.q.x), r3(FLIP.q.y), r3(FLIP.q.z), r3(FLIP.q.w));
   return out;
 }
 function onPose(d, id) {
@@ -96,6 +99,7 @@ function onPose(d, id) {
   p.tHead.set(d[0], d[1], d[2]); p.tHq.set(d[3], d[4], d[5], d[6]).normalize();
   for (const i of [0, 1]) { const o = 7 + i*7; p.tHand[i].set(d[o], d[o + 1], d[o + 2]); p.tHandQ[i].set(d[o + 3], d[o + 4], d[o + 5], d[o + 6]).normalize(); }
   p.P.grip[0] = d[21]; p.P.grip[1] = d[22]; p.flags = d[23] | 0; p.vel.set(d[24], d[25], d[26]); p.P.trig[0] = +d[27] || 0; p.P.trig[1] = +d[28] || 0; p.P.claws = !!(p.flags & 16);
+  if (d.length >= 33 && d.slice(29, 33).every(Number.isFinite)) { const was = !!p.tT; p.qT ||= new Q4(); p.tTq ||= new Q4(); p.tT = p.tTq.set(d[29], d[30], d[31], d[32]).normalize(); if (!was) p.qT.copy(p.tT); } else p.tT = null;
   if (!p.has || p.head.distanceTo(p.tHead) > 8) { p.head.copy(p.tHead); p.hq.copy(p.tHq); for (const i of [0, 1]) { p.hand[i].copy(p.tHand[i]); p.handQ[i].copy(p.tHandQ[i]); } }
   p.has = true; p.seenAt = performance.now();
 }
@@ -109,6 +113,7 @@ function netTick(dt) {
     p.head.lerp(p.tHead, k); p.hq.slerp(p.tHq, k); for (const i of [0, 1]) { p.hand[i].lerp(p.tHand[i], k); p.handQ[i].slerp(p.tHandQ[i], k); }
     const far = p.head.distanceTo(tA); const vis = far < 260; showPlayer(p.A, vis, vis && far < 70);
     p.tag.visible = vis && far < 60; p.tag.position.copy(p.head).setY(p.head.y + 0.42);
+    if (p.tT) { p.qT.slerp(p.tT, k); p.P.T = p.qT; } else p.P.T = null;
     if (vis) { p.P.fly = p.flags & 1 ? 1 : 0; p.P.big = p.flags & 8 ? 0 : 1; if (far < 90 || (frameN & 3) === 0) posePlayer(p.A, p.P, far < 90 ? dt : dt*4); }
     peerPowerTick(p, dt, vis, far);
     // their powers, as everyone sees them
@@ -117,6 +122,7 @@ function netTick(dt) {
   }
 }
 onTick(80, netTick);
+const netKey = k => typeof k === 'string' && /^[cpq][0-9]+_[0-9]+(_[0-9]+)?$/.test(k) ? k : '', netCol = c => /^#[0-9a-f]{6}$/i.test(c) ? c : null;
 // ----- their powers: what they did, so you see it too -----
 fxOut = (k, d) => sendFx?.({ k, ...d });
 function onFx(d, id) {
@@ -133,16 +139,23 @@ function onFx(d, id) {
     case 'dash': burst(p.head, HERO_BY[p.hero].col, 20, 6); sfx('dash', p.head); break;
     case 'suit': burst(_v.copy(p.head).setY(p.head.y - 0.6), HERO_BY[p.hero].col, 40, 3, 0.07, 0.9, 0); flashAt(p.head, HERO_BY[p.hero].col, 0.25); sfx(d.on ? 'suitup' : 'suitdown', p.head); break;
     case 'flash': flashAt(p.head, '#fff6d0', 1.4); sfx('flash', p.head); break;
-    case 'slam': { const at = V(d.p); if (at) { dustRing(at, 5, 36); burst(at, '#ffcf80', 30, 8, 0.1, 0.6, 9); sfx('slam', at); PROPS.blast(at, 10, 16); } break; }
+    case 'slam': { const at = V(d.p); if (at) { dustRing(at, 5, 36); burst(at, '#ffcf80', 30, 8, 0.1, 0.6, 9); sfx('slam', at); } break; }
     case 'clap': sfx('thunder', p.head); break;
     case 'smoke': { const at = V(d.p); if (at) smokeCloud(at, true); break; }
     case 'con': { const o = V(d.o), dir = V(d.d), f = V(d.f); if (o && dir && f && typeof d.kind === 'string') { const c = buildConstruct(d.kind, d.i | 0, o, dir, { col: /^#[0-9a-f]{6}$/i.test(d.col) ? d.col : '#3ad0ff', f: [f.x, f.y, f.z] }); if (c) { c.remote = id; if (c.hand !== undefined) { c.follow = p; } } } break; }
+    case 'boom': sonicBoomFx(p.head, p.vel); PEOPLE.scare?.(p.head, 14, 2); break;
+    case 'bubble': p.fx.bubble = !!d.on; sfx(d.on ? 'takeoff' : 'off', p.head); break;
+    case 'bike': p.fx.bike = !!d.on; sfx(d.on ? 'takeoff' : 'off', p.head); burst(p.head, HERO_BY[p.hero].col, 20, 4, 0.08, 0.6); break;
+    case 'ham': { const at = V(d.p); p.fx.ham = d.s === 'stuck' && at ? 'stuck' : d.s === 'back' ? 'back' : null; if (p.fx.ham === 'stuck') { p.ham.position.copy(at); burst(at, '#cfe8ff', 20, 5); dustRing(at, 1.5, 12); sfx('slam', at); } else if (d.s === 'back') sfx('glide', p.ham.position); break; }
+    case 'hold': { const at = V(d.p); if (!at || !CAR_KINDS[d.kk]) break; const o = PROPS.remote({ key: netKey(d.key), kk: d.kk, c: netCol(d.c), y: +d.y || 0 }, at, null); nkE.setFromQuaternion(p.hq, 'YXZ'); o.rem = { p, i: d.i ? 1 : 0, y: o.yaw - nkE.y, off: p.hand[d.i ? 1 : 0].clone().sub(at).clampLength(0, 8).applyAxisAngle(Y_UP, -o.yaw) }; o.held = 2; o.rest = false; o.box.off = true; for (const i of [0, 1]) if (PW.held[i] === o) PW.held[i] = null; sfx('lift', at); break; }
+    case 'car': { const at = V(d.p), v = V(d.v); if (!at || !v || !CAR_KINDS[d.kk]) break; const o = PROPS.remote({ key: netKey(d.key), kk: d.kk, c: netCol(d.c), y: +d.y || 0 }, at, v.clampLength(0, 60)), go = !d.r; for (const i of [0, 1]) if (PW.held[i] === o) PW.held[i] = null; o.rest = !go; o.spin = go ? clamp(+d.s || 0, -6, 6) : 0; o.thrown = go ? 2 : 0; o.t = 0; if (v.length() > 8) sfx('throw', at); break; }
+    case 'cshot': { const o = V(d.o), v = V(d.v); if (o && v && SHOTS.length < 60) { shoot({ kind: 'crook', o, v: v.clampLength(0, 60), col: netCol(d.c) || '#ffd27a', size: clamp(+d.z || 0.04, 0.02, 0.3), dmg: clamp(+d.d || 0, 0, 12), life: clamp(+d.l || 1.5, 0.2, 3) }); sfx('shot', o); flashAt(o, '#ffd080', 0.15); } break; }
+    case 'bslam': { const at = V(d.p); if (at) bossSlam(at, true); break; }
     case 'shot': { const o = V(d.o), v = V(d.v); if (o && v && ['net', 'fist', 'smoke', 'repulsor', 'hammer'].includes(d.kk)) shoot({ kind: d.kk, o, v, col: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#ffffff', size: clamp(+d.z || 0.2, 0.02, 0.5), grav: +d.g || 0, life: clamp(+d.l || 3, 0.2, 4), fake: true }); break; }
-    case 'throw': { const at = V(d.p), v = V(d.v); if (at && v && CAR_KINDS[d.kk]) { const o = PROPS.make(d.kk, at, 0, /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : null); o.v.copy(v); o.rest = false; o.thrown = 2; o.temp = true; o.t = 0; o.spin = 2; } break; }
   }
 }
 // ----- emergencies and the news, shared -----
-netEm = (k, d) => sendEm?.({ k, ...d });
+netEm = (k, d) => sendEm?.({ ...d, k, n: d.k });   // (n: which person it's about. Their number used to overwrite the kind of message, and every hit was thrown away)
 let netNews = t => sendNews?.({ t });
 // ----- connecting -----
 async function connect(roomKeyName) {
@@ -172,7 +185,7 @@ async function connect(roomKeyName) {
     [sendPose, on] = action('pose'); on(onPose);
     [sendProf, on] = action('prof'); on(onProf);
     [sendFx, on] = action('fx'); on(onFx);
-    [sendEm, on] = action('em'); on((d, id) => { if (d && typeof d.k === 'string' && Number.isFinite(d.id)) emNet(d.k, d, id); });
+    [sendEm, on] = action('em'); on((d, id) => { if (d && typeof d.k === 'string' && Number.isFinite(d.id)) emNet(d.k, d.k === 'start' ? d : { ...d, k: d.n }, id); });
     [sendNews, on] = action('news'); on(d => { if (typeof d?.t === 'string') newsItem(d.t.slice(0, 120), 'news', false); });
     addStreamTo = (s, id) => oldApi ? room.addStream(s, id) : room.addStream(s, id ? { target: id } : {});
     removeStreamAll = s => room.removeStream(s);

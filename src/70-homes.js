@@ -330,8 +330,8 @@ onTick(26, (dt, at) => {
   AUNT.t += dt; AUNT.cool -= dt; AUNT.stare -= dt; AUNT.sus = Math.max(0, AUNT.sus - dt*0.4); if ((frameN % 300) === 0) store('cc_aunt', String(Math.round(AUNT.sus)));
   // walking between her spots, and pausing at each to look around
   if (AUNT.stare > 0) { headWorld(_au); AUNT.yaw = Math.atan2(-(_au.x - AUNT.feet.x), -(_au.z - AUNT.feet.z)); }
-  else if (!AUNT.goal) { AUNT.wait -= dt; AUNT.look = Math.sin(AUNT.t*0.7)*0.9; if (AUNT.wait <= 0) { let g; do g = AUNT.spots[Math.floor(Math.random()*AUNT.spots.length)]; while (g.distanceTo(AUNT.feet) < 1); AUNT.goal = g; } }
-  else { _au.copy(AUNT.goal).sub(AUNT.feet); const d = _au.length(); if (d < 0.1) { AUNT.goal = null; AUNT.wait = 3 + Math.random()*5; } else { AUNT.feet.addScaledVector(_au, Math.min(d, 0.9*dt)/d); const want = Math.atan2(-_au.x, -_au.z); let dy = want - AUNT.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); AUNT.yaw += dy*Math.min(1, dt*5); AUNT.look = 0; } }
+  else if (!AUNT.goal) { AUNT.wait -= dt; AUNT.look = Math.sin(AUNT.t*0.7)*0.9; const g = AUNT.spots[Math.floor(CITY.hash(Math.floor(netNow()/16000), 77)*AUNT.spots.length)]; if (AUNT.wait <= 0 && g.distanceTo(AUNT.feet) > 1) AUNT.goal = g; }   // (where she goes next comes from the shared clock, so everyone in the house sees her in the same place)
+  else { _au.copy(AUNT.goal).sub(AUNT.feet); const d = _au.length(); if (d < 0.1) { AUNT.goal = null; AUNT.wait = 1; } else { AUNT.feet.addScaledVector(_au, Math.min(d, 0.9*dt)/d); const want = Math.atan2(-_au.x, -_au.z); let dy = want - AUNT.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); AUNT.yaw += dy*Math.min(1, dt*5); AUNT.look = 0; } }
   // her pose: a slow knuckle-walk, head turning as she looks about
   const P = AUNT.P, mv = AUNT.goal && AUNT.stare <= 0 ? 1 : 0, ph = AUNT.t*6, yaw = AUNT.yaw + (mv ? 0 : AUNT.look*(AUNT.stare > 0 ? 0 : 1));
   P.hq.setFromAxisAngle(Y_UP, yaw); P.head.copy(AUNT.feet).setY(AUNT.feet.y + 1.1 + (mv ? Math.abs(Math.sin(ph))*0.03 : 0)); P.vel.set(0, 0, 0);

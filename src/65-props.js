@@ -64,11 +64,19 @@ const PROPS = (() => {
   function setBox(o) { const c = Math.abs(Math.cos(o.yaw)), s = Math.abs(Math.sin(o.yaw)), ex = o.e[0]*c + o.e[2]*s, ez = o.e[0]*s + o.e[2]*c; const b = o.box; b[0] = o.p.x - ex; b[1] = o.p.y; b[2] = o.p.z - ez; b[3] = o.p.x + ex; b[4] = o.p.y + o.e[1]*2; b[5] = o.p.z + ez; }
   function kill(o) { scene.remove(o.mesh); const i = DYN.indexOf(o.box); if (i >= 0) DYN.splice(i, 1); list.splice(list.indexOf(o), 1); }
   function nearest(at, reach) { let best = null, bd = reach; for (const o of list) { if (o.held >= 0) continue; const b = o.box, dx = Math.max(b[0] - at.x, 0, at.x - b[3]), dy = Math.max(b[1] - at.y, 0, at.y - b[4]), dz = Math.max(b[2] - at.z, 0, at.z - b[5]), d = Math.hypot(dx, dy, dz); if (d < bd) { bd = d; best = o; } } return best; }
-  function grab(o, i) { o.held = i; o.box.off = true; o.rest = false; if (o.car) TRAFFIC.release(o); o.grabOff = hands[i].pos.clone().sub(o.p).applyAxisAngle(Y_UP, -o.yaw); o.grabYaw = o.yaw - (rig.rotation.y); }
-  function release(o, v) { o.held = -1; o.v.copy(v); o.spin = (Math.random() - 0.5)*4; o.thrown = 2.5; o.t = 0; o.box.off = false; fxOut('throw', { kk: o.kind, p: [o.p.x, o.p.y, o.p.z], v: [v.x, v.y, v.z], c: '#' + (o.mesh.material.color?.getHexString?.() || 'ffffff') }); }
-  function blast(c, rad, push) { for (const o of list) { if (o.held >= 0) continue; const d = o.p.distanceTo(c); if (d < rad + o.r) { const k = (1 - d/(rad + o.r))*push*(o.kind === 'bus' ? 0.3 : 1); _v.copy(o.p).sub(c).setY(0).normalize(); o.v.addScaledVector(_v, k); o.v.y += k*0.6; o.rest = false; o.thrown = 1.5; o.spin = (Math.random() - 0.5)*3; if (o.car) TRAFFIC.release(o); } } }
+  const find = key => key ? list.find(o => o.key === key) : null, colOf = o => '#' + (o.mesh.material.color?.getHexString?.() || 'ffffff');
+  // tell everyone what just happened to this one: where it is, which way it's going
+  function share(o, at) { if (o.runaway) return; o.mine = true; fxOut('car', { key: o.key || '', kk: o.kind, c: colOf(o), p: [o.p.x, o.p.y, o.p.z], v: [o.v.x, o.v.y, o.v.z], s: o.spin, y: o.yaw, r: at ? 1 : 0 }); }
+  // ...and what happened to one on somebody else's headset (d has been checked already). One we've never seen is made on the spot
+  function remote(d, p, v) { let o = find(d.key); if (!o) { if (d.key) TRAFFIC.take(d.key); o = make(d.kk, p, d.y, d.c); o.key = d.key; o.temp = true; o.loose = true; } if (o.car) TRAFFIC.release(o); o.rem = null; o.held = -1; o.box.off = false; o.mine = false; o.p.copy(p); if (v) o.v.copy(v); else o.v.set(0, 0, 0); o.yaw = d.y; o.mesh.rotation.set(0, o.yaw, 0); setBox(o); return o; }
+  function grab(o, i) { fxOut('hold', { i, key: o.key || '', kk: o.kind, c: colOf(o), p: [o.p.x, o.p.y, o.p.z], y: o.yaw }); o.held = i; o.box.off = true; o.rest = false; if (o.car) TRAFFIC.release(o); o.grabOff = hands[i].pos.clone().sub(o.p).applyAxisAngle(Y_UP, -o.yaw); o.grabYaw = o.yaw - (rig.rotation.y); }
+  function release(o, v) { o.held = -1; o.v.copy(v); o.spin = (Math.random() - 0.5)*4; o.thrown = 2.5; o.t = 0; o.box.off = false; share(o); }
+  function blast(c, rad, push) { for (const o of list) { if (o.held >= 0) continue; const d = o.p.distanceTo(c); if (d < rad + o.r) { const k = (1 - d/(rad + o.r))*push*(o.kind === 'bus' ? 0.3 : 1); _v.copy(o.p).sub(c).setY(0).normalize(); o.v.addScaledVector(_v, k); o.v.y += k*0.6; o.rest = false; o.thrown = 1.5; o.spin = (Math.random() - 0.5)*3; if (o.car) TRAFFIC.release(o); share(o); } } }
   function tick(dt) {
     for (const o of [...list]) {
+      if (o.rem) {   // in another player's hands
+        const q = o.rem.p; if (!peers.has(q.id)) { o.rem = null; o.held = -1; o.box.off = false; o.rest = false; o.thrown = 0; continue; }
+        nkE.setFromQuaternion(q.hq, 'YXZ'); o.yaw = nkE.y + o.rem.y; o.p.copy(q.hand[o.rem.i]).sub(_v.copy(o.rem.off).applyAxisAngle(Y_UP, o.yaw)); o.mesh.rotation.set(0, o.yaw, 0); setBox(o); continue; }
       if (o.held >= 0) {   // carried: it goes where your hand goes (two hands: halfway between them)
         const h = hands[o.held], other = hands[1 - o.held], both = PW.held[1 - o.held] === o;
         const want = both ? _v.lerpVectors(h.pos, other.pos, 0.5) : _v.copy(h.pos);
@@ -85,10 +93,12 @@ const PROPS = (() => {
       const g = groundAt(o.p.x, o.p.z); let landed = false;
       if (o.p.y < g) { o.p.y = g; if (o.v.y < -6) { dustRing(o.p, 2); sfx(o.kind === 'crate' ? 'crate' : 'crash', o.p); burst(o.p, '#ffd890', 12, 5, 0.05, 0.4, 8); if (sp > 14) hurtArea(o.p, 3, sp*1.2, 6, 'crash'); } o.v.y = -o.v.y*0.25; o.v.x *= 0.6; o.v.z *= 0.6; o.spin *= 0.5; landed = true; o.mesh.rotation.x = 0; }
       // walls: push out of the city's boxes (the centre, at half height)
-      _v.set(o.p.x, o.p.y + o.e[1], o.p.z); const before = _v.clone(); const n = pushOut(_v, Math.min(o.e[0], o.e[2]) + 0.1, Math.min(o.e[0], o.e[2]) + 0.1);
-      if (n) { o.p.add(_v.sub(before)); const into = o.v.dot(n); if (into < 0) { if (into < -8) { sfx('crash', o.p); burst(o.p, '#ffd890', 10, 4); } o.v.addScaledVector(n, -into*1.3); } }
+      _v.set(o.p.x, o.p.y + o.e[1], o.p.z); const before = _v.clone(), R = Math.min(o.e[0], o.e[2]) + 0.1; o.box.off = true; const n = pushOut(_v, R, R); o.box.off = false;   // (never off its own box)
+      if (n) { o.p.add(_v.sub(before)); const into = o.v.dot(n); if (into < 0) { if (into < -8) { sfx('crash', o.p); burst(o.p, '#ffd890', 10, 4); } o.v.addScaledVector(n, -into*(into < -3 ? 1.3 : 1)); } if (n.y > 0.7) { landed = true; const f = Math.exp(-5*dt); o.v.x *= f; o.v.z *= f; o.spin *= f; o.mesh.rotation.x = 0; } }
       setBox(o);
-      if (landed && o.v.lengthSq() < 0.5 && Math.abs(o.p.y - g) < 0.05) { o.rest = true; o.v.set(0, 0, 0); o.spin = 0; o.mesh.rotation.x = 0; }
+      o.still = landed && o.v.lengthSq() < 0.5 ? (o.still || 0) + dt : landed ? 0 : Math.max(0, (o.still || 0) - dt*0.5);
+      if (o.still > 0.12) { o.still = 0; if (o.p.y > g + 0.01) o.p.y += o.e[1] - R; setBox(o);   // (stopped: set down flat on whatever's under it)
+        if (o.mine) { o.v.set(0, 0, 0); o.spin = 0; share(o, 1); o.mine = false; } o.rest = true; o.v.set(0, 0, 0); o.spin = 0; o.mesh.rotation.x = 0; }
       if (o.p.y < -30 || o.t > 60 && o.temp) kill(o);
     }
   }
@@ -98,9 +108,9 @@ const PROPS = (() => {
     const b = CITY.blocks[ch.id], r = CITY.rng(ch.id*733 + 1);
     if (b.d === 'park') return;
     const alongX = (b.bi + b.bj) % 2 === 0;
-    for (let i = 0; i < 3; i++) { const t = -24 + r()*48, side = r() < 0.5 ? -1.6 : 1.6, p = alongX ? new V3(b.cx + t, 0.15, b.cz + side) : new V3(b.cx + side, 0.15, b.cz + t); const k = ['dumpster', 'crate', 'crate', 'dumpster'][Math.floor(r()*4)]; if (b.d === 'down' || b.sp) continue; const o = make(k, p, alongX ? 0 : Math.PI/2); o.chunk = ch.id; }
-    if (b.d === 'ind' || b.d === 'dock' || b.d === 'ware') for (let i = 0; i < 3; i++) { const o = make(i ? 'crate' : 'girder', new V3(b.cx + (r() - 0.5)*40, 0.15, b.cz + 22 + r()*8), r()*3); o.chunk = ch.id; }
+    for (let i = 0; i < 3; i++) { const t = -24 + r()*48, side = r() < 0.5 ? -1.6 : 1.6, p = alongX ? new V3(b.cx + t, 0.15, b.cz + side) : new V3(b.cx + side, 0.15, b.cz + t); const k = ['dumpster', 'crate', 'crate', 'dumpster'][Math.floor(r()*4)]; if (b.d === 'down' || b.sp) continue; const o = make(k, p, alongX ? 0 : Math.PI/2); o.chunk = ch.id; o.key = 'p' + ch.id + '_' + i; }
+    if (b.d === 'ind' || b.d === 'dock' || b.d === 'ware') for (let i = 0; i < 3; i++) { const o = make(i ? 'crate' : 'girder', new V3(b.cx + (r() - 0.5)*40, 0.15, b.cz + 22 + r()*8), r()*3); o.chunk = ch.id; o.key = 'q' + ch.id + '_' + i; }
   }
-  return { list, make, kill, nearest, grab, release, blast, tick, forChunk, setBox };
+  return { find, remote, share, list, make, kill, nearest, grab, release, blast, tick, forChunk, setBox };
 })();
 onTick(12, dt => PROPS.tick(dt));

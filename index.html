@@ -49,7 +49,9 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 {
 
 // ===== 05-base.js =====
-const BUILD = 'b102';
+const BUILD = 'b103';
+// one clock for everyone in a room (each headset's own clock is a little off): the traffic, the lights and the people all run on it
+const NETT = { off: 0 }, netNow = () => Date.now() + NETT.off;
 let netProfile = null, phoneDirty = true, watchDirty = true;   // (set later: tell the room about you; redraw the phone; redraw the watch)
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, $ = s => document.getElementById(s);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a)*t, smooth = t => t*t*(3 - 2*t);
@@ -105,7 +107,7 @@ const headWorld = out => out.copy(camera.position).applyMatrix4(rig.matrixWorld)
 const SKY = { h: 12, sun: new V3(), night: 0, dusk: 0, col: new THREE.Color(), fog: new THREE.Color(), amb: new THREE.Color() };
 function clockHour() {
   if (timeMode === 'day') return 11.5; if (timeMode === 'night') return 23.5;
-  const p = (Date.now()/1000 % 1800)/1800; return p < 0.66 ? 6 + p/0.66*12 : (18 + (p - 0.66)/0.34*12) % 24;
+  const p = (netNow()/1000 % 1800)/1800; return p < 0.66 ? 6 + p/0.66*12 : (18 + (p - 0.66)/0.34*12) % 24;
 }
 const sunLight = new THREE.DirectionalLight(0xffffff, 2.0); sunLight.castShadow = true;
 // soft shadows: the same samples as before, spread wider (radius), so edges are a soft penumbra instead of a hard stair-step
@@ -386,6 +388,19 @@ function CITYGEN(WORKER) {
 
   // ------------------------------------------------ shapes of buildings ------------------------------------------------
   // the shell: what every building looks like from anywhere (walls with windows, setbacks, a roof). near: with its ledges and trim
+  // TRIM: how far a cornice stands out. Less than the width of your head, so sliding down or climbing a wall never catches under one
+  // (LIP: how much of that is solid. A lip over 4 cm would hold your head up like a shelf on the way down)
+  const TRIM = 0.07, LIP = 0.04, PARA = 0.5;
+  // ...and all of that trim is solid: exactly what's drawn
+  function trimCols(C, B) {
+    const S = STY[B.sty] || STY.brick, tiers = B.tiers || [[1, 0]], cx = (B.x0 + B.x1)/2, cz = (B.z0 + B.z1)/2, hw = (B.x1 - B.x0)/2, hd = (B.z1 - B.z0)/2, ch = B.h > 40 ? 1.2 : 0.7, t = LIP, p = 0.3;
+    for (let i = 0; i < tiers.length; i++) {
+      const y1 = i + 1 < tiers.length ? tiers[i + 1][1] : B.h, ex = hw*tiers[i][0], ez = hd*tiers[i][0];
+      sb(C, cx - ex - t, y1 - ch, cz - ez - t, cx + ex + t, y1 + 0.025, cz + ez + t);
+      if (!i && B.h > 14 && S.w !== 4 && !B.house) sb(C, cx - ex - t, 4.4, cz - ez - t, cx + ex + t, 4.79, cz + ez + t);
+      if (i === tiers.length - 1) { sb(C, cx - ex, y1, cz - ez, cx + ex, y1 + PARA, cz - ez + p); sb(C, cx - ex, y1, cz + ez - p, cx + ex, y1 + PARA, cz + ez); sb(C, cx - ex, y1, cz - ez + p, cx - ex + p, y1 + PARA, cz + ez - p); sb(C, cx + ex - p, y1, cz - ez + p, cx + ex, y1 + PARA, cz + ez - p); }
+    }
+  }
   function shell(G, B, near) {
     const S = STY[B.sty] || STY.brick, w = S.w, base = 0.15, s = B.seed, tiers = B.tiers || [[1, 0]], top = S.top;
     const cx = (B.x0 + B.x1)/2, cz = (B.z0 + B.z1)/2, hw = (B.x1 - B.x0)/2, hd = (B.z1 - B.z0)/2;
@@ -395,12 +410,12 @@ function CITYGEN(WORKER) {
       if (shopFloor) box(G, cx - ex, yb, cz - ez, cx + ex, shopFloor, cz + ez, { c: B.col, l: S.l, w: near ? 0 : B.kind === 'home' ? 7 : 8, s, skip: 12 | (near ? fb : 0), gy: base });
       box(G, cx - ex, shopFloor ? (near ? shopFloor : shopFloor) : yb, cz - ez, cx + ex, y1, cz + ez, { c: B.col, l: S.l, w: B.kind === 'home' ? 7 : w, s, v0: base, top: { c: top, l: L.roof }, skip: 4, gy: base });
       if (near) {   // a ledge at each setback and a cornice on top, so a wall ends like a real one
-        const t = 0.35, ch = B.h > 40 ? 1.2 : 0.7;
+        const t = TRIM, ch = B.h > 40 ? 1.2 : 0.7;
         box(G, cx - ex - t, y1 - ch, cz - ez - t, cx + ex + t, y1 + 0.025, cz + ez + t, {   // (2.5 cm proud of the roof, so the two tops never flicker)
            c: shade(B.col, 0.92), l: S.l === L.metal ? L.conc : S.l, s, top: { c: top, l: L.roof } });
-        if (!i && B.h > 14 && S.w !== 4 && !B.house) box(G, cx - ex - 0.12, 4.4, cz - ez - 0.12, cx + ex + 0.12, 4.79, cz + ez + 0.12, { c: shade(B.col, 0.85), l: S.l, s });
+        if (!i && B.h > 14 && S.w !== 4 && !B.house) box(G, cx - ex - TRIM, 4.4, cz - ez - TRIM, cx + ex + TRIM, 4.79, cz + ez + TRIM, { c: shade(B.col, 0.85), l: S.l, s });
         // parapet round the roof
-        if (i === tiers.length - 1) { const p = 0.3, ph = 1.0; for (const [a, b2, c2, d2] of [[-ex, -ez, ex, -ez + p], [-ex, ez - p, ex, ez], [-ex, -ez + p, -ex + p, ez - p], [ex - p, -ez + p, ex, ez - p]]) box(G, cx + a, y1, cz + b2, cx + c2, y1 + ph, cz + d2, { c: shade(B.col, 0.9), l: S.l === L.metal ? L.conc : S.l, s, skip: 4 }); }
+        if (i === tiers.length - 1) { const p = 0.3, ph = PARA; for (const [a, b2, c2, d2] of [[-ex, -ez, ex, -ez + p], [-ex, ez - p, ex, ez], [-ex, -ez + p, -ex + p, ez - p], [ex - p, -ez + p, ex, ez - p]]) box(G, cx + a, y1, cz + b2, cx + c2, y1 + ph, cz + d2, { c: shade(B.col, 0.9), l: S.l === L.metal ? L.conc : S.l, s, skip: 4 }); }
       }
     }
     crown(G, B, near);
@@ -420,7 +435,7 @@ function CITYGEN(WORKER) {
       case 'stacks': for (let i = 0; i < 3; i++) sb(C, B.x0 + 8 + i*12 - 3, H, B.z1 - 9, B.x0 + 8 + i*12 + 3, H + 52, B.z1 - 3); break;
       case 'chimney': sb(C, B.x1 - 7.8, H, B.z0 + 4.2, B.x1 - 4.2, H + 26, B.z0 + 7.8); break;
       case 'tank': { const x = cx + (B.seed % 5 - 2), z = cz + ((B.seed >> 3) % 5 - 2); sb(C, x - 2.2, H + 4, z - 2.2, x + 2.2, H + 8.5, z + 2.2); break; }
-      case 'billboard': { const fx = B.f ? B.f[0] : 0; if (fx) sb(C, cx - 0.2, H, cz - 6, cx + 0.2, H + 9, cz + 6); else sb(C, cx - 6, H, cz - 0.2, cx + 6, H + 9, cz + 0.2); break; }
+      case 'billboard': { const fx = B.f ? B.f[0] : 0; if (fx) sb(C, cx - 0.2, H + 3, cz - 6, cx + 0.2, H + 9, cz + 6); else sb(C, cx - 6, H + 3, cz - 0.2, cx + 6, H + 9, cz + 0.2); for (const a of [-4, 4]) sb(C, cx + (fx ? 0 : a) - 0.15, H, cz + (fx ? a : 0) - 0.15, cx + (fx ? 0 : a) + 0.15, H + 3, cz + (fx ? a : 0) + 0.15); break; }
     }
   }
   function crown(G, B, near) {
@@ -512,7 +527,7 @@ function CITYGEN(WORKER) {
   function nearChunk(id) {
     const b = blocks[id], G = GB(), GL = GB(), GI = GB(), SG = [], C = [], spots = [], r = rng(id*104729 + 7);
     slab(G, b);
-    for (const B of b.bs) { shell(G, B, true); if (B.room) interior(GI, GL, SG, C, B, spots, r); shellDetail(G, GL, SG, C, B, r); }
+    for (const B of b.bs) { shell(G, B, true); trimCols(C, B); if (B.room) interior(GI, GL, SG, C, B, spots, r); shellDetail(G, GL, SG, C, B, r); }
     streetProps(G, C, b, r, spots, GL);
     if (b.d === 'park') { park(G, b, true, C); parkProps(G, C, b, r); }
     if (b.sp === 'clock' || b.sp === 'hall' || b.sp === 'market' || b.sp === 'stadium') plaza(G, C, b, r);
@@ -570,7 +585,9 @@ function CITYGEN(WORKER) {
       F.bx(G, mid - dw/2 - 0.12, y0, -0.12, mid - dw/2, dh + 0.25, t, { c: fc, l: L.wood }); F.bx(G, mid + dw/2, y0, -0.12, mid + dw/2 + 0.12, dh + 0.25, t, { c: fc, l: L.wood });
       F.bx(GL, ra + 0.25, 0.75, 0.12, mid - dw/2 - 0.12, dh + 0.25, 0.16, { c: 0xb8d0d8, l: L.plain }); F.bx(GL, mid + dw/2 + 0.12, 0.75, 0.12, W - ra - 0.25, dh + 0.25, 0.16, { c: 0xb8d0d8, l: L.plain });
       SG.push({ t: B.shop ? names[B.name] : ({ police: 'POLICE PRECINCT 9', fire: 'ENGINE COMPANY 4', bank: 'FIRST CALLOWAY BANK', museum: 'MUSEUM OF NATURAL HISTORY', cinema: 'THE ORPHEUM', hospital: 'ST. BRIGID HOSPITAL', school: 'CALLOWAY HIGH', tower: 'LOBBY', hotel: 'THE GRAND MERIDIAN', spire: 'MERIDIAN SPIRE', market: 'HARBOR MARKET' }[B.kind] || ''), at: F.at(mid, -0.14), y: dh + 0.9, w: Math.min(W - 2*ra - 0.6, 8), h: 0.9, ry: F.rot, bg: '#' + fc.toString(16).padStart(6, '0'), fg: ['#f0e0b0', '#ffffff', '#ffd040', '#9ae0ff', '#ff9a7a'][B.seed % 5], lit: 1 });
-      if (B.shop && B.seed % 3 !== 0) { const aw = [0xc83a2a, 0x2a6a4a, 0x2a4a8a, 0xd8a020, 0x6a2a5a, 0xe8e0d0][B.seed % 6]; F.bx(G, ra, dh + 0.55, -1.6, W - ra, dh + 0.7, 0, { c: aw, l: L.stripe }); F.bx(G, ra, dh + 0.25, -1.6, W - ra, dh + 0.55, -1.5, { c: aw, l: L.stripe }); }
+      if (B.shop && B.seed % 3 !== 0) { const aw = [0xc83a2a, 0x2a6a4a, 0x2a4a8a, 0xd8a020, 0x6a2a5a, 0xe8e0d0][B.seed % 6]; F.bx(G, ra, dh + 0.55, -1.6, W - ra, dh + 0.7, 0, { c: aw, l: L.stripe }); F.bx(G, ra, dh + 0.25, -1.6, W - ra, dh + 0.55, -1.5, { c: aw, l: L.stripe }); F.col(C, ra, dh + 0.55, -1.6, W - ra, dh + 0.7, 0); F.col(C, ra, dh + 0.25, -1.6, W - ra, dh + 0.55, -1.5); }
+      // (the shop front's frame is solid too)
+      F.col(C, ra - 0.15, 0, -LIP, ra + 0.25, top, t); F.col(C, W - ra - 0.25, 0, -LIP, W - ra + 0.15, top, t); F.col(C, ra, dh + 0.25, -LIP, W - ra, top, t);
       F.col(C, ra, 0, -0.02, mid - dw/2, 0.75, t); F.col(C, mid + dw/2, 0, -0.02, W - ra, 0.75, t); F.col(C, ra + 0.25, 0.75, 0.1, mid - dw/2, dh + 0.25, 0.2); F.col(C, mid + dw/2, 0.75, 0.1, W - ra - 0.25, dh + 0.25, 0.2);
     }
     // the side or alley wall of an old building: a fire escape you can climb
@@ -1333,7 +1350,7 @@ function moveBody(mv) {
   for (let k = 0; k < n; k++) { rig.position.add(svB); rig.updateMatrixWorld(true); pushHead(); pushBody(); }
 }
 function pushBody() {
-  headWorld(bodyP); bodyP.y -= (mode === 'desk' ? 1.45 : BODY_DROP)*rig.scale.y; bodyQ.copy(bodyP);
+  headWorld(bodyP); bodyP.addScaledVector(rigUp(bodyQ), -(mode === 'desk' ? 1.45 : BODY_DROP)*rig.scale.y); bodyQ.copy(bodyP);
   const n = resolve(bodyQ, BODY_R); if (!n) return;
   if (n.y > 0.6) grounded = true;
   rig.position.add(bodyQ.sub(bodyP)); const into = vel.dot(n); if (into < 0) vel.addScaledVector(n, -into); rig.updateMatrixWorld(true);
@@ -1440,7 +1457,7 @@ function stepVR(dt) {
 // turning with the right thumbstick: snap, smooth or none (set on your phone)
 let turnReady = true;
 function turnTick(dt) {
-  if (turnMode === 'none') return; const g = hands[1].gp; if (!g) return; const x = g.axes[2] ?? g.axes[0] ?? 0;
+  if (turnMode === 'none' || FLIP.on) return; const g = hands[1].gp; if (!g) return; const x = g.axes[2] ?? g.axes[0] ?? 0;
   if (turnMode === 'smooth') { if (Math.abs(x) > 0.2) turnBy(-Math.sign(x)*(Math.abs(x) - 0.2)/0.8*smoothSpeed*Math.PI/180*dt); return; }
   if (Math.abs(x) < 0.3) { turnReady = true; return; } if (!turnReady || Math.abs(x) < 0.75) return; turnReady = false; turnBy((x > 0 ? -1 : 1)*snapDeg*Math.PI/180);
 }
@@ -1465,6 +1482,7 @@ function readPads(dt) {
     const b = h.gp?.buttons || [], ax = h.gp?.axes || [];
     h.pTrig = h.trig; h.pGrip = h.grip; h.pA = h.a; h.pB = h.b; h.pStick = h.stickDown;
     h.trig = b[0]?.value || 0; h.grip = b[1]?.value || 0; h.a = !!b[4]?.pressed; h.b = !!b[5]?.pressed; h.stickDown = !!b[3]?.pressed;
+    h.rawGrip = h.grip; h.rawTrig = h.trig; if (h.mute) { h.grip = 0; h.trig = 0; }   // (a hand that's busy with your phone doesn't set off your powers)
     h.stick[0] = ax[2] ?? 0; h.stick[1] = ax[3] ?? 0;
     if (h.ctrl) { h.ctrl.getWorldPosition(h.pos); (h.gripSpace || h.ctrl).getWorldQuaternion(h.q); tD.copy(h.pos).sub(h.prev).divideScalar(Math.max(dt, 1e-3)); h.vel.lerp(tD, 0.5); h.prev.copy(h.pos); }
   }
@@ -1491,6 +1509,54 @@ function stepDesk(dt) {
   vel.y -= GRAVITY*BODY.grav*dt; const wasG = grounded; grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
   if ((grounded || wasG) && K.has('Space')) vel.y = 5.2*(BODY.jumpK || 1);
   airT = grounded ? 0 : airT + dt;
+}
+
+// ===== 31-flip.js =====
+// =====================================================================================================================
+// ---------- FREE FLIP: click the right thumbstick, then push it any way to flip and roll your whole body in the air. Forward and
+// back: front and back flips. Left and right: side flips. Let go and the spin dies away. Touch down with the stick centred, or click it
+// again, and you come back upright on your feet. (Turning with the stick waits while it's on) ----------
+// =====================================================================================================================
+const FLIP = { on: false, tilt: false, q: new Q4(), w: [0, 0], told: +stored('cc_flip') || 0, RATE: 6.4 };
+rig.rotation.order = 'YXZ';   // (so rig.rotation.y is always which way you face, even mid-flip)
+const _fh = new V3(), _fu = new V3(), _fp = new V3(), _fb = new V3(), _fax = new V3(), _ffw = new V3(), _fdq = new Q4(), _fy = new V3();
+const rigUp = out => FLIP.tilt ? out.set(0, 1, 0).applyQuaternion(rig.quaternion) : out.set(0, 1, 0);
+const feetY = () => FLIP.tilt ? headWorld(_fy).y - 1.5*rig.scale.y : rig.position.y;   // (upside down, the floor of your play space is over your head)
+// turn all of you round the middle of your body. Your hands keep step, and none of it counts as moving or punching
+function rotateRig(axis, ang) {
+  headWorld(_fh); rigUp(_fu); _fp.copy(_fh).addScaledVector(_fu, -0.35*rig.scale.y); _fdq.setFromAxisAngle(axis, ang); _fb.copy(rig.position);
+  rig.quaternion.premultiply(_fdq).normalize(); FLIP.q.premultiply(_fdq).normalize(); rig.position.sub(_fp).applyQuaternion(_fdq).add(_fp); rig.updateMatrixWorld(true);
+  lastRigPos.add(rig.position).sub(_fb);
+  for (const h of hands) { if (h.wasTouch) continue; h.last.sub(_fp).applyQuaternion(_fdq).add(_fp); h.prev.sub(_fp).applyQuaternion(_fdq).add(_fp); }
+}
+// upright again, exactly (your head stays where it is)
+function flipLevel() {
+  FLIP.w[0] = FLIP.w[1] = 0; if (!FLIP.tilt) return; headWorld(_fh); _fb.copy(rig.position); const y = rig.rotation.y;
+  FLIP.tilt = false; FLIP.q.identity(); rig.rotation.set(0, y, 0); rig.updateMatrixWorld(true); headWorld(_fp); rig.position.add(_fh).sub(_fp); rig.updateMatrixWorld(true); lastRigPos.add(rig.position).sub(_fb);
+}
+function flipSet(on) {
+  if (FLIP.on === on) return; FLIP.on = on; sfx(on ? 'dash' : 'off', null, 0.5); pulse(hands[1], 0.6, 50);
+  if (on && FLIP.told < 3) { FLIP.told++; store('cc_flip', String(FLIP.told)); notify('FREE FLIP is on: push the right stick any way to flip. Click it again to come back upright.', 'hero'); }
+}
+function flipTick(dt) {
+  const h = hands[1], desk = mode === 'desk'; if (!started || !mode) return;
+  if (ME.atHome || ME.ko || PW.bike || xrPaused || xrHold > 0.5) { if (FLIP.on) FLIP.on = false; flipLevel(); if (!desk && pressed(h, 'stick') && ME.atHome) notify('Go outside to flip.', 'info'); return; }
+  if (desk ? deskPress('KeyX') : pressed(h, 'stick')) flipSet(!FLIP.on);
+  if (!FLIP.on && !FLIP.tilt) return;
+  const K = DESK.keys, dz = v => Math.abs(v) < 0.2 ? 0 : (v - Math.sign(v)*0.2)/0.8;
+  const sx = !FLIP.on ? 0 : desk ? (K.has('ArrowRight') ? 1 : 0) - (K.has('ArrowLeft') ? 1 : 0) : dz(h.stick[0]), sy = !FLIP.on ? 0 : desk ? (K.has('ArrowDown') ? 1 : 0) - (K.has('ArrowUp') ? 1 : 0) : dz(h.stick[1]);
+  const idle = !sx && !sy, touch = grounded || hands.some(q => q.wasTouch), level = !FLIP.on || (touch && idle);
+  // the spin has weight: it builds quickly, and carries on turning for a moment after you let go
+  const k = 1 - Math.exp(-(level ? 12 : idle ? 1.8 : 9)*dt); FLIP.w[0] += (sy*FLIP.RATE - FLIP.w[0])*k; FLIP.w[1] += (sx*FLIP.RATE - FLIP.w[1])*k;
+  // round which way you're looking (level with your own body, not with the ground)
+  _ffw.set(0, 0, -1).applyQuaternion(camera.quaternion); _ffw.y = 0; if (_ffw.lengthSq() < 0.02) _ffw.set(0, 0, -1); _ffw.normalize(); _fax.set(-_ffw.z, 0, _ffw.x).applyQuaternion(rig.quaternion); _ffw.applyQuaternion(rig.quaternion);
+  const spin = Math.hypot(FLIP.w[0], FLIP.w[1]);
+  if (spin > 0.04) { if (!FLIP.tilt) { FLIP.tilt = true; FLIP.q.identity(); } const a = FLIP.w[0]*dt, b = FLIP.w[1]*dt; rotateRig(_fax, a); rotateRig(_ffw, b); }
+  if (level && FLIP.tilt) {
+    rigUp(_fu); const ang = Math.acos(clamp(_fu.y, -1, 1)); if (ang < 0.02) { flipLevel(); return; }
+    const ax = _fu.cross(Y_UP); if (ax.lengthSq() < 1e-5) ax.copy(_fax); const axis = _fax.copy(ax).normalize(); rotateRig(axis, Math.min(ang, (3 + ang*5)*dt));
+  }
+  if (FLIP.tilt) { pushHead(); pushBody(); }
 }
 
 // ===== 40-avatar.js =====
@@ -2286,7 +2352,9 @@ function posePlayer(G, P, dt) {
   // BRUTEFORCE out in the city in his suit: a giant (growing and shrinking takes a moment)
   if (G.cs || G.gk) { const gt = G.cs ? P.big || 0 : 0; G.gk += (gt - G.gk)*(1 - Math.exp(-4*dt)); if (Math.abs(gt - G.gk) < 0.002) G.gk = gt;
     const kk = (G.k0 || 1)*(1 + (GIANT - 1)*G.gk); if (Math.abs(kk - G.k) > 1e-4) { G.k = kk; R.scale.setScalar(kk); for (const a of G.arms) a.thick = (G.cs ? 1.35 : 1) + 0.25*G.gk; } }
-  nkE.setFromQuaternion(P.hq, 'YXZ'); const yaw = nkE.y, pitch = nkE.x, roll = nkE.z;
+  // P.T: mid-flip, the whole body is turned by this. Everything below works on the body as if it were upright, then it's all turned over at once
+  if (P.T) { (G.lastT ||= new Q4()).copy(P.T); G.flipping = true; } else if (G.flipping) { G.flipping = false; nkE.setFromQuaternion(G.lastT, 'YXZ'); G.yaw += nkE.y; }
+  nkE.setFromQuaternion(P.T ? nkQ.copy(P.T).invert().multiply(P.hq) : P.hq, 'YXZ'); const yaw = nkE.y, pitch = nkE.x, roll = nkE.z;
   // the body turns to follow the head, a moment behind (never more than 50 degrees off), and leans with it
   let d = Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)); G.yaw += d*(1 - Math.exp(-5*dt));
   let rel = Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)); if (Math.abs(rel) > 0.87) { G.yaw += rel - Math.sign(rel)*0.87; rel = Math.sign(rel)*0.87; }
@@ -2297,6 +2365,7 @@ function posePlayer(G, P, dt) {
   nkE.set(p, G.yaw + rel, r, 'YXZ'); const hrel = nkQ.copy(R.quaternion).invert().multiply(lnQ.setFromEuler(nkE));
   if (G.headBone && G.hb) G.headBone.quaternion.copy(G.hb.QpInv).multiply(hrel).multiply(G.hb.Qp).multiply(G.hb.L0);
   { const N = G.hb?.N || nkV.set(0, 0, 0); G.headG.quaternion.copy(hrel); G.headG.position.copy(N).sub(plW.copy(N).applyQuaternion(hrel)); }
+  if (P.T) R.quaternion.premultiply(P.T);
   R.updateMatrixWorld(true);
   // the hands, and the arms reaching for them from the shoulders
   for (const i of [0, 1]) {
@@ -2548,7 +2617,7 @@ function punchTick() {
   for (const h of hands) {
     if (!(h.grip > 0.5) || !h.ctrl) continue; const sp = h.vel.length(); if (sp < 2.2) continue;
     for (const T of TARGETS) { if (!T.alive || hitCool.get(T) > performance.now()) continue; if (h.pos.distanceTo(T.p) < T.r + 0.18) {
-      hitCool.set(T, performance.now() + 300); const claw = ME.hero === 'fb' && (PW.clawsH ? PW.clawsH[h.i] : PW.claws), k = (ME.hero === 'cs' ? 3 : claw ? 3 : 1)*(PW.berserk > 0 ? 2 : 1); T.onHit(sp*7*k*powerK(), h.vel.clone().setLength(Math.min(40, sp*2.2*Math.min(k, 3))), claw ? 'slash' : 'punch'); pulse(h, 1, 60); sfx('punch', h.pos); burst(h.pos, claw ? '#e8eef4' : '#ffe6a0', claw ? 18 : 10, claw ? 5 : 3, 0.05, 0.3, 4); reveal('power'); } }
+      hitCool.set(T, performance.now() + 300); const claw = ME.hero === 'fb' && (PW.clawsH ? PW.clawsH[h.i] : PW.claws), k = (ME.hero === 'cs' ? 3 : claw ? 3 : 1)*(PW.berserk > 0 ? 2 : 1); T.onHit(sp*7*k*powerK(), h.vel.clone().setLength(Math.min(40, sp*2.4*Math.min(k, 3))).addScaledVector(vel, 0.35), claw ? 'slash' : 'punch'); pulse(h, 1, 60); sfx('punch', h.pos); burst(h.pos, claw ? '#e8eef4' : '#ffe6a0', claw ? 18 : 10, claw ? 5 : 3, 0.05, 0.3, 4); reveal('power'); } }
   }
 }
 
@@ -2604,10 +2673,12 @@ function msTick(dt) {
 }
 // the sound barrier: a white ring blasting out round you, a bang, and everyone near knocked off their feet
 const BOOMS = [], BOOM_GEO = new THREE.TorusGeometry(1, 0.06, 6, 32).rotateX(Math.PI/2);
+function sonicBoomFx(at, v) {
+  const m = new THREE.Mesh(BOOM_GEO, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false })); m.position.copy(at).addScaledVector(Y_UP, -0.5);
+  _v.copy(v); if (_v.lengthSq() < 0.01) _v.set(0, 1, 0); _v.normalize(); m.quaternion.setFromUnitVectors(Y_UP, _v); scene.add(m); BOOMS.push({ m, t: 0 }); sfx('slam', at);
+}
 function sonicBoom() {
-  PW.boomCool = 1.2; headWorld(tA); const m = new THREE.Mesh(BOOM_GEO, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false })); m.position.copy(tA).addScaledVector(Y_UP, -0.5);
-  _v.copy(vel).normalize(); m.quaternion.setFromUnitVectors(Y_UP, _v); scene.add(m); BOOMS.push({ m, t: 0 });
-  sfx('slam', tA); rumble(0.9, 120); flashAt(tA, '#ffffff', 0.25); hurtArea(tA, 6, 8, 14, 'dash'); PEOPLE.scare?.(tA, 14, 2); fxOut('boom', {}); reveal('power');
+  PW.boomCool = 1.2; headWorld(tA); sonicBoomFx(tA, vel); rumble(0.9, 120); flashAt(tA, '#ffffff', 0.25); hurtArea(tA, 6, 8, 14, 'dash'); PEOPLE.scare?.(tA, 14, 2); fxOut('boom', {}); reveal('power');
 }
 onTick(64, dt => { for (let i = BOOMS.length - 1; i >= 0; i--) { const b = BOOMS[i]; b.t += dt; b.m.scale.setScalar(1 + b.t*30); b.m.material.opacity = Math.max(0, 0.9 - b.t*1.8); if (b.t > 0.5) { scene.remove(b.m); b.m.material.dispose(); BOOMS.splice(i, 1); } } });
 // =====================================================================================================================
@@ -2624,16 +2695,19 @@ const AIM_DOT = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeom
 function tjFire(i, dir, from) {
   const h = hands[i], o = from || h.pos.clone(), r = tjAim(o, dir);
   if (!r) { sfx('miss', o); return false; }
-  PW.line[i] = { a: r.p.clone(), len: Math.max(1.5, r.d*0.97), box: r.box, hp: null }; h.wasTouch = false; sfx('thwip', o); reveal('power'); fxOut('line', { i, a: [r.p.x, r.p.y, r.p.z] }); return true;
+  PW.line[i] = { a: r.p.clone(), len: Math.max(1.5, r.d*0.94), box: r.box, hp: null }; h.wasTouch = false; sfx('thwip', o); reveal('power'); fxOut('line', { i, a: [r.p.x, r.p.y, r.p.z] }); return true;
 }
-function tjRelease(i) { if (!PW.line[i]) return; PW.line[i] = null; PW.tjRelT = performance.now(); fxOut('line', { i, a: null }); if (!PW.line[1 - i]) { vel.multiplyScalar(1.08); vel.y += 1.2; sfx('release'); } }
+function tjRelease(i) { if (!PW.line[i]) return; PW.line[i] = null; PW.tjRelT = performance.now(); fxOut('line', { i, a: null }); if (!PW.line[1 - i]) {   // let go on the way up and you're flung: the faster the swing, the bigger the fling
+  const sp = vel.length(), up = clamp(vel.y/Math.max(sp, 1), 0, 1); vel.multiplyScalar(1.06 + up*0.1); vel.y += 1 + Math.min(3.5, sp*0.12)*up; sfx('release'); } }
 // the line is a real rope: slack until it goes tight, then it stretches a little and springs back (a pendulum you can pump);
 // gravity and air drag act on you all the time. Grip: reel in. Yank the line hand back towards you: pull yourself along it.
 const _tjH = [new V3(), new V3()], _tjD = new V3();
 function tjSwing(dt) {
   const K = powerK(); vel.y -= GRAVITY*dt; grounded = false;
-  vel.multiplyScalar(Math.exp(-0.06*dt));                                                                                   // (air drag)
-  lookDir(headFwd); headFwd.y = 0; headFwd.normalize(); vel.addScaledVector(headFwd, 2.5*dt);                                // (a little steering with your body)
+  vel.multiplyScalar(Math.exp(-0.04*dt));                                                                                   // (air drag)
+  // the bottom of the arc drives you on, as if you were pumping a swing: a good rhythm builds real speed
+  { const s0 = vel.length(); if (s0 > 4 && s0 < 30*K && vel.y < 2) vel.multiplyScalar(1 + (vel.y < -1 ? 5 : 8)*dt/s0); }
+  lookDir(headFwd); headFwd.y = 0; headFwd.normalize(); vel.addScaledVector(headFwd, 4.5*dt);                                // (a little steering with your body)
   headWorld(tA);
   for (const [i, L] of PW.line.entries()) { if (!L) continue; const h = hands[i];
     _tjD.copy(L.a).sub(tA); const d = Math.max(_tjD.length(), 1e-3); _tjD.multiplyScalar(1/d);                                // (towards the anchor)
@@ -2646,7 +2720,7 @@ function tjSwing(dt) {
       if (stretch > 0.45) { rig.position.addScaledVector(_tjD, stretch - 0.45); const o2 = -vel.dot(_tjD); if (o2 > 0) vel.addScaledVector(_tjD, o2); }   // (it never stretches further than this)
     }
   }
-  const sp = vel.length(), top = 38*K; if (sp > top) vel.multiplyScalar(top/sp);
+  const sp = vel.length(), top = 44*K; if (sp > top) vel.multiplyScalar(top/sp);
   moveBody(svA.copy(vel).multiplyScalar(dt));
   if (grounded) { const f = Math.exp(-4*dt); vel.x *= f; vel.z *= f; if (vel.y < 0) vel.y = 0; }                             // (dragging along the ground)
   rig.updateMatrixWorld(true); pushHead(); pushBody();
@@ -2679,13 +2753,27 @@ function tjTogether() { return mode === 'vr' && hands[0].pos.distanceTo(hands[1]
 // HIGHNOON: hold BOTH triggers and push your fists the way you want to fly (further out = faster; hands in = hover).
 // Grips squeezed with your hands down at your sides: HEAT VISION where you look. Hands cupped at your mouth: FREEZE BREATH. Clap: FLASH.
 // =====================================================================================================================
+// flying has weight: you push against your own speed. Building up takes a moment, turning at speed is a wide carve that keeps your
+// momentum, pulling up bleeds it, and a dive gives some back. dir: which way, want: how fast, acc: how hard you can push
+const _mfd = new V3(), _mfa = new V3();
+function flyWeight(dir, want, acc, turn, dt) {
+  const sp = vel.length();
+  if (want > 1 && sp > 4) {   // carve: swing the speed you have round towards where you're pointing
+    _mfd.copy(vel).multiplyScalar(1/sp); const c = clamp(_mfd.dot(dir), -1, 1);
+    if (c > -0.3) { const ang = Math.acos(c); if (ang > 1e-3) { const k = Math.min(1, turn/(1 + sp*0.012)*dt/ang); _mfd.lerp(dir, k).normalize(); vel.copy(_mfd).multiplyScalar(sp*(1 - Math.min(0.5, ang*0.12*dt))); } }
+    if (dir.y < -0.2) { want *= 1 - dir.y*0.35; acc *= 1.3; } else if (dir.y > 0.3) acc *= 0.85;
+  }
+  _mfa.copy(dir).multiplyScalar(want).sub(vel); const d = _mfa.length(), step = (want > 1 ? acc : acc*0.75)*dt; if (d > 1e-4) vel.addScaledVector(_mfa, Math.min(1 - Math.exp(-5*dt), step/d));
+}
 const beamMesh = makeBeam('#ffd060', 0.09), beamCore = makeBeam('#ffffff', 0.035), beam2Mesh = makeBeam('#ffd060', 0.09);
 function hnFly(dt) {
   headWorld(tA); tB.set(0, 0, 0); let ext = 0;
   if (mode === 'vr') { for (const h of hands) { tC.copy(h.pos).sub(tA); ext += tC.length()/2; tB.add(tC); } tB.normalize(); }
   else { lookDir(tB); ext = DESK.keys.has('KeyW') ? 0.85 : 0.2; }
-  const top = 46*powerK(), want = clamp((ext - 0.32)/0.38, 0, 1)*top;
-  tC.copy(tB).multiplyScalar(want); vel.lerp(tC, 1 - Math.exp(-(want > 1 ? 2.2 : 4)*dt));
+  const k = clamp((ext - 0.32)/0.38, 0, 1);
+  // fists held right out for a second: you break into full speed, with a bang
+  PW.boostT = k > 0.97 ? (PW.boostT || 0) + dt : Math.max(0, (PW.boostT || 0) - dt*3); PW.boomCool = (PW.boomCool || 0) - dt; const fast = PW.boostT > 1.1; if (fast && !PW.boosting && PW.boomCool <= 0 && vel.length() > 25) sonicBoom(); PW.boosting = fast;
+  flyWeight(tB, k*(fast ? 64 : 44)*powerK(), (fast ? 46 : 34)*powerK(), 2.6, dt); if (k < 0.02) vel.y += Math.sin(performance.now()/700)*0.25*dt;
   PW.flySp = vel.length(); grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
   storeVelocities(dt); for (const h of hands) { h.wasTouch = false; if (h.ctrl) curHand(h, h.last); }
   if (PW.flySp > 10 && Math.random() < 0.6) { headWorld(tA); spark(tA.addScaledVector(tB, -0.6).addScaledVector(Y_UP, -0.8), _fxv.copy(vel).multiplyScalar(-0.1), ME.hero === 'rx' ? '#c8f0ff' : '#fff0c0', 0.06, 0.4); }
@@ -2695,7 +2783,7 @@ function hnFly(dt) {
 }
 function flyCheck(on) {
   const was = PW.fly; PW.fly = on;
-  if (PW.fly && !was) { sfx('takeoff'); fxOut('fly', { on: 1 }); } if (!PW.fly && was) { PW.flySp = 0; fxOut('fly', { on: 0 }); }
+  if (PW.fly && !was) { sfx('takeoff'); fxOut('fly', { on: 1 }); } if (!PW.fly && was) { PW.flySp = PW.boostT = 0; PW.boosting = false; fxOut('fly', { on: 0 }); }
 }
 // a beam: from o along d, as far as it goes. bounce: once off whatever it hits. Draws it, hurts what's in it, scorches where it lands
 const _eyeR = new V3(), _eA = new V3(), _eB = new V3();
@@ -2770,7 +2858,7 @@ function conAdd(kind, mesh, life, extra = {}) {
 function conKill(c) { scene.remove(c.mesh); for (const b of c.boxes) { const i = DYN.indexOf(b); if (i >= 0) DYN.splice(i, 1); } const i = CON.list.indexOf(c); if (i >= 0) CON.list.splice(i, 1); burst(c.mesh.position, heroGlow(), 16, 3, 0.06, 0.5, 0); for (const h of [0, 1]) if (PW.held[h] === c) PW.held[h] = null; }
 function buildConstruct(kind, i, from, dir, remote) {
   const col = remote?.col || heroGlow(), K = powerK(), life = (remote?.life) || 22*K;
-  headWorld(tA); const feet = remote ? new V3(...remote.f) : new V3(tA.x, rig.position.y, tA.z);
+  headWorld(tA); const feet = remote ? new V3(...remote.f) : new V3(tA.x, feetY(), tA.z);
   if (!remote) fxOut('con', { kind, i, o: [from.x, from.y, from.z], d: [dir.x, dir.y, dir.z], f: [feet.x, feet.y, feet.z], col });
   if (kind === 'bridge') {
     const h = dir.clone(); const pitch = clamp(Math.atan2(h.y, Math.hypot(h.x, h.z)), -0.45, 0.45); h.y = 0; h.normalize(); const L = 18*K;
@@ -2822,7 +2910,7 @@ BUBBLE.visible = false; scene.add(BUBBLE);
 function bubbleFly(dt) {
   const K = powerK(); let ext = 0;
   if (mode === 'vr') { tB.copy(hands[1].pos).sub(chestPt); ext = clamp((tB.length() - 0.25)/0.35, 0, 1); tB.normalize(); } else { lookDir(tB); ext = DESK.keys.has('KeyW') ? 1 : 0; }
-  vel.lerp(tC.copy(tB).multiplyScalar(ext*22*K), 1 - Math.exp(-2.5*dt)); grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
+  flyWeight(tB, ext*22*K, 22*K, 3, dt); grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
   storeVelocities(dt); for (const h of hands) { h.wasTouch = false; if (h.ctrl) curHand(h, h.last); } reveal('power'); return true;
 }
 function bpTick(dt) {
@@ -2842,6 +2930,7 @@ function conTick(dt) {
     if (c.mesh.children) for (const m of c.mesh.children) m.material.uniforms && (m.material.uniforms.uA.value = fade);
     if (c.t > c.life) { conKill(c); continue; }
     if (c.kind === 'platform') { const y = c.y0 + Math.min(1, c.t/2)*c.rise, p = c.mesh.position; p.y = y; const b = c.box; b[0] = p.x - 1.5; b[1] = y - 0.15; b[2] = p.z - 1.5; b[3] = p.x + 1.5; b[4] = y + 0.15; b[5] = p.z + 1.5; }
+    if (c.follow && c.hand !== undefined) { if (!peers.has(c.remote)) { conKill(c); continue; } c.mesh.position.copy(c.follow.hand[c.hand]); c.mesh.quaternion.copy(c.follow.tHandQ[c.hand]); }   // (somebody else's: it goes with their hand)
     if ((c.kind === 'shield' || c.kind === 'hammer') && !c.remote) {
       const h = hands[c.hand]; if (mode === 'vr' && h.ctrl) { c.mesh.position.copy(h.pos); c.mesh.quaternion.copy(h.ctrl.getWorldQuaternion(aimQ)); } else { c.mesh.position.copy(hands[1].pos); c.mesh.quaternion.copy(camera.getWorldQuaternion(aimQ)); }
       if (c.shield) c.shield.n.set(0, 0, -1).applyQuaternion(c.mesh.quaternion);
@@ -2866,9 +2955,9 @@ function csTick(dt) {
   if (mode === 'desk' && deskPress('KeyE')) { if (PW.held[1]) { const P = PW.held[1]; PW.held[1] = null; PROPS.release(P, headFwd.clone().multiplyScalar(28)); sfx('throw'); } else { const P = PROPS.nearest(hands[1].pos, 3); if (P) { PW.held[1] = P; PROPS.grab(P, 1); sfx('lift'); reveal('power'); } } }
   // the slam
   if (mode === 'vr' && hands[0].pos.y > tA.y + 0.05 && hands[1].pos.y > tA.y + 0.05) PW.slamUp = 0.8; else PW.slamUp -= dt;
-  if ((PW.slamUp > 0 && hands[0].vel.y < -4 && hands[1].vel.y < -4) || deskPress('KeyQ')) { PW.slamUp = 0; const g = tB.set(tA.x, Math.max(groundAt(tA.x, tA.z), rig.position.y), tA.z); hurtArea(g, 10*powerK(), 40*powerK(), 16); dustRing(g, 5, 36); burst(g, '#ffcf80', 30, 8, 0.1, 0.6, 9); sfx('slam', g); rumble(1, 200); reveal('power'); fxOut('slam', { p: [g.x, g.y, g.z] }); if (!grounded) vel.y = -20; }
+  if ((PW.slamUp > 0 && hands[0].vel.y < -4 && hands[1].vel.y < -4) || deskPress('KeyQ')) { PW.slamUp = 0; const g = tB.set(tA.x, Math.max(groundAt(tA.x, tA.z), feetY()), tA.z); hurtArea(g, 10*powerK(), 40*powerK(), 16); dustRing(g, 5, 36); burst(g, '#ffcf80', 30, 8, 0.1, 0.6, 9); sfx('slam', g); rumble(1, 200); reveal('power'); fxOut('slam', { p: [g.x, g.y, g.z] }); if (!grounded) vel.y = -20; }
   // the super leap: crouch, then spring
-  const standH = ME.stand, low = (tA.y - rig.position.y)/rig.scale.y < standH - 0.38;
+  const standH = ME.stand, low = !FLIP.tilt && (tA.y - rig.position.y)/rig.scale.y < standH - 0.38;
   if (mode === 'vr') { if (low && grounded) PW.crouchT = 0.6; else PW.crouchT -= dt; }
   const headVy = (tA.y - (PW.lastHeadY ?? tA.y))/dt; PW.lastHeadY = tA.y;
   if (faceHeld()) { PW.jumpCharge = Math.min(1, (PW.jumpCharge || 0) + dt*1.2); if (Math.random() < 0.5) dustRing(rig.position, 0.6 + PW.jumpCharge, 4); for (const h of hands) pulse(h, 0.2 + PW.jumpCharge*0.5, 20); }
@@ -2878,14 +2967,14 @@ function csTick(dt) {
   // on the way up to go higher and further: that's how BRUTEFORCE flies)
   const clap = clapped(dt), down = mode === 'vr' && hands.every(h => _v.set(0, 0, -1).applyQuaternion(h.q).y < -0.5);
   if ((down && clap) || (mode === 'desk' && deskPress('KeyY'))) { PW.clapCool = 0.45; const K = powerK(), fw = _fxv.copy(headFwd).setY(0); if (fw.lengthSq() < 1e-4) fw.set(0, 0, -1); fw.normalize();
-    const g = tB.set(tA.x, Math.max(groundAt(tA.x, tA.z), rig.position.y), tA.z), onGround = grounded || airT < 0.3;
+    const g = tB.set(tA.x, Math.max(groundAt(tA.x, tA.z), feetY()), tA.z), onGround = grounded || airT < 0.3;
     if (onGround) vel.set(fw.x*7, 21*K, fw.z*7); else { vel.y = Math.min(Math.max(vel.y, 0) + 15*K, 28); vel.x += fw.x*6; vel.z += fw.z*6; }
     flashAt(tA, '#ffffff', 0.7); if (onGround) { hurtArea(g, 7, 18*K, 14, 'clap'); dustRing(g, 5, 30); } for (let k = 0; k < 24; k++) puff(rig.position.clone(), _r3().multiplyScalar(5).setY(-6 - Math.random()*6), '#d8d0c0', 0.8, 1, 0.35, 3);
     sfx('thunder'); rumble(1, 160); reveal('power'); fxOut('clap', {}); xrHold = 0; for (const h of hands) h.wasTouch = false; }
   else if (clap) { hurtArea(tA.clone().addScaledVector(headFwd, 4), 6, 20, 22, 'clap'); flashAt(tA, '#ffffff', 0.6); for (let k = 0; k < 30; k++) puff(tA.clone().addScaledVector(headFwd, 1), _fxv.copy(headFwd).multiplyScalar(14).add(_r3().multiplyScalar(3)), '#d8d0c0', 0.6, 1, 0.35, 3); sfx('thunder'); reveal('power'); fxOut('clap', {}); }
 }
 // a hard landing makes a crater of a shockwave
-impactFn = (s, n) => { if (ME.hero === 'cs' && s > 14 && n.y > 0.6) { headWorld(tA); tA.y = rig.position.y; hurtArea(tA, 6, s*1.5, 10); dustRing(tA, 4); sfx('slam', tA); rumble(1, 150); } };
+impactFn = (s, n) => { if (ME.hero === 'cs' && s > 14 && n.y > 0.6) { headWorld(tA); tA.y = feetY(); hurtArea(tA, 6, s*1.5, 10); dustRing(tA, 4); sfx('slam', tA); rumble(1, 150); } };
 // smoke (a cloud nobody can see into: see SECRET IDENTITY)
 function smokeCloud(p, remote) { for (let k = 0; k < 40; k++) puff(p.clone().add(_r3().multiplyScalar(1.5)).setY(p.y + Math.random()*2), _r3().multiplyScalar(2.5), '#5a5a5e', 2.2, 6 + Math.random()*2, 0.8, 1.5); SMOKES.push({ p: p.clone(), t: 7 }); sfx('smoke', p); if (!remote) { fxOut('smoke', { p: [p.x, p.y, p.z] }); stunCone(p, Y_UP, 6, 6); } }
 const SMOKES = [];   // (inside one, nobody can see who you are)
@@ -2947,7 +3036,7 @@ function swTick(dt) {
   const h = hands[1], K = powerK(); headWorld(tD); PW.boltCool = (PW.boltCool || 0) - dt;
   if (!PW.ham) PW.ham = 'away';
   const call = (mode === 'vr' && pressed(h, 'grip')) || deskPress('KeyQ');
-  if (call) { if (PW.ham === 'away') { PW.ham = 'hand'; hammerToHand(h); burst(h.pos, '#cfe8ff', 14, 3, 0.05, 0.3, 0); sfx('thunder', h.pos); reveal('power'); } else if (PW.ham === 'stuck' || PW.ham === 'fly') { PW.ham = 'back'; PW.hamV.set(0, 0, 0); sfx('glide', PW.hamP); } }
+  if (call) { if (PW.ham === 'away') { PW.ham = 'hand'; hammerToHand(h); burst(h.pos, '#cfe8ff', 14, 3, 0.05, 0.3, 0); sfx('thunder', h.pos); reveal('power'); } else if (PW.ham === 'stuck' || PW.ham === 'fly') { PW.ham = 'back'; fxOut('ham', { s: 'back' }); PW.hamV.set(0, 0, 0); sfx('glide', PW.hamP); } }
   if (PW.ham === 'hand') {
     hammerToHand(h); HAMMER.visible = true;
     const sp = h.vel.length(), hh = HAMMER.localToWorld(_v.set(0, 0.3, 0)); if (sp > 3) for (const T of TARGETS) if (T.alive && T.p.distanceTo(hh) < T.r + 0.4 && !(hitCool.get(T) > performance.now())) { hitCool.set(T, performance.now() + 400); T.onHit(sp*10*K, h.vel.clone().setLength(Math.min(30, sp*4)), 'hammer'); burst(_v, '#cfe8ff', 18, 5); sfx('smash', _v); pulse(h, 1, 80); reveal('power'); }
@@ -2965,8 +3054,8 @@ function swTick(dt) {
     if (PW.ham === 'back') { tA.copy(h.pos).sub(PW.hamP); const d = tA.length(); if (d < 0.35) { if (h.grip > 0.5 || mode === 'desk') { PW.ham = 'hand'; pulse(h, 1, 90); sfx('block', h.pos); } else PW.ham = 'away'; } else PW.hamV.lerp(tA.multiplyScalar(1/d*Math.min(55, 12 + PW.hamT*60)), 1 - Math.exp(-8*dt)); }
     const step = PW.hamV.clone().multiplyScalar(dt), r = PW.ham === 'fly' ? rayCast(PW.hamP, step.clone().normalize(), step.length() + 0.1) : null;
     for (const T of TARGETS) if (T.alive && T.p.distanceTo(PW.hamP) < T.r + 0.35 && !(hitCool.get(T) > performance.now())) { hitCool.set(T, performance.now() + 500); T.onHit(55*K, PW.hamV.clone().setLength(18), 'hammer'); burst(PW.hamP, '#cfe8ff', 20, 5); sfx('smash', PW.hamP); }
-    if (r) { PW.ham = 'stuck'; PW.hamP.copy(r.p); burst(r.p, '#cfe8ff', 20, 5); dustRing(r.p, 1.5, 12); sfx('slam', r.p); hurtArea(r.p, 3, 25*K, 10); }
-    else PW.hamP.add(step); if (PW.ham === 'fly' && PW.hamT > 1.4) { PW.ham = 'back'; }
+    if (r) { PW.ham = 'stuck'; PW.hamP.copy(r.p); fxOut('ham', { s: 'stuck', p: [r.p.x, r.p.y, r.p.z] }); burst(r.p, '#cfe8ff', 20, 5); dustRing(r.p, 1.5, 12); sfx('slam', r.p); hurtArea(r.p, 3, 25*K, 10); }
+    else PW.hamP.add(step); if (PW.ham === 'fly' && PW.hamT > 1.4) { PW.ham = 'back'; fxOut('ham', { s: 'back' }); }
     HAMMER.position.copy(PW.hamP); HAMMER.rotation.x += dt*18; if (Math.random() < 0.5) spark(PW.hamP, _fxv.set(0, 0, 0), '#cfe8ff', 0.05, 0.3);
   }
 }
@@ -2974,7 +3063,7 @@ function swFly(dt) {
   const h = hands[1], K = powerK();
   let ext = 1; if (mode === 'vr') { tB.copy(h.pos).sub(chestPt); ext = clamp((tB.length() - 0.3)/0.3, 0.35, 1); tB.normalize(); } else lookDir(tB);
   if (grounded && tB.y < 0.2) { tB.y = 0.2; tB.normalize(); }   // (off the ground, never into it)
-  vel.lerp(tC.copy(tB).multiplyScalar(34*K*ext), 1 - Math.exp(-2.6*dt)); grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
+  flyWeight(tB, 36*K*ext, 32*K, 2.4, dt); grounded = false; moveBody(svA.copy(vel).multiplyScalar(dt));
   storeVelocities(dt); for (const q of hands) { q.wasTouch = false; if (q.ctrl) curHand(q, q.last); }
   if (Math.random() < 0.5) spark(HAMMER.position, _fxv.copy(vel).multiplyScalar(-0.1), '#cfe8ff', 0.05, 0.3); reveal('power'); return true;
 }
@@ -3053,7 +3142,7 @@ function cxTick(dt) {
     if (on && sp > 5) { for (let k = 3; k < CH_N; k++) for (const T of TARGETS) if (T.alive && T.p.distanceTo(CHAIN[i].p[k]) < T.r + 0.35 && !(hitCool.get(T) > performance.now())) { hitCool.set(T, performance.now() + 350); T.onHit((8 + sp*2)*K, _v.copy(CHAIN[i].p[k]).sub(CHAIN[i].o[k]).setLength(Math.min(20, sp)), 'fire'); burst(CHAIN[i].p[k], fire, 14, 4); sfx('punch', CHAIN[i].p[k]); pulse(h, 0.8, 50); }
       if (sp > 9 && Math.random() < 0.2) sfx('glide', CHAIN[i].p[CH_N - 1]); reveal('power'); }
     // hellfire
-    const pour = (mode === 'vr' && h.grip > 0.6 && h.trig < 0.3 && h.pos.distanceTo(tD) > 0.45) || (mode === 'desk' && i === 1 && DESK.keys.has('KeyR'));
+    const pour = (mode === 'vr' && h.grip > 0.6 && h.trig < 0.3 && !PW.grab?.[i] && h.pos.distanceTo(tD) > 0.45) || (mode === 'desk' && i === 1 && DESK.keys.has('KeyR'));
     if (pour) { const aim = mode === 'vr' ? handAim(h, tB).clone() : lookDir(tB).clone(); hellfire(h.pos, aim, fire, false); hurtRay(h.pos, aim, 9, 0.9, 9*K, 'fire'); if (!PW.fireOn[i]) { PW.fireOn[i] = 1; fxOut('fire', { i, on: 1 }); sfx('beam', h.pos); } pulse(h, 0.3, 20); reveal('power'); }
     else if (PW.fireOn[i]) { PW.fireOn[i] = 0; fxOut('fire', { i, on: 0 }); }
   }
@@ -3116,7 +3205,19 @@ function peerPowerTick(p, dt, vis, far) {
   // the burning skull
   if (vis && far < 45 && L?.suit && L.hero === 'cx' && Math.random() < 0.9) spark(_pa.copy(p.head).add(_pb.set((Math.random() - 0.5)*0.18, 0.08 + Math.random()*0.08, (Math.random() - 0.5)*0.18)), _pb.set(0, 1.2 + Math.random(), 0), Math.random() < 0.6 ? L.c4 : '#ffd060', 0.07 + Math.random()*0.05, 0.4, -2);
   // their hammer, in their hand
-  const hm = vis && (p.flags & 32); p.ham.visible = !!hm; if (hm) { p.ham.position.copy(p.hand[1]); p.ham.quaternion.copy(p.tHandQ[1]).multiply(HAM_GRIP); p.ham.translateY(-0.04); }
+  const hm = vis && (p.flags & 32); if (hm) p.fx.ham = null; p.ham.visible = !!hm || (vis && !!p.fx.ham && L?.hero === 'sw');
+  if (!hm && p.fx.ham === 'back') { _pa.copy(p.hand[1]).sub(p.ham.position); const d = _pa.length(); if (d < 0.6) p.fx.ham = null; else { p.ham.position.addScaledVector(_pa, Math.min(1, 45*dt/d)); p.ham.rotation.x += dt*18; } }
+  // LUMEN's bubble, CINDERSKULL's bike, and the phone in their hand or on their hip
+  const bub = vis && p.fx.bubble && L?.hero === 'bp', bik = vis && p.fx.bike && L?.hero === 'cx', cell = vis && far < 40; nkE.setFromQuaternion(p.P.T ? _pq2.copy(p.P.T).invert().multiply(p.hq) : p.hq, 'YXZ'); const yw = nkE.y;
+  if (bub && !p.bubbleM) { p.bubbleM = new THREE.Mesh(BUBBLE.geometry, BUBBLE.material.clone()); scene.add(p.bubbleM); } if (p.bubbleM) { p.bubbleM.visible = !!bub; if (bub) { p.bubbleM.position.copy(p.head).addScaledVector(Y_UP, -0.45); p.bubbleM.material.color.set(L.c4 || '#4aff7a'); } }
+  if (bik && !p.bikeM) { p.bikeM = BIKE.g.clone(); scene.add(p.bikeM); }
+  if (p.bikeM) { p.bikeM.visible = !!bik; if (bik) { if (p.vel.x*p.vel.x + p.vel.z*p.vel.z > 2) p.bikeYaw = Math.atan2(-p.vel.x, -p.vel.z); p.bikeM.position.set(p.head.x, Math.max(groundAt(p.head.x, p.head.z), p.head.y - 1.6), p.head.z); p.bikeM.rotation.y = p.bikeYaw ?? yw;
+    if (Math.random() < 0.7) spark(_pb.copy(p.bikeM.position).add(_pa.set(Math.random() - 0.5, 0.3, Math.random() - 0.5)), _fxv.set(0, 1.2, 0), Math.random() < 0.5 ? '#ffd23a' : L.c4 || '#ff7a1a', 0.06, 0.3); } }
+  if (cell && !p.cell) { const g = p.cell = new THREE.Group(); g.add(new THREE.Mesh(CELL.g.children[0].geometry, CELL.caseM.clone()), new THREE.Mesh(CELL.face.geometry, new THREE.MeshBasicMaterial({ color: '#2a3a6a' }))); scene.add(g); }
+  if (p.cell) { p.cell.visible = !!cell; if (cell) { const i = p.flags & 64 ? 0 : p.flags & 128 ? 1 : -1; p.cell.children[0].material.color.set(p.suited ? HERO_BY[p.hero].col : '#2a2e3a');
+    if (i >= 0) { p.cell.position.copy(p.hand[i]); p.cell.position.y += 0.185; p.cell.scale.setScalar(1); p.cell.lookAt(p.head); }
+    else { _pa.set(-0.2, -0.56, -0.1).applyAxisAngle(Y_UP, yw); if (p.P.T) _pa.applyQuaternion(p.P.T); p.cell.position.copy(p.head).add(_pa); p.cell.rotation.set(0, yw + Math.PI, 0); p.cell.scale.setScalar(POCKET_K); } } }
+  if (hm) { p.ham.position.copy(p.hand[1]); p.ham.quaternion.copy(p.tHandQ[1]).multiply(HAM_GRIP); p.ham.translateY(-0.04); }
 }
 // =====================================================================================================================
 // things that fly: nets, fists of light, smoke pellets (and the crooks' shots, see the emergencies)
@@ -3150,7 +3251,7 @@ function shotTick(dt) {
 const DPRESS = new Set(); deskKey = c => { if (mode !== 'desk') return; DPRESS.add(c); if (c === 'KeyT') suitToggle(); if (/^Digit[0-9]$/.test(c) && window.__dev) setHero(HEROES[(+c.slice(5) + 9) % 10].id); };
 addEventListener('keydown', e => { if (e.code === 'Tab' && started) e.preventDefault(); });
 const deskPress = c => DPRESS.has(c);
-deskClick = () => { if (mode !== 'desk' || !DESK.locked) return; if (panelClick(PHONE) || deskButtonClick() || deskPunch()) return; if (ME.hero === 'tj') { if (PW.line[1]) tjRelease(1); else tjFire(1, lookDir(tA).clone(), headWorld(tB).clone()); } };
+deskClick = () => { if (mode !== 'desk' || !DESK.locked) return; if ((CELL.held >= 0 && panelClick(CELL)) || panelClick(PHONE) || deskButtonClick() || deskPunch()) return; if (ME.hero === 'tj') { if (PW.line[1]) tjRelease(1); else tjFire(1, lookDir(tA).clone(), headWorld(tB).clone()); } };
 // ----- every frame -----
 MOVE.override = dt => {
   if (ME.ko) { vel.set(0, 0, 0); return true; }
@@ -3163,14 +3264,14 @@ MOVE.override = dt => {
   return false;
 };
 onTick(10, dt => {
-  deskHands(); headWorld(tA); lookDir(headFwd); chestPt.copy(tA).addScaledVector(Y_UP, -0.32).addScaledVector(_v.copy(headFwd).setY(0).normalize(), 0.08);
+  deskHands(); headWorld(tA); lookDir(headFwd); chestPt.copy(tA).addScaledVector(rigUp(_v2), -0.32).addScaledVector(_v.copy(headFwd).setY(0).normalize(), 0.08);
   bodyTick(); suitGesture(dt);
   { const gT = ME.hero === 'cs' && ME.suited && !ME.atHome && !ME.ko ? GIANT : 1, s = rig.scale.x; if (s !== gT) { let n = s + (gT - s)*(1 - Math.exp(-2.5*dt)); if (Math.abs(gT - n) < 0.003) n = gT; rig.scale.setScalar(n); rig.updateMatrixWorld(); } BODY.armK = rig.scale.x; }
   if (!ME.ko) { punchTick();
     switch (ME.hero) { case 'ms': msTick(dt); break; case 'tj': tjTick(dt); break; case 'hn': hnTick(dt); break; case 'bp': bpTick(dt); break; case 'cs': csTick(dt); break; case 'rx': rxTick(dt); break; case 'sw': swTick(dt); break; case 'cx': cxTick(dt); break; case 'fb': fbTick(dt); break; case 'sl': slTick(dt); break; } }
   conTick(dt); shotTick(dt);
   // keep track of how tall you stand (for crouching)
-  const hh = (tA.y - rig.position.y)/rig.scale.y; if (grounded && mode === 'vr') ME.stand = Math.max(ME.stand*0.999 + hh*0.001, Math.min(hh, 2.1));
+  const hh = (tA.y - rig.position.y)/rig.scale.y; if (grounded && mode === 'vr' && !FLIP.tilt) ME.stand = Math.max(ME.stand*0.999 + hh*0.001, Math.min(hh, 2.1));
 });
 onTick(99, () => DPRESS.clear());   // (last: every system has seen this frame's key presses)
 // switching hero drops whatever the old one was doing
@@ -3248,11 +3349,19 @@ const PROPS = (() => {
   function setBox(o) { const c = Math.abs(Math.cos(o.yaw)), s = Math.abs(Math.sin(o.yaw)), ex = o.e[0]*c + o.e[2]*s, ez = o.e[0]*s + o.e[2]*c; const b = o.box; b[0] = o.p.x - ex; b[1] = o.p.y; b[2] = o.p.z - ez; b[3] = o.p.x + ex; b[4] = o.p.y + o.e[1]*2; b[5] = o.p.z + ez; }
   function kill(o) { scene.remove(o.mesh); const i = DYN.indexOf(o.box); if (i >= 0) DYN.splice(i, 1); list.splice(list.indexOf(o), 1); }
   function nearest(at, reach) { let best = null, bd = reach; for (const o of list) { if (o.held >= 0) continue; const b = o.box, dx = Math.max(b[0] - at.x, 0, at.x - b[3]), dy = Math.max(b[1] - at.y, 0, at.y - b[4]), dz = Math.max(b[2] - at.z, 0, at.z - b[5]), d = Math.hypot(dx, dy, dz); if (d < bd) { bd = d; best = o; } } return best; }
-  function grab(o, i) { o.held = i; o.box.off = true; o.rest = false; if (o.car) TRAFFIC.release(o); o.grabOff = hands[i].pos.clone().sub(o.p).applyAxisAngle(Y_UP, -o.yaw); o.grabYaw = o.yaw - (rig.rotation.y); }
-  function release(o, v) { o.held = -1; o.v.copy(v); o.spin = (Math.random() - 0.5)*4; o.thrown = 2.5; o.t = 0; o.box.off = false; fxOut('throw', { kk: o.kind, p: [o.p.x, o.p.y, o.p.z], v: [v.x, v.y, v.z], c: '#' + (o.mesh.material.color?.getHexString?.() || 'ffffff') }); }
-  function blast(c, rad, push) { for (const o of list) { if (o.held >= 0) continue; const d = o.p.distanceTo(c); if (d < rad + o.r) { const k = (1 - d/(rad + o.r))*push*(o.kind === 'bus' ? 0.3 : 1); _v.copy(o.p).sub(c).setY(0).normalize(); o.v.addScaledVector(_v, k); o.v.y += k*0.6; o.rest = false; o.thrown = 1.5; o.spin = (Math.random() - 0.5)*3; if (o.car) TRAFFIC.release(o); } } }
+  const find = key => key ? list.find(o => o.key === key) : null, colOf = o => '#' + (o.mesh.material.color?.getHexString?.() || 'ffffff');
+  // tell everyone what just happened to this one: where it is, which way it's going
+  function share(o, at) { if (o.runaway) return; o.mine = true; fxOut('car', { key: o.key || '', kk: o.kind, c: colOf(o), p: [o.p.x, o.p.y, o.p.z], v: [o.v.x, o.v.y, o.v.z], s: o.spin, y: o.yaw, r: at ? 1 : 0 }); }
+  // ...and what happened to one on somebody else's headset (d has been checked already). One we've never seen is made on the spot
+  function remote(d, p, v) { let o = find(d.key); if (!o) { if (d.key) TRAFFIC.take(d.key); o = make(d.kk, p, d.y, d.c); o.key = d.key; o.temp = true; o.loose = true; } if (o.car) TRAFFIC.release(o); o.rem = null; o.held = -1; o.box.off = false; o.mine = false; o.p.copy(p); if (v) o.v.copy(v); else o.v.set(0, 0, 0); o.yaw = d.y; o.mesh.rotation.set(0, o.yaw, 0); setBox(o); return o; }
+  function grab(o, i) { fxOut('hold', { i, key: o.key || '', kk: o.kind, c: colOf(o), p: [o.p.x, o.p.y, o.p.z], y: o.yaw }); o.held = i; o.box.off = true; o.rest = false; if (o.car) TRAFFIC.release(o); o.grabOff = hands[i].pos.clone().sub(o.p).applyAxisAngle(Y_UP, -o.yaw); o.grabYaw = o.yaw - (rig.rotation.y); }
+  function release(o, v) { o.held = -1; o.v.copy(v); o.spin = (Math.random() - 0.5)*4; o.thrown = 2.5; o.t = 0; o.box.off = false; share(o); }
+  function blast(c, rad, push) { for (const o of list) { if (o.held >= 0) continue; const d = o.p.distanceTo(c); if (d < rad + o.r) { const k = (1 - d/(rad + o.r))*push*(o.kind === 'bus' ? 0.3 : 1); _v.copy(o.p).sub(c).setY(0).normalize(); o.v.addScaledVector(_v, k); o.v.y += k*0.6; o.rest = false; o.thrown = 1.5; o.spin = (Math.random() - 0.5)*3; if (o.car) TRAFFIC.release(o); share(o); } } }
   function tick(dt) {
     for (const o of [...list]) {
+      if (o.rem) {   // in another player's hands
+        const q = o.rem.p; if (!peers.has(q.id)) { o.rem = null; o.held = -1; o.box.off = false; o.rest = false; o.thrown = 0; continue; }
+        nkE.setFromQuaternion(q.hq, 'YXZ'); o.yaw = nkE.y + o.rem.y; o.p.copy(q.hand[o.rem.i]).sub(_v.copy(o.rem.off).applyAxisAngle(Y_UP, o.yaw)); o.mesh.rotation.set(0, o.yaw, 0); setBox(o); continue; }
       if (o.held >= 0) {   // carried: it goes where your hand goes (two hands: halfway between them)
         const h = hands[o.held], other = hands[1 - o.held], both = PW.held[1 - o.held] === o;
         const want = both ? _v.lerpVectors(h.pos, other.pos, 0.5) : _v.copy(h.pos);
@@ -3269,10 +3378,12 @@ const PROPS = (() => {
       const g = groundAt(o.p.x, o.p.z); let landed = false;
       if (o.p.y < g) { o.p.y = g; if (o.v.y < -6) { dustRing(o.p, 2); sfx(o.kind === 'crate' ? 'crate' : 'crash', o.p); burst(o.p, '#ffd890', 12, 5, 0.05, 0.4, 8); if (sp > 14) hurtArea(o.p, 3, sp*1.2, 6, 'crash'); } o.v.y = -o.v.y*0.25; o.v.x *= 0.6; o.v.z *= 0.6; o.spin *= 0.5; landed = true; o.mesh.rotation.x = 0; }
       // walls: push out of the city's boxes (the centre, at half height)
-      _v.set(o.p.x, o.p.y + o.e[1], o.p.z); const before = _v.clone(); const n = pushOut(_v, Math.min(o.e[0], o.e[2]) + 0.1, Math.min(o.e[0], o.e[2]) + 0.1);
-      if (n) { o.p.add(_v.sub(before)); const into = o.v.dot(n); if (into < 0) { if (into < -8) { sfx('crash', o.p); burst(o.p, '#ffd890', 10, 4); } o.v.addScaledVector(n, -into*1.3); } }
+      _v.set(o.p.x, o.p.y + o.e[1], o.p.z); const before = _v.clone(), R = Math.min(o.e[0], o.e[2]) + 0.1; o.box.off = true; const n = pushOut(_v, R, R); o.box.off = false;   // (never off its own box)
+      if (n) { o.p.add(_v.sub(before)); const into = o.v.dot(n); if (into < 0) { if (into < -8) { sfx('crash', o.p); burst(o.p, '#ffd890', 10, 4); } o.v.addScaledVector(n, -into*(into < -3 ? 1.3 : 1)); } if (n.y > 0.7) { landed = true; const f = Math.exp(-5*dt); o.v.x *= f; o.v.z *= f; o.spin *= f; o.mesh.rotation.x = 0; } }
       setBox(o);
-      if (landed && o.v.lengthSq() < 0.5 && Math.abs(o.p.y - g) < 0.05) { o.rest = true; o.v.set(0, 0, 0); o.spin = 0; o.mesh.rotation.x = 0; }
+      o.still = landed && o.v.lengthSq() < 0.5 ? (o.still || 0) + dt : landed ? 0 : Math.max(0, (o.still || 0) - dt*0.5);
+      if (o.still > 0.12) { o.still = 0; if (o.p.y > g + 0.01) o.p.y += o.e[1] - R; setBox(o);   // (stopped: set down flat on whatever's under it)
+        if (o.mine) { o.v.set(0, 0, 0); o.spin = 0; share(o, 1); o.mine = false; } o.rest = true; o.v.set(0, 0, 0); o.spin = 0; o.mesh.rotation.x = 0; }
       if (o.p.y < -30 || o.t > 60 && o.temp) kill(o);
     }
   }
@@ -3282,10 +3393,10 @@ const PROPS = (() => {
     const b = CITY.blocks[ch.id], r = CITY.rng(ch.id*733 + 1);
     if (b.d === 'park') return;
     const alongX = (b.bi + b.bj) % 2 === 0;
-    for (let i = 0; i < 3; i++) { const t = -24 + r()*48, side = r() < 0.5 ? -1.6 : 1.6, p = alongX ? new V3(b.cx + t, 0.15, b.cz + side) : new V3(b.cx + side, 0.15, b.cz + t); const k = ['dumpster', 'crate', 'crate', 'dumpster'][Math.floor(r()*4)]; if (b.d === 'down' || b.sp) continue; const o = make(k, p, alongX ? 0 : Math.PI/2); o.chunk = ch.id; }
-    if (b.d === 'ind' || b.d === 'dock' || b.d === 'ware') for (let i = 0; i < 3; i++) { const o = make(i ? 'crate' : 'girder', new V3(b.cx + (r() - 0.5)*40, 0.15, b.cz + 22 + r()*8), r()*3); o.chunk = ch.id; }
+    for (let i = 0; i < 3; i++) { const t = -24 + r()*48, side = r() < 0.5 ? -1.6 : 1.6, p = alongX ? new V3(b.cx + t, 0.15, b.cz + side) : new V3(b.cx + side, 0.15, b.cz + t); const k = ['dumpster', 'crate', 'crate', 'dumpster'][Math.floor(r()*4)]; if (b.d === 'down' || b.sp) continue; const o = make(k, p, alongX ? 0 : Math.PI/2); o.chunk = ch.id; o.key = 'p' + ch.id + '_' + i; }
+    if (b.d === 'ind' || b.d === 'dock' || b.d === 'ware') for (let i = 0; i < 3; i++) { const o = make(i ? 'crate' : 'girder', new V3(b.cx + (r() - 0.5)*40, 0.15, b.cz + 22 + r()*8), r()*3); o.chunk = ch.id; o.key = 'q' + ch.id + '_' + i; }
   }
-  return { list, make, kill, nearest, grab, release, blast, tick, forChunk, setBox };
+  return { find, remote, share, list, make, kill, nearest, grab, release, blast, tick, forChunk, setBox };
 })();
 onTick(12, dt => PROPS.tick(dt));
 
@@ -3293,43 +3404,60 @@ onTick(12, dt => PROPS.tick(dt));
 // =====================================================================================================================
 // ---------- the city's life: traffic on the roads, people on the pavements ----------
 // =====================================================================================================================
-// ----- traffic: cars keep to the right, stop at red lights, stop for you -----
+// ----- traffic: cars keep to the right, stop at red lights, stop for you. Where every car in the city is comes from the shared clock and
+// nothing else, so everyone in a room sees the same cars in the same places. Each green light takes a car one block on. If something's in
+// its way it falls behind (lag), and catches up when the road's clear -----
 const TRAFFIC = (() => {
-  const cars = [], MAX = 22, LANE = 2.3, GO = 12;   // (lights change every 12 s: roads running along x, then roads running along z)
-  const green = axis => (Math.floor(Date.now()/1000/GO) % 2 === 0) === (axis === 'x');
-  function spawn(at) {
-    const axis = Math.random() < 0.5 ? 'x' : 'z', dir = Math.random() < 0.5 ? 1 : -1;
-    const k = Math.round((axis === 'x' ? at.z : at.x)/80 + (Math.random() - 0.5)*4), along = (axis === 'x' ? at.x : at.z) + (Math.random() - 0.5)*300;
-    const fixed = k*80 + (axis === 'x' ? dir*LANE : -dir*LANE);
-    if (axis === 'x' && (k < CITY.BJ0 || k > CITY.BJ1)) return; if (axis === 'z' && (k < CITY.BI0 || k > CITY.BI1 + 1)) return;
-    const p = axis === 'x' ? new V3(along, 0, fixed) : new V3(fixed, 0, along);
-    if (p.distanceTo(at) < 70 || Math.abs(p.x) > 600 || p.z < -600 || p.z > CITY.SEA_Z - 6) return;
-    if (cars.some(c => c.p.distanceTo(p) < 12)) return;
-    const r = Math.random(), kind = r < 0.5 ? 'sedan' : r < 0.75 ? 'taxi' : r < 0.92 ? 'van' : 'bus';
-    const o = PROPS.make(kind, p, axis === 'x' ? (dir > 0 ? -Math.PI/2 : Math.PI/2) : (dir > 0 ? Math.PI : 0), CAR_KINDS[kind].body || CAR_COLS[Math.floor(Math.random()*CAR_COLS.length)]);
-    o.car = { axis, dir, sp: 8 + Math.random()*5, v: 0, honk: 0 }; o.temp = true; cars.push(o);
+  const cars = [], live = new Map(), gone = new Map(), MAX = 24, LANE = 2.3, GO = 12, FAR = 210, GAP = 12;   // (lights change every 12 s: roads running along x, then roads running along z)
+  const green = axis => (Math.floor(netNow()/1000/GO) % 2 === 0) === (axis === 'x');
+  const rnd = CITY.hash, SPAN = { x: [CITY.BI0*80, (CITY.BI1 + 1)*80], z: [CITY.BJ0*80, CITY.BJ1*80] };
+  // how far along its block a car is, t seconds into the green (it pulls away, cruises, and brakes for the next line)
+  function roll(t, late) { const T = 11.3 - late, a = 2.2, v = 80/(T - a); t -= late; return t <= 0 ? 0 : t >= T ? 80 : t < a ? v*t*t/(2*a) : t < T - a ? v*(t - a/2) : 80 - v*(T - t)*(T - t)/(2*a); }
+  // every car that should be near here right now: [key, how far along, ...]
+  function due(at, T) {
+    const L = [];
+    for (const axis of ['x', 'z']) { const ax = axis === 'x', t = ax ? T : T - GO, cyc = Math.floor(t/(GO*2)), tau = t - cyc*GO*2, [lo, hi] = SPAN[axis], n = (hi - lo)/80, across = ax ? at.z : at.x, [k0, k1] = ax ? [CITY.BJ0, CITY.BJ1] : [CITY.BI0, CITY.BI1 + 1];
+      for (let k = Math.max(k0, Math.ceil((across - FAR)/80)); k <= Math.min(k1, Math.floor((across + FAR)/80)); k++) for (const dir of [1, -1]) for (let j = 0; j < n; j++) {
+        const line = j*80 + 72, mid = dir > 0 ? lo + line + 40 : hi - line - 40; if (Math.abs(mid - (ax ? at.x : at.z)) > FAR + 80) continue;
+        const id = ((j - cyc) % n + n) % n, road = (ax ? 0 : 1000) + (k + 20)*2 + (dir > 0 ? 1 : 0);
+        for (let q = 0; q < 3; q++) { if (rnd(road, id, q) > [0.3, 0.16, 0.08][q]) continue; const s = line - q*GAP + roll(tau, q*0.7 + rnd(road, id, q + 9)*0.4), u = dir > 0 ? lo + s : hi - s, f = k*80 + (ax ? dir*LANE : -dir*LANE);
+          if (!ax && u > CITY.SEA_Z - 12) continue; const d = Math.hypot(u - (ax ? at.x : at.z), f - across); if (d < FAR) L.push({ key: 'c' + road + '_' + id + '_' + q, axis, dir, u, f, d, road, id, q }); } } }
+    return L;
   }
-  function release(o) { const i = cars.indexOf(o); if (i >= 0) cars.splice(i, 1); o.loose = true; if (o.car) o.car = null; }
+  function add(D) {
+    const r = rnd(D.road, D.id, D.q + 20), kind = r < 0.5 ? 'sedan' : r < 0.75 ? 'taxi' : r < 0.92 || D.q ? 'van' : 'bus', p = D.axis === 'x' ? new V3(D.u, 0, D.f) : new V3(D.f, 0, D.u);
+    const o = PROPS.make(kind, p, D.axis === 'x' ? (D.dir > 0 ? -Math.PI/2 : Math.PI/2) : (D.dir > 0 ? Math.PI : 0), CAR_KINDS[kind].body || CAR_COLS[Math.floor(rnd(D.road, D.id, D.q + 30)*CAR_COLS.length)]);
+    o.key = D.key; o.car = { axis: D.axis, dir: D.dir, u: D.u, lag: 0, v: 0, honk: 0 }; o.temp = true; cars.push(o); live.set(D.key, o); return o;
+  }
+  // out of the traffic: thrown, lifted, knocked away. Nobody sees it driving again for a few minutes
+  function release(o) { const i = cars.indexOf(o); if (i >= 0) cars.splice(i, 1); if (o.car) { live.delete(o.key); take(o.key); } o.loose = true; o.car = null; }
+  function take(key) { gone.set(key, performance.now() + 180000); }
+  function drop(o) { cars.splice(cars.indexOf(o), 1); live.delete(o.key); PROPS.kill(o); }
+  const was = new V3(0, -999, 0), WHO = []; let pickT = 0, NOW = new Map();
   function tick(dt, at) {
-    if (cars.length < MAX && Math.random() < 0.3) spawn(at);
+    const T = netNow()/1000, jumped = was.distanceTo(at) > 40; was.copy(at); pickT -= dt;
+    const L = due(at, T); NOW.clear(); for (const D of L) NOW.set(D.key, D);
+    if (pickT <= 0 || jumped) { pickT = 0.4; for (const [k, t] of gone) if (t < performance.now()) gone.delete(k);
+      L.sort((a, b) => a.d - b.d); const keep = new Set(L.slice(0, MAX).map(D => D.key)); for (const o of [...cars]) if (!NOW.has(o.key) || (!keep.has(o.key) && o.p.distanceTo(at) > 90)) drop(o);
+      for (const D of L.slice(0, MAX)) if (!live.has(D.key) && !gone.has(D.key) && (D.d > 60 || jumped)) add(D);
+      for (const o of [...PROPS.list]) if (o.loose && o.key?.[0] === 'c' && o.held < 0 && o.p.distanceTo(at) > 260) PROPS.kill(o); }
+    // everyone who could be standing in the road (all the players, not just you: so a car stops for the same reason on every headset)
+    WHO.length = 0; WHO.push(at); for (const p of peers.values()) if (p.has && !(p.flags & 8)) WHO.push(p.head);
     for (const o of [...cars]) {
-      const c = o.car, along = c.axis === 'x' ? o.p.x : o.p.z;
-      if (o.p.distanceTo(at) > 230) { cars.splice(cars.indexOf(o), 1); PROPS.kill(o); continue; }
-      // the next crossing ahead: stop short of it on red
-      let want = c.sp; const next = (Math.floor(along/80*c.dir) + 1)*80*c.dir, toX = (next - along)*c.dir - 8;
-      if (!green(c.axis) && toX > 0 && toX < 6) want = 0;
-      // anything in the way: another car, a person, a hero, something you put there
-      _v.set(c.axis === 'x' ? c.dir : 0, 0, c.axis === 'z' ? c.dir : 0);
-      for (const q of cars) if (q !== o && q.car.axis === c.axis && q.car.dir === c.dir) { const d = ((c.axis === 'x' ? q.p.x : q.p.z) - along)*c.dir, lat = Math.abs(c.axis === 'x' ? q.p.z - o.p.z : q.p.x - o.p.x); if (d > 0 && d < 9 + o.e[2] && lat < 1.5) want = 0; }
-      headWorld(tA); { const d = ((c.axis === 'x' ? tA.x : tA.z) - along)*c.dir, lat = Math.abs(c.axis === 'x' ? tA.z - o.p.z : tA.x - o.p.x); if (d > 0 && d < 10 + o.e[2] && lat < 2 && tA.y < 3) { want = 0; c.honk -= dt; if (c.honk < 0) { c.honk = 4 + Math.random()*4; sfx('horn', o.p); } } }
-      for (const q of PROPS.list) if (!q.car && q.held < 0 && q !== o) { const d = ((c.axis === 'x' ? q.p.x : q.p.z) - along)*c.dir, lat = Math.abs(c.axis === 'x' ? q.p.z - o.p.z : q.p.x - o.p.x); if (d > 0 && d < 7 + o.e[2] && lat < 2) want = 0; }
-      for (const C of CON.list) if (C.boxes.length) for (const b of C.boxes) { const cx = (b[0] + b[3])/2, cz = (b[2] + b[5])/2, d = ((c.axis === 'x' ? cx : cz) - along)*c.dir, lat = Math.abs(c.axis === 'x' ? cz - o.p.z : cx - o.p.x); if (d > 0 && d < 7 + o.e[2] && lat < 2 && b[1] < 2) want = 0; }
-      c.v = lerp(c.v, want, 1 - Math.exp(-(want < c.v ? 4 : 1.2)*dt));
-      if (c.axis === 'x') o.p.x += c.v*c.dir*dt; else o.p.z += c.v*c.dir*dt;
-      o.p.y = 0; PROPS.setBox(o);
+      const c = o.car, D = NOW.get(o.key); if (!D) { drop(o); continue; }
+      const ax = c.axis === 'x', along = ax ? o.p.x : o.p.z, side = ax ? o.p.z : o.p.x; let stop = false;
+      const ahead = (x, z, far, wide) => { const d = ((ax ? x : z) - along)*c.dir; return d > 0 && d < far + o.e[2] && Math.abs((ax ? z : x) - side) < wide; };
+      for (const q of cars) if (q !== o && q.car && q.car.axis === c.axis && q.car.dir === c.dir && ahead(q.p.x, q.p.z, 2.2 + q.e[2], 1.5)) stop = true;
+      for (const w of WHO) if (w.y < 3 && ahead(w.x, w.z, 9, 2)) { stop = true; c.honk -= dt; if (c.honk < 0) { c.honk = 4 + Math.random()*4; sfx('horn', o.p); } }
+      for (const q of PROPS.list) if (!q.car && q.held < 0 && q !== o && q.p.y < 2 && ahead(q.p.x, q.p.z, 5 + Math.min(q.e[0], q.e[2]), 2)) stop = true;
+      for (const C of CON.list) for (const b of C.boxes) if (b[1] < 2 && ahead((b[0] + b[3])/2, (b[2] + b[5])/2, 7, 2)) stop = true;
+      const went = (D.u - c.u)*c.dir; c.u = D.u; if (stop) c.lag += Math.max(0, went); else c.lag = Math.max(0, c.lag - 6*dt);
+      if (c.lag > 70) { drop(o); continue; }
+      const u = D.u - c.lag*c.dir; c.v = Math.max(0, (u - along)*c.dir/Math.max(dt, 1e-3));
+      if (ax) { o.p.x = u; o.p.z = D.f; } else { o.p.z = u; o.p.x = D.f; } o.p.y = 0; PROPS.setBox(o);
     }
   }
-  return { cars, tick, release, green };
+  return { cars, live, tick, release, take, green, due };
 })();
 onTick(13, (dt, at) => TRAFFIC.tick(dt, at));
 
@@ -3337,7 +3465,7 @@ onTick(13, (dt, at) => TRAFFIC.tick(dt, at));
 // full player models (arms, hands, clothes, hats, glasses) knuckle-walking along; everyone further off is one cheap instanced crowd
 // of the same shape, so the pavements stay busy without costing the headset much -----
 const PEOPLE = (() => {
-  const N = 130, NEAR = 6, NEAR_R = 28;   // (fewer full-detail people up close: lighter on the headset)
+  const PER = 13, N = PER*10, NEAR = 6, NEAR_R = 28;   // (fewer full-detail people up close: lighter on the headset)
   // the far crowd: a hunched body in a top, a furry head, long arms reaching down to the knuckles (aL: which limb, aM: which colour)
   const parts = [], add = (g, limb, mat) => { g = g.toNonIndexed(); g.deleteAttribute('uv'); const n = g.attributes.position.count; g.setAttribute('aL', new THREE.BufferAttribute(new Float32Array(n).fill(limb), 1)); g.setAttribute('aM', new THREE.BufferAttribute(new Float32Array(n).fill(mat), 1)); parts.push(g); };
   add(new THREE.CapsuleGeometry(0.2, 0.22, 2, 8).scale(1, 1, 0.8).rotateX(-0.25).translate(0, 0.74, 0.04), 0, 1);             // the body, in its top
@@ -3375,13 +3503,17 @@ int M = int(aM + 0.5); vC = M == 0 ? iSkin : M == 1 ? iTop : M == 2 ? iBot : M =
   // what they wear: a top (any colour), maybe a hat, maybe glasses, the colour of their fur; and a few carry something
   const TOPC = ['#3a4a6a', '#7a2a2a', '#e8e4da', '#2a2a2a', '#5a3a24', '#4a6a9a', '#22262e', '#1a6a4a', '#c8a040', '#e86a4a', '#8a5a9a', '#d8d0b8', '#2a7a8a', '#b84a6a', '#6a8a3a', '#e8c84a', '#4a4a52', '#a8c8e8'];
   const FURS = ['#6a6a70', '#7a4a2a', '#2a2224', '#b88a50', '#d8d4cc', '#c0602a', '#4a3a30', '#8a8478', '#3a3a3e', '#a87a5a'];
-  const pick = a => a[Math.floor(Math.random()*a.length)];
-  function pedLook() {
-    const c = civDefault(); c.top = Math.floor(Math.random()*10); c.hat = Math.random() < 0.45 ? 1 + Math.floor(Math.random()*(WARD.hat.length - 1)) : 0; c.glasses = Math.random() < 0.3 ? 1 + Math.floor(Math.random()*2) : 0;
-    const L = civLook(c); L.c1 = pick(TOPC); L.fur = pick(FURS); L.ped = 1; L.bag = Math.random() < 0.3 ? (Math.random() < 0.5 ? 'bag' : 'cup') : ''; return L;
+  function pedLook(r) {
+    const pick = a => a[Math.floor(r()*a.length)], c = { top: Math.floor(r()*10), hat: r() < 0.45 ? 1 + Math.floor(r()*(WARD.hat.length - 1)) : 0, hatC: Math.floor(r()*WARD.hatC.length), glasses: r() < 0.3 ? 1 + Math.floor(r()*2) : 0, fur: 0 };
+    const L = civLook(c); L.c1 = pick(TOPC); L.fur = pick(FURS); L.ped = 1; L.bag = r() < 0.3 ? (r() < 0.5 ? 'bag' : 'cup') : ''; return L;
   }
-  for (let i = 0; i < N; i++) { const p = { i, blk: -1, s: Math.random(), dir: Math.random() < 0.5 ? 1 : -1, sp: 1.0 + Math.random()*0.5, act: 0, actT: 0, pos: new V3(0, -100, 0), yaw: 0, h: 0.92 + Math.random()*0.16, ph: Math.random()*6, look: pedLook(), full: null, look2: Math.random()*6 };
-    P.push(p); C.set(p.look.fur).toArray(iSkin.array, i*3); C.set(p.look.top < 0 ? p.look.fur : p.look.c1).toArray(iTop.array, i*3); C.set(p.look.hat ? p.look.hatC : p.look.fur).toArray(iBot.array, i*3); }
+  // who they are goes with the block they live on, not with your headset: person 7 of block 40 is the same for everyone, in the same clothes
+  for (let i = 0; i < N; i++) P.push({ i, blk: -1, n: 0, s: 0, s0: 0, dir: 1, sp: 1, wob: 0, off: 0, act: 0, actT: 0, pos: new V3(0, -100, 0), yaw: 0, h: 1, ph: 0, look: null, full: null, look2: 0 });
+  function become(p, blk, n) {
+    const r = CITY.rng(blk*977 + n*31 + 5); p.blk = blk; p.n = n; p.s0 = r(); p.dir = r() < 0.5 ? 1 : -1; p.sp = 1.0 + r()*0.5; p.h = 0.92 + r()*0.16; p.ph = r()*6; p.look2 = r()*6; p.wob = r()*6.28; p.off = 0; p.act = 0; p.actT = 0; p.look = pedLook(r); p.fresh = true;
+    C.set(p.look.fur).toArray(iSkin.array, p.i*3); C.set(p.look.top < 0 ? p.look.fur : p.look.c1).toArray(iTop.array, p.i*3); C.set(p.look.hat ? p.look.hatC : p.look.fur).toArray(iBot.array, p.i*3); iSkin.needsUpdate = iTop.needsUpdate = iBot.needsUpdate = true; }
+  // (the walk: round the block at their own pace, slowing to a stop now and then, all from the shared clock)
+  const WOB = 2*Math.PI/46, walkAt = (p, T) => p.sp*(T + Math.sin(T*WOB + p.wob)*0.97/WOB), paceAt = (p, T) => p.sp*(1 + Math.cos(T*WOB + p.wob)*0.97);
   // ----- the near ones: full player models, posed every frame -----
   const BAG = new THREE.BoxGeometry(0.2, 0.24, 0.07).translate(0, -0.16, 0), CUP = new THREE.CylinderGeometry(0.035, 0.028, 0.11, 10).translate(0, -0.06, -0.04);
   const BAG_MAT = new THREE.MeshLambertMaterial({ color: '#6a4a30' }), CUP_MAT = new THREE.MeshLambertMaterial({ color: '#e8e0d0' });
@@ -3393,7 +3525,7 @@ int M = int(aM + 0.5); vC = M == 0 ? iSkin : M == 1 ? iTop : M == 2 ? iBot : M =
   }
   const _f = new V3(), _r = new V3(), _hq = new Q4(), _dn = new Q4().setFromAxisAngle(new V3(1, 0, 0), -1.45);
   function poseFull(p, dt, at) {
-    const G = p.full, PP = G.pedP, h = p.h, g = p.pos.y, act = p.act, walk = act === 0 || act === 3;
+    const G = p.full, PP = G.pedP, h = p.h, g = p.pos.y, act = p.still ? 1 : p.act, walk = act === 0 || act === 3;
     p.ph += dt*(act === 3 ? 9 : 5.2*p.sp); const ph = p.ph, sw = Math.sin(ph);
     _f.set(-Math.sin(p.yaw), 0, -Math.cos(p.yaw)); _r.set(-_f.z, 0, _f.x);
     const crouch = act === 4 ? 0.3 : 0, bob = walk ? Math.abs(sw)*0.04 : Math.sin(ph*0.25)*0.008;
@@ -3420,29 +3552,36 @@ int M = int(aM + 0.5); vC = M == 0 ? iSkin : M == 1 ? iTop : M == 2 ? iBot : M =
   // round the block at pavement distance: s (0-1) -> a point and the way it faces
   const RING = 33.6;
   function ringAt(b, s, out) { const per = s*4 % 4, k = Math.floor(per), f = per - k, a = -RING + f*2*RING; switch (k) { case 0: out.set(b.cx + a, 0.15, b.cz - RING); return 0; case 1: out.set(b.cx + RING, 0.15, b.cz + a); return 1; case 2: out.set(b.cx - a, 0.15, b.cz + RING); return 2; default: out.set(b.cx - RING, 0.15, b.cz - a); return 3; } }
-  const SCARES = [];
+  const SCARES = []; let crowdT = 0;
   function tick(dt, at) {
     if (mat.userData.sh) mat.userData.sh.uniforms.uT.value = performance.now()/1000;
-    // which blocks have people: the ones near you
-    const near = CITY.blocks.filter(b => b.d !== 'park' && b.d !== 'dock' && Math.hypot(b.cx - at.x, b.cz - at.z) < 140);
+    // which blocks have people: the ten nearest you (looked at again twice a second)
+    const T = netNow()/1000; crowdT -= dt;
+    if (crowdT <= 0) { crowdT = 0.5; const near = CITY.blocks.filter(b => b.d !== 'park' && b.d !== 'dock').map(b => [b.id, Math.hypot(b.cx - at.x, b.cz - at.z)]).filter(q => q[1] < 190).sort((a, b) => a[1] - b[1]).slice(0, N/PER).map(q => q[0]), want = new Set(near);
+      for (const p of P) if (p.blk >= 0 && !want.has(p.blk)) { p.blk = -1; p.pos.y = -100; release(p); M4.makeScale(0, 0, 0); mesh.setMatrixAt(p.i, M4); }
+      const have = new Set(P.filter(p => p.blk >= 0).map(p => p.blk)), free = P.filter(p => p.blk < 0); for (const id of near) if (!have.has(id)) for (let n = 0; n < PER && free.length; n++) become(free.pop(), id, n); }
     for (const s of SCARES) s.t -= dt; while (SCARES.length && SCARES[0].t <= 0) SCARES.shift();
     for (const p of P) {
-      if (p.blk < 0 || Math.hypot(CITY.blocks[p.blk].cx - at.x, CITY.blocks[p.blk].cz - at.z) > 160) { if (!near.length) continue; p.blk = near[Math.floor(Math.random()*near.length)].id; p.s = Math.random(); release(p); }
+      if (p.blk < 0) continue;
       const b = CITY.blocks[p.blk];
       // reactions: run from danger; wave at a hero going by (quietly: nobody shouts)
+      p.hero = null; { let d = 12; if (ME.suited && !ME.ko && p.pos.distanceTo(at) < d) { d = p.pos.distanceTo(at); p.hero = at; } for (const q of peers.values()) if (q.has && q.suited && q.tHead.distanceTo(p.pos) < d) { d = q.tHead.distanceTo(p.pos); p.hero = q.tHead; } }
       let fear = null; for (const s of SCARES) if (s.p.distanceTo(p.pos) < s.r) fear = s;
-      if (fear) { p.act = p.pos.distanceTo(fear.p) < 5 && Math.random() < 0.3 ? 4 : 3; p.actT = 3; ringAt(b, (p.s + 0.003*p.dir + 1) % 1, _v2); _v2.sub(p.pos); if (_v2.dot(_v3.copy(fear.p).sub(p.pos)) > 0) p.dir = -p.dir; }
+      if (fear) { p.act = p.pos.distanceTo(fear.p) < 5 && CITY.hash(p.blk, p.n, 3) < 0.3 ? 4 : 3; p.actT = 3; if (!p.run) { ringAt(b, (p.s + 0.003 + 1) % 1, _v2); _v2.sub(p.pos); p.run = _v2.dot(_v3.copy(fear.p).sub(p.pos)) > 0 ? -1 : 1; } }
       else if (p.actT > 0) p.actT -= dt;
-      else { p.act = 0; if (ME.suited && !ME.ko && p.pos.distanceTo(at) < 12 && Math.random() < dt*0.25) { p.act = Math.random() < 0.5 ? 2 : 1; p.actT = 2 + Math.random()*3; } else if (Math.random() < dt*0.03) { p.act = 1; p.actT = 2 + Math.random()*4; } }
-      const speed = p.act === 3 ? 4.5 : p.act === 0 ? p.sp : 0;
-      p.s = (p.s + p.dir*speed*dt/(8*RING) + 1) % 1;
+      else { const E = Math.floor(T/3); p.act = p.hero && CITY.hash(p.blk*100 + p.n, E, 1) < 0.4 ? (CITY.hash(p.blk*100 + p.n, E, 2) < 0.5 ? 2 : 1) : 0; }   // (same choice on every headset)
+      if (p.act !== 3) p.run = 0;
+      // (running, waving or stopping puts them out of step with the clock; afterwards they walk a bit faster or slower until they're back in it)
+      const pace = paceAt(p, T); if (p.act === 3) p.off += (p.run*4.5 - p.dir*pace)*dt; else if (p.act) p.off -= p.dir*pace*dt; else p.off -= clamp(p.off, -0.8*dt, 0.8*dt);
+      const stand = p.act === 0 && pace < 0.3 && Math.abs(p.off) < 0.5, way = p.act === 3 ? p.run : p.dir;
+      p.s = (((p.s0 + (p.dir*walkAt(p, T) + p.off)/(8*RING)) % 1) + 1) % 1;
       const side = ringAt(b, p.s, p.pos); p.pos.x += (side === 1 ? 1 : side === 3 ? -1 : 0)*(p.i % 3 - 1)*0.6; p.pos.z += (side === 0 ? -1 : side === 2 ? 1 : 0)*(p.i % 3 - 1)*0.6;
-      let yaw = [-Math.PI/2, Math.PI, Math.PI/2, 0][side] + (p.dir > 0 ? 0 : Math.PI);
-      if (p.act === 2 || p.act === 1 && p.pos.distanceTo(at) < 12) yaw = Math.atan2(-(at.x - p.pos.x), -(at.z - p.pos.z));
-      p.yaw += Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw))*Math.min(1, dt*6);
+      let yaw = [-Math.PI/2, Math.PI, Math.PI/2, 0][side] + (way > 0 ? 0 : Math.PI);
+      if ((p.act === 2 || p.act === 1) && p.hero) yaw = Math.atan2(-(p.hero.x - p.pos.x), -(p.hero.z - p.pos.z));
+      p.yaw += Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw))*(p.fresh ? 1 : Math.min(1, dt*6)); p.fresh = false; p.still = stand; p.pace = pace;
       if (p.full) { M4.makeScale(0, 0, 0); mesh.setMatrixAt(p.i, M4); poseFull(p, dt, at); continue; }
       Q.setFromAxisAngle(Y_UP, p.yaw); M4.compose(p.pos, Q, _v.set(1, 1, 1)); mesh.setMatrixAt(p.i, M4);
-      iAn.array[p.i*4] = p.ph; iAn.array[p.i*4 + 1] = p.act === 3 ? 9 : 5.2*p.sp; iAn.array[p.i*4 + 2] = p.act; iAn.array[p.i*4 + 3] = p.h;
+      iAn.array[p.i*4] = p.ph; iAn.array[p.i*4 + 1] = p.act === 3 ? 9 : 5.2*p.sp; iAn.array[p.i*4 + 2] = stand ? 1 : p.act; iAn.array[p.i*4 + 3] = p.h;
     }
     // every quarter second: the nearest few (in front of you first) get full bodies
     poolT -= dt; if (poolT <= 0) { poolT = 0.25; lookDir(_v);
@@ -3794,8 +3933,8 @@ onTick(26, (dt, at) => {
   AUNT.t += dt; AUNT.cool -= dt; AUNT.stare -= dt; AUNT.sus = Math.max(0, AUNT.sus - dt*0.4); if ((frameN % 300) === 0) store('cc_aunt', String(Math.round(AUNT.sus)));
   // walking between her spots, and pausing at each to look around
   if (AUNT.stare > 0) { headWorld(_au); AUNT.yaw = Math.atan2(-(_au.x - AUNT.feet.x), -(_au.z - AUNT.feet.z)); }
-  else if (!AUNT.goal) { AUNT.wait -= dt; AUNT.look = Math.sin(AUNT.t*0.7)*0.9; if (AUNT.wait <= 0) { let g; do g = AUNT.spots[Math.floor(Math.random()*AUNT.spots.length)]; while (g.distanceTo(AUNT.feet) < 1); AUNT.goal = g; } }
-  else { _au.copy(AUNT.goal).sub(AUNT.feet); const d = _au.length(); if (d < 0.1) { AUNT.goal = null; AUNT.wait = 3 + Math.random()*5; } else { AUNT.feet.addScaledVector(_au, Math.min(d, 0.9*dt)/d); const want = Math.atan2(-_au.x, -_au.z); let dy = want - AUNT.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); AUNT.yaw += dy*Math.min(1, dt*5); AUNT.look = 0; } }
+  else if (!AUNT.goal) { AUNT.wait -= dt; AUNT.look = Math.sin(AUNT.t*0.7)*0.9; const g = AUNT.spots[Math.floor(CITY.hash(Math.floor(netNow()/16000), 77)*AUNT.spots.length)]; if (AUNT.wait <= 0 && g.distanceTo(AUNT.feet) > 1) AUNT.goal = g; }   // (where she goes next comes from the shared clock, so everyone in the house sees her in the same place)
+  else { _au.copy(AUNT.goal).sub(AUNT.feet); const d = _au.length(); if (d < 0.1) { AUNT.goal = null; AUNT.wait = 1; } else { AUNT.feet.addScaledVector(_au, Math.min(d, 0.9*dt)/d); const want = Math.atan2(-_au.x, -_au.z); let dy = want - AUNT.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); AUNT.yaw += dy*Math.min(1, dt*5); AUNT.look = 0; } }
   // her pose: a slow knuckle-walk, head turning as she looks about
   const P = AUNT.P, mv = AUNT.goal && AUNT.stare <= 0 ? 1 : 0, ph = AUNT.t*6, yaw = AUNT.yaw + (mv ? 0 : AUNT.look*(AUNT.stare > 0 ? 0 : 1));
   P.hq.setFromAxisAngle(Y_UP, yaw); P.head.copy(AUNT.feet).setY(AUNT.feet.y + 1.1 + (mv ? Math.abs(Math.sin(ph))*0.03 : 0)); P.vel.set(0, 0, 0);
@@ -3871,10 +4010,42 @@ function emHit(E, k, dmg, push, kind, stunS, mine) {
   // stunned or netted crooks go down to any hit
   if (o.stun > 0 && o.role === 'crook' && dmg > 0) dmg = 999;
   o.hp -= dmg; if (stunS) { o.stun = Math.max(o.stun, stunS); o.netted = kind === 'net'; }
-  if (o.v) { o.v.addScaledVector(push, 1/(o.big || 1)); if (push.y > 2) o.air = true; }   // (the runaway bus has no velocity of its own)
+  if (o.v) emKnock(o, push, kind, mine);   // (the runaway bus has no velocity of its own)
   burst(o.p, '#ffe6a0', 6, 3, 0.05, 0.3, 4);
   if (o.hp <= 0) { o.alive = false; o.state = 'down'; TARGETS.delete(o); sfx('ko', o.p); if (mine) missionStep('ko'); if (mine) gainXP(o.role === 'boss' ? 120 : 12, null); emCheck(E); }
 }
+// ----- being hit has weight: a tap staggers, a real hit takes them off their feet and sends them tumbling, end over end, until they land,
+// bounce and slide to a stop. The bigger they are the less they move. A heavy hit hangs for a beat at the moment it lands -----
+const HP_UP = 1.0, HP_DOWN = 0.38, _kn = new V3(), _kq = new Q4();
+function emKnock(o, push, kind, mine) {
+  const boss = o.role === 'boss', pl = push.length(); if (pl < 0.1) return; const k = (boss ? 0.65 : 1.35)/(o.big || 1);
+  o.v.addScaledVector(push, k); if (o.v.lengthSq() > 45*45) o.v.setLength(45); o.pred = 1.2; if (mine) o.mineT = 4;
+  if (pl > (boss ? 16 : 5.5)) { o.v.y += Math.min(5.5, pl*0.26)*k; o.air = true; if (kind !== 'net') emTumble(o, Math.min(11, pl*0.5)); }
+  if (pl > 11) { o.hs = 0.07; sfx('smash', o.p, 0.7); dustRing(o.feet, 0.8, 8); }
+}
+function emTumble(o, w) {   // over backwards, away from whatever did it
+  _kn.set(o.v.z, 0, -o.v.x); if (_kn.lengthSq() < 0.01) _kn.set(1, 0, 0); _kn.normalize(); if (!o.tum) { o.tum = true; o.tq = o.tq || new Q4(); o.tq.identity(); o.ta = o.ta || new V3(); }
+  o.ta.copy(_kn).addScaledVector(Y_UP, (Math.random() - 0.5)*0.5).normalize(); o.tw = w; o.up = 0; o.lie = 0; o.hh = HP_DOWN; }
+// turning over in the air; once they're down and still, they lie there a moment and then get up (if they can)
+function emTumTick(o, dt) {
+  if (!o.tum) return; const down = !o.air && !o.heldBy, sp = Math.hypot(o.v.x, o.v.z);
+  if (!(o.up > 0)) { o.tq.premultiply(_kq.setFromAxisAngle(o.ta, o.tw*dt)).normalize(); o.tw *= Math.exp(-(down ? 5 : 0.3)*dt);
+    if (down && sp < 1.5) { o.lie += dt; if (!o.alive) { if (o.lie > 0.15) { o.tum = false; o.hh = HP_UP; o.p.y += (HP_UP - HP_DOWN)*o.big; } } else if (o.lie > 0.7) o.up = 0.001; } else o.lie = 0; }
+  else { o.up += dt*1.8; o.tq.slerp(_kq.identity(), 1 - Math.exp(-7*dt)); const h = lerp(HP_DOWN, HP_UP, Math.min(1, o.up)); o.p.y += (h - o.hh)*o.big; o.hh = h; if (o.up >= 1) { o.tum = false; o.hh = HP_UP; } }
+}
+// ----- picking a crook up: open hand on them, squeeze the grip, swing, let go. (The big ones only for BRUTEFORCE, or when they're stunned) -----
+function grabTick() {
+  PW.grab ||= [null, null]; if (mode !== 'vr' && mode !== 'desk') return;
+  for (const h of hands) { const i = h.i, o = PW.grab[i];
+    if (o) { const still = mode === 'vr' ? h.grip > 0.3 && h.ctrl && !h.lost : !deskPress('KeyV'); if (o.heldBy !== h) { PW.grab[i] = null; continue; }
+      if (!still || ME.atHome || ME.ko) { PW.grab[i] = null; const v = mode === 'vr' ? h.vel.clone().multiplyScalar(ME.hero === 'cs' ? 3*powerK() : 2.2) : lookDir(new V3()).multiplyScalar(18).setY(6); v.clampLength(0, 42); emToss(o, o.p, v, true);
+        netEm?.('toss', { id: o.E.id, k: o.k, p: [o.p.x, o.p.y, o.p.z], v: [v.x, v.y, v.z] }); if (v.length() > 4) { sfx('throw', h.pos); pulse(h, 0.8, 60); } }
+      continue; }
+    if (!ME.suited || ME.ko || PW.held[i] || PW.line[i] || h.mute || (mode === 'vr' ? !pressed(h, 'grip') || h.vel.length() > 3.5 : i !== 1 || !deskPress('KeyV'))) continue;
+    let best = null, bd = mode === 'vr' ? 0.35 : 2.5; for (const T of TARGETS) { if (!T.A || !T.alive || T.heldBy || (T.role === 'boss' && ME.hero !== 'cs' && !(T.stun > 0))) continue; const d = T.p.distanceTo(h.pos) - T.r; if (d < bd) { bd = d; best = T; } }
+    if (best) { PW.grab[i] = best; best.heldBy = h; best.tum = false; best.hh = HP_UP; best.mineT = 4; best.E.helped = true; h.pGrip = h.grip; netEm?.('grab', { id: best.E.id, k: best.k, i }); sfx('lift', h.pos); pulse(h, 0.9, 70); reveal('power'); } }
+}
+function emToss(o, p, v, mine) { o.heldBy = null; o.p.copy(p); o.v.copy(v); o.pred = 1.5; if (mine) o.mineT = 4; o.hh = HP_UP; o.air = true; if (v.length() > 4) emTumble(o, Math.min(12, v.length()*0.5)); }
 // ----- start one: the leader picks, everyone builds the same one from its seed -----
 function emPick(seed) {
   const r = CITY.rng(seed), roll = r();
@@ -3946,7 +4117,7 @@ function headline(E) {
   return ({ robbery: who + ' FOILS ROBBERY AT ' + E.where, bruiser: 'BRUISER BEATEN! ' + who + ' SAVES THE BANK', fire: who + ' PULLS FAMILY FROM BLAZING ' + E.where, stranded: 'WINDOW WASHER SAVED BY ' + who, runaway: who + ' STOPS RUNAWAY BUS ON ' + E.where, hostage: who + ' FREES HOSTAGES HELD BY ' + (E.villain?.n || 'A VILLAIN'), villain: (E.villain?.n || 'SUPERVILLAIN') + ' DEFEATED BY ' + who + ' IN ' + E.where })[E.kind];
 }
 function emClear(E) {
-  for (const o of E.people) { if (o.A) disposePlayer(o.A); TARGETS.delete(o); if (EMS.carry === o) EMS.carry = null; }
+  for (const o of E.people) { if (o.A) disposePlayer(o.A); TARGETS.delete(o); if (EMS.carry === o) EMS.carry = null; if (PW.grab) for (const i of [0, 1]) if (PW.grab[i] === o) PW.grab[i] = null; }
   for (const f of E.fx) { scene.remove(f); f.dispose?.(); } if (E.bus) PROPS.kill(E.bus);
   EMS.list.splice(EMS.list.indexOf(E), 1); EMS.byId.delete(E.id); homeBoards(); phoneDirty = true;
 }
@@ -3964,42 +4135,75 @@ function emTick(dt, at) {
       if (vis) { const B = E.B; for (let q = 0; q < 2; q++) { const y = 3 + Math.random()*(B.h - 4), s = (Math.random() - 0.5)*Math.abs(E.side.x*(B.x1 - B.x0) + E.side.z*(B.z1 - B.z0))*0.9; const p = _v.copy(E.door).setY(y).addScaledVector(E.side, s).addScaledVector(E.out, 0.4); spark(p, _fxv.set(0, 2 + Math.random()*2, 0).addScaledVector(E.out, 1), Math.random() < 0.5 ? '#ff8a20' : '#ffd040', 0.4*E.fire, 0.7, -2); if (Math.random() < 0.4) puff(p.setY(y + 1), _fxv.set(0, 3, 0).addScaledVector(E.out, 0.6), '#2a2622', 2, 5, 0.6*E.fire, 2.5); }
         if (at.distanceTo(_v.copy(E.door).setY(at.y)) < 4 && at.y < E.B.h && !ME.atHome) { ME.fireT = (ME.fireT || 0) + dt; if (ME.fireT > 0.5) { ME.fireT = 0; hurtMe(6, E.door); } } } }
     if (E.cradle) { const rope = E.cradle.children[1]; rope.visible = near; if (near) setBeam(rope, _v.set(0, 0, 0).add(E.cradle.position).setY(E.B.h), E.cradle.position); }
+    const own = emOwner(E); if (own) emShare(E, dt);
     for (const o of E.people) {
       if (o.role === 'bus') { emBus(E, o, dt, at); continue; }
       const vis = near && !(!o.alive && o.role !== 'victim' && (o.downT || 0) > 12); if (vis !== o.shown) { showPlayer(o.A, vis, vis); o.shown = vis; } if (!near) continue;
-      o.t += dt; o.stun = Math.max(0, o.stun - dt);
-      if (o.role === 'victim') emVictim(E, o, dt, at); else if (o.alive) emCrook(E, o, dt, at); else emDown(o, dt);
+      if (o.hs > 0) { o.hs -= dt; continue; }   // (the beat a heavy hit hangs for)
+      o.t += dt; o.stun = Math.max(0, o.stun - dt); o.pred = Math.max(0, (o.pred || 0) - dt); o.mineT = Math.max(0, (o.mineT || 0) - dt);
+      if (o.role === 'victim') emVictim(E, o, dt, at); else if (o.heldBy) emHeld(o, dt); else if (!own && o.alive && !(o.pred > 0) && performance.now() - (o.netT || -1e9) < 1500) emFollow(o, dt); else if (o.alive) emCrook(E, o, dt); else emDown(o, dt);
+      emTumTick(o, dt);
       emPose(o, dt);
     }
   }
 }
-onTick(40, emTick);
+onTick(40, emTick); onTick(9, grabTick);
+// ----- whoever's nearest an emergency runs its crooks and tells everyone else where they are, so every player fights the same ones -----
+function emOwner(E) { const d = HEAD.distanceTo(E.p); for (const p of peers.values()) if (p.has) { const q = p.tHead.distanceTo(E.p); if (q < d - 0.01 || (Math.abs(q - d) <= 0.01 && p.id < selfId)) return false; } return true; }
+function emShare(E, dt) {
+  E.shT = (E.shT || 0) - dt; if (E.shT > 0 || !peers.size || E.done) return; E.shT = 0.12; const R2 = v => Math.round(v*100)/100;
+  if (E.bus) { const R = E.bus.runaway; if (R && E.bus.held < 0) netEm?.('st', { id: E.id, b: [R2(E.bus.p.x), R2(E.bus.p.z), R.dir, R2(R.sp), R2(R.fixed), R2(E.bus.yaw)] }); return; }
+  const a = []; for (const o of E.people) if (o.role !== 'victim' && o.alive && !o.heldBy) a.push([o.k, R2(o.p.x), R2(o.p.y), R2(o.p.z), R2(o.yaw), R2(o.v.x), R2(o.v.y), R2(o.v.z), (o.aimT > 0 ? 1 : 0) | (o.slamT > 0 ? 2 : 0)]); const dn = E.people.filter(o => o.A && o.role !== 'victim' && !o.alive).map(o => o.k); if (a.length) netEm?.('st', { id: E.id, a, dn }); }
+function emFollow(o, dt) {
+  o.nt.addScaledVector(o.v, dt*0.8); const g = groundAt(o.p.x, o.p.z) + (o.hh ?? HP_UP)*o.big; if (o.nt.y < g) o.nt.y = g;
+  if (o.p.distanceTo(o.nt) > 6) o.p.copy(o.nt); else o.p.lerp(o.nt, 1 - Math.exp(-10*dt)); o.air = o.p.y > g + 0.4 && Math.abs(o.v.y) > 1;
+  o.yaw += Math.atan2(Math.sin(o.nyaw - o.yaw), Math.cos(o.nyaw - o.yaw))*Math.min(1, dt*10); o.slamT = Math.max(0, (o.slamT || 0) - dt); o.feet.copy(o.p).setY(o.p.y - (o.hh ?? HP_UP)*o.big); }
+// hanging from somebody's fist
+function emHeld(o, dt) { const q = o.heldBy; if (q.peer && !peers.has(q.peer.id)) { o.heldBy = null; return; } o.p.copy(q.peer ? q.peer.hand[q.i] : q.pos); o.p.y -= 0.2*o.big; o.v.copy(q.peer ? q.peer.vel : q.vel); o.feet.copy(o.p).setY(o.p.y - HP_UP*o.big); o.air = true; }
+// who a crook goes for: the nearest player, whoever that is
+const _tg = { p: new V3(), d: 1e9 };
+function emTarget(o) { _tg.d = 1e9; if (!ME.atHome && !ME.ko) { _tg.d = HEAD.distanceTo(o.p); _tg.p.copy(HEAD); } for (const p of peers.values()) if (p.has && !(p.flags & 12)) { const d = p.head.distanceTo(o.p); if (d < _tg.d) { _tg.d = d; _tg.p.copy(p.head); } } return _tg; }
+function crookShot(s) { shoot(s); fxOut('cshot', { o: [s.o.x, s.o.y, s.o.z], v: [s.v.x, s.v.y, s.v.z], c: s.col, z: s.size, d: s.dmg, l: s.life }); }
+// the boss's slam: it lands on everyone near it
+function bossSlam(feet, remote) { dustRing(feet, 6, 40); burst(feet, '#ffb050', 20, 6); sfx('slam', feet); const d = HEAD.distanceTo(feet); if (d < 40) rumble(0.8, 200);
+  if (d < 8 && HEAD.y - feet.y < 3.5 && !ME.atHome) { hurtMe(30, feet); _v.copy(HEAD).sub(feet).setY(0).normalize(); vel.addScaledVector(_v, 9); vel.y += 6; } if (!remote) fxOut('bslam', { p: [feet.x, feet.y, feet.z] }); }
 const amLeader = () => { for (const p of peers.values()) if (p.has && (p.joinT < MY_JOIN || (p.joinT === MY_JOIN && p.id < selfId))) return false; return true; };
 // a crook: hang about, see a hero, run or fight (shoot from cover, then close in). The boss stomps toward you and slams
-function emCrook(E, o, dt, at) {
-  const me = at, d = _v.copy(me).sub(o.p), dist = d.length(); d.y = 0; d.normalize();
+function emCrook(E, o, dt) {
+  const tg = emTarget(o), me = tg.p, d = _v.copy(me).sub(o.p), dist = d.length(); d.y = 0; d.normalize();
   const g = groundAt(o.p.x, o.p.z);
-  if (o.stun > 0) { o.v.multiplyScalar(0.9); if (o.netted && Math.random() < 0.1) spark(o.p, _fxv.set(0, 0, 0), '#ffffff', 0.05, 0.3); }
-  else if (dist < 45 && !ME.atHome) {
+  if (o.tum) { /* in the air, or on the floor: no minding, just falling */ }
+  else if (o.stun > 0) { if (!o.air) { const f = Math.exp(-6*dt); o.v.x *= f; o.v.z *= f; } if (o.netted && Math.random() < 0.1) spark(o.p, _fxv.set(0, 0, 0), '#ffffff', 0.05, 0.3); }
+  else if (tg.d < 45) {
     const boss = o.role === 'boss', wantD = boss ? 2.5 : 9 + (o.k % 3)*2;
     const want = dist > wantD + 2 ? 1 : dist < wantD - 2 ? -0.6 : 0, side = Math.sin(o.t*0.7 + o.k)*0.6;
     const sp = boss ? 3.8 : 3; o.v.x = lerp(o.v.x, (d.x*want - d.z*side)*sp, 1 - Math.exp(-4*dt)); o.v.z = lerp(o.v.z, (d.z*want + d.x*side)*sp, 1 - Math.exp(-4*dt));
     o.yaw = Math.atan2(-d.x, -d.z); o.cool -= dt;
-    if (!boss && o.cool <= 0 && dist < 30) { o.cool = 1.4 + Math.random()*1.6; const from = o.p.clone().setY(o.p.y + 0.4), aim = _v2.copy(me).setY(me.y - 0.3).sub(from).normalize(); aim.x += (Math.random() - 0.5)*0.08; aim.y += (Math.random() - 0.5)*0.06; aim.normalize(); if (!rayCast(from, aim, dist - 1)) { shoot({ kind: 'crook', o: from, v: aim.multiplyScalar(38), col: crookShotCol, size: 0.04, dmg: 7, life: 1.5 }); sfx('shot', from); flashAt(from, '#ffd080', 0.15); } o.aimT = 0.4; }
+    if (!boss && o.cool <= 0 && dist < 30) { o.cool = 1.4 + Math.random()*1.6; const from = o.p.clone().setY(o.p.y + 0.4), aim = _v2.copy(me).setY(me.y - 0.3).sub(from).normalize(); aim.x += (Math.random() - 0.5)*0.08; aim.y += (Math.random() - 0.5)*0.06; aim.normalize(); if (!rayCast(from, aim, dist - 1)) { crookShot({ kind: 'crook', o: from, v: aim.multiplyScalar(38), col: crookShotCol, size: 0.04, dmg: 7, life: 1.5 }); sfx('shot', from); flashAt(from, '#ffd080', 0.15); } o.aimT = 0.4; }
     if (boss && o.cool <= 0 && dist < 6) { o.cool = 3.5; o.slamT = 0.9; sfx('roar', o.p); }
     if (o.V && o.cool <= 0 && dist >= 6 && dist < 40) { o.cool = 1.3 + Math.random()*0.8; const from = o.p.clone().setY(o.p.y + 0.5), aim = _v2.copy(me).setY(me.y - 0.3).sub(from).normalize(); aim.x += (Math.random() - 0.5)*0.05; aim.normalize();
-      if (!rayCast(from, aim, dist - 1)) { shoot({ kind: 'crook', o: from, v: aim.multiplyScalar(30), col: o.V.col, size: 0.13, dmg: 9, life: 2 }); sfx('beam', from); o.aimT = 0.4; } }
+      if (!rayCast(from, aim, dist - 1)) { crookShot({ kind: 'crook', o: from, v: aim.multiplyScalar(30), col: o.V.col, size: 0.13, dmg: 9, life: 2 }); sfx('beam', from); o.aimT = 0.4; } }
     if (o.V && dist > 14 && dist < 45 && !o.air && Math.random() < dt*0.3) { o.v.addScaledVector(d, 9); o.v.y = 8; o.air = true; sfx('leap', o.p); }
-    if (o.slamT > 0) { o.slamT -= dt; if (o.slamT <= 0) { dustRing(o.feet, 6, 40); burst(o.feet, '#ffb050', 20, 6); sfx('slam', o.feet); rumble(0.8, 200); if (dist < 7 && me.y - o.feet.y < 2.5 && !ME.atHome) { hurtMe(30, o.p); vel.addScaledVector(d, 9); vel.y += 6; } } }
+    if (o.slamT > 0) { o.slamT -= dt; if (o.slamT <= 0) bossSlam(o.feet.clone()); }
   } else { o.v.multiplyScalar(Math.exp(-3*dt)); o.yaw += Math.sin(o.t*0.3 + o.k)*dt*0.4; }
   emPhys(o, dt, g);
 }
 function emDown(o, dt) { emPhys(o, dt, groundAt(o.p.x, o.p.z)); o.downT = (o.downT || 0) + dt; }
 function emPhys(o, dt, g) {
-  o.v.y -= 9.8*dt; o.p.addScaledVector(o.v, dt); const floor = Math.max(g, o.floor ?? -99);
-  if (o.p.y - 1.0*o.big < floor) { o.p.y = floor + 1.0*o.big; if (o.v.y < -8) { dustRing(_v.copy(o.p).setY(floor), 1.5, 12); } o.v.y = 0; o.v.x *= o.alive ? 1 : 0.85; o.v.z *= o.alive ? 1 : 0.85; o.air = false; }
-  const c = _v2.copy(o.p); const n = pushOut(c, 0.35, 0.35); if (n) { o.p.copy(c); const into = o.v.dot(n); if (into < 0) o.v.addScaledVector(n, -into); }
-  o.feet.copy(o.p).setY(o.p.y - 1.0*o.big);
+  const n0 = Math.max(1, Math.min(8, Math.ceil(o.v.length()*dt/0.3))), st = dt/n0, floor = Math.max(g, o.floor ?? -99);
+  if (Math.abs(o.v.y) > 2) o.air = true;   // (off the edge of something: falling again)
+  for (let q = 0; q < n0; q++) { o.v.y -= 9.8*st; o.p.addScaledVector(o.v, st);
+    const c = _v2.copy(o.p), n = pushOut(c, 0.35, 0.35); if (n) { o.p.copy(c); const into = o.v.dot(n);
+      if (into < 0) { const hard = -into; o.v.addScaledVector(n, hard*(o.tum && hard > 4 ? 1.35 : 1));   // (off a wall, a car, a roof: a bounce, dust, and it hurts)
+        if (n.y > 0.6) { o.air = false; if (o.tum) { o.v.x *= 0.8; o.v.z *= 0.8; } }
+        if (hard > 7) { dustRing(_v.copy(o.p), 1.2, 10); burst(o.p, '#d8ccb8', 8, 4, 0.05, 0.4, 8); sfx('crash', o.p, 0.5); if (o.mineT > 0 && o.alive) emHit(o.E, o.k, hard*2.6, _kn.set(0, 0, 0), 'wall', 0, true); } } } }
+  const hh = (o.hh ?? HP_UP)*o.big;
+  if (o.p.y - hh < floor) { o.p.y = floor + hh; const hard = -o.v.y; if (hard > 8) dustRing(_v.copy(o.p).setY(floor), 1.5, 12);
+    if (o.tum && hard > 3.5) { o.v.y = hard*0.32; o.v.x *= 0.7; o.v.z *= 0.7; o.tw *= 0.75; if (hard > 5) sfx('tap', o.p); if (hard > 9 && o.mineT > 0 && o.alive) emHit(o.E, o.k, hard*2, _kn.set(0, 0, 0), 'fall', 0, true); }
+    else { o.v.y = 0; o.air = false; const f = o.tum || !o.alive ? Math.exp(-3.5*dt) : 1; o.v.x *= f; o.v.z *= f; } }
+  // a body flying into their friends takes them down as well
+  if (o.tum && o.air && o.mineT > 0 && o.v.length() > 7) for (const T of TARGETS) if (T !== o && T.A && T.alive && T.p.distanceTo(o.p) < T.r + 0.6 && !(hitCool.get(T) > performance.now())) { hitCool.set(T, performance.now() + 600); hitCool.set(o, performance.now() + 600); T.onHit(o.v.length()*2.2, o.v.clone().multiplyScalar(0.55), 'body'); o.v.multiplyScalar(0.6); sfx('punch', o.p); }
+  o.feet.copy(o.p).setY(o.p.y - hh);
 }
 // someone to save: they wave, they call out. Squeeze your grip by them (E on a computer) to pick them up. Put them down on the street.
 function emVictim(E, o, dt, at) {
@@ -4038,10 +4242,15 @@ function emBus(E, T, dt, at) {
 }
 // posing them: walking, aiming, waving for help, being carried, lying flat
 function emPose(o, dt) {
-  const P = o.P, A = o.A, s = o.big; P.vel.copy(o.v); P.ground = !o.air;
+  const P = o.P, A = o.A, s = o.big; P.vel.copy(o.v); P.ground = !o.air; P.T = null;
   const q = P.hq.setFromAxisAngle(Y_UP, o.yaw); P.head.copy(o.feet).setY(o.feet.y + 1.15*s); let dn = true;
   const fwd = _v.set(0, 0, -1).applyQuaternion(q), right = _v2.set(1, 0, 0).applyQuaternion(q);
-  if (!o.alive && o.role !== 'victim') {   // down: flat on their back
+  if (o.tum) {   // knocked flying: the whole body turns over round its middle, arms thrown about
+    P.T = o.tq; P.head.copy(o.p).add(_v3.set(0, 0.4*s, 0).applyQuaternion(o.tq)); right.applyQuaternion(o.tq); _v3.set(0, 1, 0).applyQuaternion(o.tq); P.hq.premultiply(o.tq); dn = false;
+    for (const i of [0, 1]) { const w = Math.sin(o.t*11 + i*2.4)*0.25; P.hand[i].copy(P.head).addScaledVector(right, (i ? 0.5 : -0.5)*s).addScaledVector(_v3, (0.12 + w)*s); P.handQ[i].copy(P.hq); }
+  } else if (o.heldBy) { dn = false; const w = Math.sin(o.t*9)*0.12;   // held up by the collar, kicking
+    for (const i of [0, 1]) { P.hand[i].copy(P.head).addScaledVector(right, ((i ? 0.3 : -0.3) + w)*s).addScaledVector(fwd, 0.25*s); P.hand[i].y += -0.25 + (i ? w : -w); P.handQ[i].copy(q); }
+  } else if (!o.alive && o.role !== 'victim') {   // down: flat on their back
     P.head.copy(o.feet).addScaledVector(fwd, -1.5*s).setY(o.feet.y + 0.25); P.hq.setFromEuler(_e.set(1.4, o.yaw, 0, 'YXZ'));
     for (const i of [0, 1]) { P.hand[i].copy(P.head).addScaledVector(right, (i ? 0.6 : -0.6)*s).addScaledVector(fwd, 0.4); P.handQ[i].copy(P.hq); }
 
@@ -4100,10 +4309,18 @@ let netEm = null;
 function emNet(kind, D, from) {
   if (kind === 'start') { if (!EMS.byId.has(D.id)) emStart(D); return; }
   const E = EMS.byId.get(D.id); if (!E) return;
-  if (kind === 'hit') { emHit(E, D.k, D.d, new V3(...D.v), D.kd, D.s, false); E.others = true; }
+  if (kind === 'hit') { if (Array.isArray(D.v) && D.v.length === 3 && D.v.every(Number.isFinite) && Number.isFinite(D.d)) { emHit(E, D.k, clamp(D.d, 0, 2000), new V3(...D.v).clampLength(0, 120), String(D.kd || ''), clamp(+D.s || 0, 0, 12), false); E.others = true; } }
   if (kind === 'done') emDone(E, true, true);
+  const num = a => Array.isArray(a) && a.every(Number.isFinite);
+  if (kind === 'st' && !emOwner(E)) {
+    if (num(D.b) && D.b.length === 6 && E.bus?.runaway && E.bus.held < 0) { const b = E.bus, Q = b.runaway; if (Math.hypot(b.p.x - D.b[0], b.p.z - D.b[1]) > 3 || Q.dir !== D.b[2]) { b.p.x = D.b[0]; b.p.z = D.b[1]; } Q.dir = D.b[2] < 0 ? -1 : 1; Q.sp = clamp(D.b[3], 0, 40); Q.fixed = D.b[4]; b.yaw = D.b[5]; b.mesh.rotation.y = b.yaw; }
+    if (Array.isArray(D.dn)) for (const k of D.dn.slice(0, 8)) { const o = E.people[k]; if (o?.A && o.alive && o.role !== 'victim' && !(o.pred > 0)) emHit(E, k, 9999, new V3(), 'sync', 0, false); }   // (already beaten before you got here)
+    if (Array.isArray(D.a)) for (const a of D.a.slice(0, 8)) { if (!num(a) || a.length !== 9) continue; const o = E.people[a[0]]; if (!o || !o.A || o.role === 'victim' || !o.alive) continue; o.netT = performance.now(); (o.nt ||= new V3()).set(a[1], a[2], a[3]); o.nyaw = a[4];
+      if (!(o.pred > 0) && !o.heldBy) o.v.set(a[5], a[6], a[7]); if (a[8] & 1) o.aimT = 0.25; if ((a[8] & 2) && !(o.slamT > 0)) o.slamT = 0.8; } }
+  if (kind === 'grab') { const o = E.people[D.k], p = peers.get(from); if (o?.A && p && o.alive) { for (const i of [0, 1]) if (PW.grab?.[i] === o) PW.grab[i] = null; o.heldBy = { peer: p, i: D.i ? 1 : 0 }; o.tum = false; o.hh = HP_UP; } }
+  if (kind === 'toss') { const o = E.people[D.k]; if (o?.A && num(D.p) && num(D.v) && D.p.length === 3 && D.v.length === 3) emToss(o, new V3(...D.p), new V3(...D.v).clampLength(0, 45), false); }
   if (kind === 'carry') { const o = E.people[D.k]; if (o) { if (EMS.carry === o) EMS.carry = null; o.carriedBy = from; o.hang = false; } }
-  if (kind === 'drop') { const o = E.people[D.k]; if (o) { o.carriedBy = undefined; o.p.set(...D.p); o.floor = o.p.y - 1.0; } }
+  if (kind === 'drop') { const o = E.people[D.k]; if (o && Array.isArray(D.p) && D.p.length === 3 && D.p.every(Number.isFinite)) { o.carriedBy = undefined; o.p.set(...D.p); o.floor = o.p.y - 1.0; } }
   if (kind === 'safe') { const o = E.people[D.k]; if (o) { o.safe = true; o.carriedBy = undefined; emCheck(E); } }
 }
 // someone new joins: tell them what's going on
@@ -4115,8 +4332,8 @@ function deskPunch() {
 
 // ===== 80-ui.js =====
 // =====================================================================================================================
-// ---------- no HUD. Messages pop up low in front of you for a moment; everything else is on the computer in your room at home (it was
-// your hand. Tap it with your other forefinger. On a computer: TAB takes the phone out, click to tap ----------
+// ---------- no HUD. Messages pop up low in front of you for a moment; everything else is on your phone (in a pocket on your left hip: hold
+// your grip there to take it out) and on the computer in your room, which shows the same screen ----------
 // =====================================================================================================================
 const INBOX = [];
 let onNotify = null;
@@ -4138,20 +4355,28 @@ function panelTouch(P, tip) {
   if (Math.abs(_pl.z) > 0.012 || Math.abs(_pl.x) > P.w/2 || Math.abs(_pl.y) > P.h/2) return null;
   return [(_pl.x/P.w + 0.5)*P.W, (0.5 - _pl.y/P.h)*P.H];
 }
-function panelHit(P, x, y) { for (const s of P.spots) if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) { sfx('click'); s.fn(); P.dirty = true; return true; } return false; }
+function spotAt(P, x, y, m = 0) { let best = null, bd = m + 0.01; for (const s of P.spots) { const d = Math.hypot(Math.max(s.x - x, 0, x - s.x - s.w), Math.max(s.y - y, 0, y - s.y - s.h)); if (d < bd) { bd = d; best = s; if (!d) break; } } return best; }
+function panelHit(P, x, y, m = 0) { const s = spotAt(P, x, y, m); if (!s) return false; sfx('click'); s.fn(); P.dirty = true; return true; }
 // Touching a screen with your right forefinger: a dot shows where your finger is as it comes close, and it only counts as a press when the
 // finger comes in from the front and touches the glass. Brushing past, or reaching through from behind, does nothing; to press again,
 // lift your finger off first.
 const DOT_GEO = new THREE.RingGeometry(0.0028, 0.0048, 20), DOT_MAT = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, fog: false, transparent: true, opacity: 0.9, depthTest: false });
+// The button under your finger lights up before you touch it, a near miss counts as a hit, and the one that was lit is the one that's
+// pressed (so a finger that slides a little on the way in still gets the key you meant)
+const HI_GEO = new THREE.PlaneGeometry(1, 1);
 function panelTick(P, dt, ti = 1) {
-  P.cool -= dt; if (!P.dot) { P.dot = new THREE.Mesh(DOT_GEO, DOT_MAT); P.dot.renderOrder = 10; P.g.add(P.dot); P.lastZ = 1; P.armed = true; }
-  P.dot.visible = false; if (!P.g.visible || mode !== 'vr' || !hands[ti].ctrl) { P.lastZ = 1; return; }
+  P.cool -= dt; if (!P.dot) { P.dot = new THREE.Mesh(DOT_GEO, DOT_MAT); P.dot.renderOrder = 10; P.g.add(P.dot); P.hi = new THREE.Mesh(HI_GEO, new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, fog: false, transparent: true, opacity: 0.28, depthWrite: false })); P.hi.renderOrder = 9; P.g.add(P.hi); P.lastZ = 1; P.armed = true; }
+  P.dot.visible = P.hi.visible = false; if (!P.g.visible || mode !== 'vr' || !hands[ti].ctrl) { P.lastZ = 1; P.lock = null; return; }
+  if (P.ti !== ti) { P.ti = ti; P.lastZ = -1; P.armed = false; }              // (the other finger: start again)
   _pm.copy(P.face.matrixWorld).invert(); _pl.copy(tipW[ti]).applyMatrix4(_pm); const k = P.g.scale.x;
-  const inside = Math.abs(_pl.x) < P.w/2 && Math.abs(_pl.y) < P.h/2, z = _pl.z*k;
-  if (!inside || z > 0.015) P.armed = true;                                   // (lifted off: ready to press again)
-  if (inside && z < 0.06 && z > -0.03) { P.dot.visible = true; P.dot.position.set(_pl.x, _pl.y, 0.0015); P.dot.scale.setScalar((z > 0 ? 1 + z*25 : 1)/k); }
-  if (inside && P.armed && P.cool <= 0 && z < 0.004 && z > -0.03 && P.lastZ >= 0.004) {
-    P.armed = false; P.cool = 0.25; pulse(hands[ti], 0.5, 25); panelHit(P, (_pl.x/P.w + 0.5)*P.W, (0.5 - _pl.y/P.h)*P.H); }
+  const e = 0.01/k, inside = Math.abs(_pl.x) < P.w/2 + e && Math.abs(_pl.y) < P.h/2 + e, z = _pl.z*k, x = (_pl.x/P.w + 0.5)*P.W, y = (0.5 - _pl.y/P.h)*P.H, slop = 16;
+  if (!inside || z > 0.012) P.armed = true;                                   // (lifted off: ready to press again)
+  if (inside && z > 0.005 && z < 0.09) P.lock = spotAt(P, x, y, slop); else if (!inside || z >= 0.09) P.lock = null;
+  if (inside && z < 0.09 && z > -0.03) { P.dot.visible = true; P.dot.position.set(_pl.x, _pl.y, 0.0022); P.dot.scale.setScalar((z > 0 ? 1 + z*25 : 1)/k);
+    const s = P.lock; if (s) { P.hi.visible = true; P.hi.scale.set(s.w/P.W*P.w, s.h/P.H*P.h, 1); P.hi.position.set(((s.x + s.w/2)/P.W - 0.5)*P.w, (0.5 - (s.y + s.h/2)/P.H)*P.h, 0.0014); } }
+  if (inside && P.armed && P.cool <= 0 && z < 0.005 && z > -0.06 && P.lastZ >= 0.005) {
+    P.armed = false; P.cool = 0.16; pulse(hands[ti], 0.5, 25); const s = P.lock; let px = x, py = y;
+    if (s && x > s.x - 45 && x < s.x + s.w + 45 && y > s.y - 45 && y < s.y + s.h + 45) { px = s.x + s.w/2; py = s.y + s.h/2; } panelHit(P, px, py, slop); }
   P.lastZ = z;
 }
 // a click on a computer: what's under the crosshair
@@ -4174,6 +4399,8 @@ const PHONE = makePanel(0.13, 0.24, 520);
 PHONE.app = 'HOME'; PHONE.zoom = 0; PHONE.open = false; PHONE.t = 0; PHONE.scroll = 0; PHONE.code = '';
 const APPS = [['DISPATCH', '#d83a2a', '🚨'], ['MAP', '#2a8a5a', '🗺'], ['HERO', '#2a5ad8', '🦸'], ['NEWS', '#c8a020', '📰'], ['MESSAGES', '#7a3ad8', '💬'], ['ROOM', '#2a9ab8', '👥'], ['SETTINGS', '#5a5a6a', '⚙'], ['MISSIONS', '#c86a2a', '⭐'], ['LEADERBOARD', '#b8902a', '🏆']];
 let WAYPOINT = null;
+// leaving a room takes two touches (so a stray finger never throws you out), and you can always go back where you were
+const phoneAsk = (k, go) => () => { if (PHONE.ask === k && performance.now() < PHONE.askT) { PHONE.ask = null; PHONE.prev = { name: roomName, pub: matching || /^PUBLIC/i.test(roomName) ? pubNow : 0 }; go(); } else { PHONE.ask = k; PHONE.askT = performance.now() + 3000; setTimeout(() => { if (performance.now() >= PHONE.askT) PHONE.ask = null; phoneDirty = true; }, 3100); } };
 function drawPhone() {
   const P = PHONE, X = P.x, W = P.W, H = P.H; P.spots = []; P.dirty = false;
   X.fillStyle = '#0d1018'; X.fillRect(0, 0, W, H);
@@ -4183,26 +4410,27 @@ function drawPhone() {
   pText(P, '♥ ' + Math.round(ME.hp), 150, 30, 26, ME.hp > 35 ? '#7aff9a' : '#ff6a5a');
   pText(P, (roomName || 'OFFLINE') + ' · ' + (peers.size + 1) + '/' + MAX_PLAYERS, W - 30, 30, 22, '#cfd8ff', 'right', 300);
   const app = P.app;
-  if (app !== 'HOME') { pBtn(P, 16, 58, 110, 56, '◀', () => { P.app = 'HOME'; P.scroll = 0; }, { bg: '#2a3050' }); pText(P, app, W/2 + 40, 86, 40, '#fff', 'center', W - 200, '{s}px Bangers, Impact, sans-serif'); }
-  const y0 = app === 'HOME' ? 70 : 130;
+  if (app !== 'HOME') { pBtn(P, 12, 52, 130, 72, '◀', () => { P.app = app === 'CODE' ? 'ROOM' : 'HOME'; P.scroll = 0; }, { bg: '#3a4a8a', size: 44 }); pText(P, app === 'CODE' ? 'ROOM CODE' : app, W/2 + 60, 88, 42, '#fff', 'center', W - 200, '{s}px Bangers, Impact, sans-serif'); }
+  const y0 = app === 'HOME' ? 56 : 138;
   if (app === 'HOME') {
-    const H0 = HERO_BY[ME.hero]; X.fillStyle = ME.suited ? H0.col : '#3a4060'; X.beginPath(); X.roundRect(20, y0, W - 40, 150, 26); X.fill();
+    const H0 = HERO_BY[ME.hero]; X.fillStyle = ME.suited ? H0.col : '#3a4060'; X.beginPath(); X.roundRect(14, y0, W - 28, 142, 26); X.fill();
     pText(P, ME.suited ? H0.name : myName, 44, y0 + 46, 50, '#fff', 'left', W - 90, '{s}px Bangers, Impact, sans-serif');
     pText(P, (ME.suited ? 'ON DUTY' : 'OFF DUTY · ' + H0.name) + ' · LV ' + myLevel(), 44, y0 + 96, 24, '#ffffffcc', 'left', W - 90);
     pText(P, 'IDENTITY: ' + (ME.known ? 'EXPOSED' : ME.heat > 60 ? 'IN DANGER' : ME.heat > 25 ? 'RUMOURS' : 'SECRET'), 44, y0 + 128, 22, ME.known || ME.heat > 60 ? '#ffb0a0' : '#c0ffd0');
-    APPS.forEach(([n, c, ic], i) => { const cx = 30 + (i % 3)*158, cy = y0 + 180 + Math.floor(i/3)*170; const unread = n === 'MESSAGES' ? INBOX.filter(m => !m.read).length : n === 'DISPATCH' ? EMS.list.filter(e => !e.done).length : 0;
-      pBtn(P, cx, cy, 140, 120, ic, () => { P.app = n; P.scroll = 0; if (n === 'MESSAGES') for (const m of INBOX) m.read = true; }, { bg: c, size: 64, font: '{s}px sans-serif', r: 30 });
-      pText(P, n, cx + 70, cy + 140, 20, '#dfe6ff', 'center', 150); if (unread) { X.fillStyle = '#ff3a2a'; X.beginPath(); X.arc(cx + 130, cy + 8, 20, 0, 7); X.fill(); pText(P, String(unread), cx + 130, cy + 9, 24, '#fff', 'center'); } });
-    wrapText(P, 'Your suits are in the closet behind you: grab one and hold it to your chest. Aunt Odette\'s suspicion: ' + Math.round(AUNT.sus) + '%', 30, H - 100, W - 60, 22, '#9aa6d0', 1.25, 3);
+    APPS.forEach(([n, c, ic], i) => { const cx = 14 + (i % 3)*167, cy = y0 + 156 + Math.floor(i/3)*196; const unread = n === 'MESSAGES' ? INBOX.filter(m => !m.read).length : n === 'DISPATCH' ? EMS.list.filter(e => !e.done).length : 0;
+      pBtn(P, cx, cy, 158, 152, ic, () => { P.app = n; P.scroll = 0; if (n === 'MESSAGES') for (const m of INBOX) m.read = true; }, { bg: c, size: 84, font: '{s}px sans-serif', r: 30 });
+      pText(P, n, cx + 79, cy + 172, 26, '#dfe6ff', 'center', 158); if (unread) { X.fillStyle = '#ff3a2a'; X.beginPath(); X.arc(cx + 136, cy + 20, 24, 0, 7); X.fill(); pText(P, String(unread), cx + 136, cy + 21, 30, '#fff', 'center'); } });
+    const sure = performance.now() < homeArm; pBtn(P, 14, H - 152, W - 28, 96, ME.atHome ? "YOU'RE HOME" : sure ? 'TOUCH AGAIN TO GO HOME' : '🏠  GO HOME', ME.atHome ? null : () => { goHomeAsk(); setTimeout(() => { phoneDirty = true; }, 2600); }, { bg: ME.atHome ? '#3a4060' : sure ? '#c87a10' : '#e0b000', fg: ME.atHome || sure ? '#fff' : '#1a1400', size: 42 });
+    pText(P, 'Aunt Odette suspects you: ' + Math.round(AUNT.sus) + '%', W/2, H - 28, 22, '#9aa6d0', 'center', W - 40);
   }
   if (app === 'DISPATCH') {
     const L = EMS.list.filter(e => !e.done).sort((a, b) => a.p.distanceTo(HEAD) - b.p.distanceTo(HEAD));
     if (!L.length) wrapText(P, 'All quiet in the city. Emergencies come up all the time; this buzzes when one does.', 30, y0 + 40, W - 60, 28, '#cfd8ff');
-    L.slice(0, 5).forEach((e, i) => { const y = y0 + 10 + i*150, d = Math.round(e.p.distanceTo(HEAD)), on = WAYPOINT === e;
-      X.fillStyle = on ? '#4a1a1a' : '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, 136, 20); X.fill();
+    L.slice(0, 4).forEach((e, i) => { const y = y0 + 4 + i*198, d = Math.round(e.p.distanceTo(HEAD)), on = WAYPOINT === e;
+      X.fillStyle = on ? '#4a1a1a' : '#1e2440'; X.beginPath(); X.roundRect(14, y, W - 28, 188, 20); X.fill();
       pText(P, e.title, 40, y + 32, 34, '#ff7a6a', 'left', W - 200, '{s}px Bangers, Impact, sans-serif'); pText(P, d + ' m', W - 40, y + 32, 26, '#fff', 'right');
       pText(P, e.where, 40, y + 72, 22, '#cfd8ff', 'left', W - 80);
-      pBtn(P, 40, y + 92, W - 80, 36, on ? 'GUIDING YOU THERE ✓' : 'SHOW ME THE WAY', () => { WAYPOINT = on ? null : e; }, { bg: on ? '#2a8a4a' : '#3a4a8a', size: 22, r: 14 }); });
+      pBtn(P, 26, y + 96, W - 52, 82, on ? 'GUIDING YOU THERE ✓' : 'SHOW ME THE WAY', () => { WAYPOINT = on ? null : e; }, { bg: on ? '#2a8a4a' : '#3a4a8a', size: 34, r: 18 }); });
   }
   if (app === 'LEADERBOARD') {
     pText(P, 'EVERYONE IN ' + (roomName || 'THIS LOBBY'), 30, y0 + 20, 22, '#9aa6d0', 'left', W - 60);
@@ -4226,7 +4454,7 @@ function drawPhone() {
     for (const p of peers.values()) if (p.has) { X.fillStyle = p.suited ? HERO_BY[p.hero].col : '#ffffff'; X.beginPath(); X.arc(X0 + (p.head.x - cx)*S, Z0 + (p.head.z - cz)*S, 7, 0, 7); X.fill(); }
     const H0 = myHome(); if (H0) { X.fillStyle = '#ffe060'; X.font = '28px sans-serif'; X.fillText('🏠', X0 + (H0.B.x0 - cx)*S, Z0 + (H0.B.z0 - cz)*S); }
     lookDir(tB); const a = Math.atan2(tB.x, -tB.z); X.save(); X.translate(X0, Z0); X.rotate(a); X.fillStyle = '#2aa0ff'; X.beginPath(); X.moveTo(0, -16); X.lineTo(11, 12); X.lineTo(0, 6); X.lineTo(-11, 12); X.closePath(); X.fill(); X.strokeStyle = '#fff'; X.lineWidth = 3; X.stroke(); X.restore();
-    X.restore(); pBtn(P, W - 130, y0 + 14, 50, 50, '+', () => { PHONE.zoom = Math.min(3, (PHONE.zoom || 0) + 1); }, { bg: '#000a' }); pBtn(P, W - 74, y0 + 14, 50, 50, '−', () => { PHONE.zoom = Math.max(0, (PHONE.zoom || 0) - 1); }, { bg: '#000a' });
+    X.restore(); pBtn(P, W - 124, y0 + 10, 96, 96, '+', () => { PHONE.zoom = Math.min(3, (PHONE.zoom || 0) + 1); }, { bg: '#000a', size: 60 }); pBtn(P, W - 124, y0 + 116, 96, 96, '−', () => { PHONE.zoom = Math.max(0, (PHONE.zoom || 0) - 1); }, { bg: '#000a', size: 60 });
   }
   if (app === 'HERO') {
     const H0 = HERO_BY[ME.hero], L = myLevel(), into = ME.xp - xpFor(L), need = L >= MAX_LEVEL ? 1 : xpFor(L + 1) - xpFor(L);
@@ -4236,7 +4464,7 @@ function drawPhone() {
     pText(P, 'HOW TO USE YOUR POWERS', 30, y0 + 226, 26, H0.col, 'left', W - 60, '{s}px Bangers, Impact, sans-serif'); let y = y0 + 250;
     for (const [doIt, get] of H0.how || []) { X.fillStyle = '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, 78, 14); X.fill(); pText(P, doIt, 34, y + 24, 19, '#cfd8ff', 'left', W - 68); pText(P, '→ ' + get, 34, y + 56, 23, '#fff', 'left', W - 68); y += 86; }
     wrapText(P, 'SUIT UP: grip both hands at your chest, then pull them apart. Change out of sight, or people work out who you are.', 30, y + 14, W - 60, 18, '#9aa6d0', 1.25, 3);
-    pBtn(P, 20, H - 84, W - 40, 64, 'SHOW THE GUIDE IN FRONT OF ME', () => showGuide(true), { bg: '#3a4a8a', size: 24, r: 16 });
+    pBtn(P, 14, H - 92, W - 28, 80, 'SHOW THE GUIDE IN FRONT OF ME', () => showGuide(true), { bg: '#3a4a8a', size: 28, r: 18 });
   }
   if (app === 'NEWS') {
     pText(P, 'CALLOWAY 9 NEWS', 30, y0 + 24, 34, '#ff5a4a', 'left', 0, '{s}px Bangers, Impact, sans-serif'); let y = y0 + 70;
@@ -4245,25 +4473,28 @@ function drawPhone() {
   }
   if (app === 'MESSAGES') {
     let y = y0 + 20; if (!INBOX.length) wrapText(P, 'Nothing yet.', 30, y, W - 60, 26, '#cfd8ff');
-    for (const m of INBOX.slice(PHONE.scroll, PHONE.scroll + 7)) { if (y > H - 100) break; const col = { em: '#ff7a6a', id: '#ffb0d0', level: '#ffd040', xp: '#ffd040', bad: '#ff8a7a', staff: '#ffd34a', home: '#c8e0a0' }[m.k] || '#cfd8ff'; const n = wrapText(P, m.t, 34, y, W - 68, 22, col, 1.25, 3); y += n*28 + 22; X.fillStyle = '#ffffff18'; X.fillRect(30, y - 14, W - 60, 2); }
-    pBtn(P, 20, H - 90, (W - 50)/2, 70, '▲', () => { PHONE.scroll = Math.max(0, PHONE.scroll - 5); }, { bg: '#2a3050' }); pBtn(P, 30 + (W - 50)/2, H - 90, (W - 50)/2, 70, '▼', () => { PHONE.scroll = Math.min(Math.max(0, INBOX.length - 5), PHONE.scroll + 5); }, { bg: '#2a3050' });
+    for (const m of INBOX.slice(PHONE.scroll, PHONE.scroll + 7)) { if (y > H - 150) break; const col = { em: '#ff7a6a', id: '#ffb0d0', level: '#ffd040', xp: '#ffd040', bad: '#ff8a7a', staff: '#ffd34a', home: '#c8e0a0' }[m.k] || '#cfd8ff'; const n = wrapText(P, m.t, 34, y, W - 68, 22, col, 1.25, 3); y += n*28 + 22; X.fillStyle = '#ffffff18'; X.fillRect(30, y - 14, W - 60, 2); }
+    pBtn(P, 14, H - 104, (W - 42)/2, 92, '▲', () => { PHONE.scroll = Math.max(0, PHONE.scroll - 5); }, { bg: '#2a3050' }); pBtn(P, 28 + (W - 42)/2, H - 104, (W - 42)/2, 92, '▼', () => { PHONE.scroll = Math.min(Math.max(0, INBOX.length - 5), PHONE.scroll + 5); }, { bg: '#2a3050' });
   }
   if (app === 'ROOM') {
     pText(P, 'YOU ARE IN', 30, y0 + 20, 22, '#9aa6d0'); pText(P, roomName || 'NOT CONNECTED', 30, y0 + 58, 40, '#fff', 'left', W - 60, '{s}px Bangers, Impact, sans-serif');
     let y = y0 + 96; const list = [[myName + ' (you)', ME.suited ? HERO_BY[ME.hero].col : '#fff'], ...[...peers.values()].map(p => [(p.owner ? '★ ' : p.admin ? '◆ ' : '') + (p.suited ? HERO_BY[p.hero].name + (p.known ? ' (' + p.name + ')' : '') : p.name), p.suited ? HERO_BY[p.hero].col : '#fff'])];
-    for (const [n, c] of list.slice(0, 8)) { pText(P, '• ' + n, 36, y, 22, c, 'left', W - 70); y += 30; } if (list.length > 8) pText(P, '+' + (list.length - 8) + ' more', 36, y, 20, '#9aa6d0'), y += 30;
-    y = Math.max(y + 10, y0 + 360); pText(P, 'PRIVATE ROOM CODE: ' + (PHONE.code || '—'), 30, y, 24, '#ffd040', 'left', W - 60); y += 24;
-    const keys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; for (let i = 0; i < keys.length; i++) { const kx = 20 + (i % 9)*53, ky = y + Math.floor(i/9)*50; pBtn(P, kx, ky, 48, 44, keys[i], () => { if (PHONE.code.length < 10) PHONE.code += keys[i]; }, { bg: '#2a3050', size: 24, r: 10 }); }
-    y += 4*50 + 6; pBtn(P, 20, y, 150, 60, '⌫', () => { PHONE.code = PHONE.code.slice(0, -1); }, { bg: '#5a2a2a' });
-    // leaving a room takes two touches (so a stray finger never throws you out), and you can always go back where you were
-    const ask = (k, go) => () => { if (PHONE.ask === k && performance.now() < PHONE.askT) { PHONE.ask = null; PHONE.prev = { name: roomName, pub: matching || /^PUBLIC/i.test(roomName) ? pubNow : 0 }; go(); } else { PHONE.ask = k; PHONE.askT = performance.now() + 3000; setTimeout(() => { phoneDirty = true; }, 3100); } };
-    pBtn(P, 180, y, W - 200, 60, PHONE.ask === 'code' ? 'TOUCH AGAIN TO JOIN' : 'JOIN CODE', ask('code', () => { if (PHONE.code) switchRoom(PHONE.code); }), { bg: PHONE.ask === 'code' ? '#c87a10' : '#2a8a4a', size: 30 });
-    pBtn(P, 20, y + 70, W - 40, 60, PHONE.ask === 'pub' ? 'TOUCH AGAIN TO JOIN A PUBLIC LOBBY' : 'JOIN A PUBLIC LOBBY', ask('pub', () => joinPublic()), { bg: PHONE.ask === 'pub' ? '#c87a10' : '#2a5ad8', size: 28 });
-    if (PHONE.prev && PHONE.prev.name && PHONE.prev.name !== roomName) pBtn(P, 20, y + 140, W - 40, 60, '◀ BACK TO ' + PHONE.prev.name, () => { const v = PHONE.prev; PHONE.prev = null; if (v.pub) joinPublic(v.pub); else switchRoom(v.name); }, { bg: '#5a3a8a', size: 26 });
+    for (const [n, c] of list.slice(0, 9)) { pText(P, '• ' + n, 36, y, 26, c, 'left', W - 70); y += 34; } if (list.length > 9) pText(P, '+' + (list.length - 9) + ' more', 36, y, 24, '#9aa6d0');
+    y = H - 360; pBtn(P, 14, y, W - 28, 106, 'TYPE A ROOM CODE', () => { P.app = 'CODE'; }, { bg: '#2a8a4a', size: 44 });
+    pBtn(P, 14, y + 120, W - 28, 106, PHONE.ask === 'pub' ? 'TOUCH AGAIN TO JOIN' : 'JOIN A PUBLIC LOBBY', phoneAsk('pub', () => joinPublic()), { bg: PHONE.ask === 'pub' ? '#c87a10' : '#2a5ad8', size: 40 });
+    if (PHONE.prev && PHONE.prev.name && PHONE.prev.name !== roomName) pBtn(P, 14, y + 240, W - 28, 100, '◀ BACK TO ' + PHONE.prev.name, () => { const v = PHONE.prev; PHONE.prev = null; if (v.pub) joinPublic(v.pub); else switchRoom(v.name); }, { bg: '#5a3a8a', size: 34 });
+  }
+  if (app === 'CODE') {   // six big keys across, the whole width of the screen
+    X.fillStyle = '#05070c'; X.beginPath(); X.roundRect(14, y0, W - 28, 84, 18); X.fill(); X.lineWidth = 4; X.strokeStyle = '#ffd040'; X.stroke();
+    pText(P, PHONE.code || 'TYPE THE CODE', W/2, y0 + 44, PHONE.code ? 60 : 34, PHONE.code ? '#ffd040' : '#6a7090', 'center', W - 60);
+    const keys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', kw = (W - 28 + 8)/6, kh = 95;
+    for (let i = 0; i < keys.length; i++) pBtn(P, 14 + (i % 6)*kw, y0 + 96 + Math.floor(i/6)*kh, kw - 8, kh - 8, keys[i], () => { if (PHONE.code.length < 10) PHONE.code += keys[i]; }, { bg: i < 26 ? '#34407a' : '#2a5a6a', size: 56, r: 14 });
+    const y = y0 + 96 + 6*kh + 4; pBtn(P, 14, y, 150, H - y - 14, '⌫', () => { PHONE.code = PHONE.code.slice(0, -1); }, { bg: '#8a2a2a', size: 60 });
+    pBtn(P, 176, y, W - 190, H - y - 14, PHONE.ask === 'code' ? 'TOUCH AGAIN' : 'JOIN', phoneAsk('code', () => { if (PHONE.code) switchRoom(PHONE.code); P.app = 'ROOM'; }), { bg: PHONE.ask === 'code' ? '#c87a10' : '#2a8a4a', size: 52 });
   }
   if (app === 'SETTINGS') {
-    let y = y0 + 10; const row = (label, val, fn) => { pBtn(P, 20, y, W - 40, 74, label + ': ' + val, fn, { bg: '#262c48', al: 'left', size: 28 }); y += 86; };
-    row('TURNING', turnMode === 'snap' ? 'SNAP ' + snapDeg + '°' : turnMode === 'smooth' ? 'SMOOTH' : 'OFF', () => { turnMode = turnMode === 'snap' ? (snapDeg === 45 ? 'smooth' : (snapDeg = 45, store('cc_snap', '45'), 'snap')) : turnMode === 'smooth' ? 'off' : (snapDeg = 30, store('cc_snap', '30'), 'snap'); store('cc_turn', turnMode); });
+    let y = y0 + 10; const row = (label, val, fn) => { pBtn(P, 14, y, W - 28, 118, label + ': ' + val, fn, { bg: '#2c3560', al: 'left', size: 36 }); y += 132; };
+    row('TURNING', turnMode === 'snap' ? 'SNAP ' + snapDeg + '°' : turnMode === 'smooth' ? 'SMOOTH' : 'OFF', () => { turnMode = turnMode === 'snap' ? (snapDeg === 45 ? 'smooth' : (snapDeg = 45, store('cc_snap', '45'), 'snap')) : turnMode === 'smooth' ? 'none' : (snapDeg = 30, store('cc_snap', '30'), 'snap'); store('cc_turn', turnMode); });
     row('VOICE CHAT', micWanted ? (micStream ? (micMuted ? 'MUTED' : 'ON') : micError || 'STARTING') : 'OFF', () => setMicWanted(!micWanted));
     row('VOLUME', Math.round((master?.gain.value ?? 0.9)*100) + '%', () => { if (!master) return; let v = master.gain.value + 0.2; if (v > 1.05) v = 0.2; master.gain.value = v; store('cc_vol', String(v)); });
     row('TIME OF DAY', timeMode.toUpperCase(), () => { timeMode = timeMode === 'live' ? 'day' : timeMode === 'day' ? 'night' : 'live'; store('cc_time', timeMode); forceShadow(); });
@@ -4276,15 +4507,56 @@ function drawPhone() {
 let homeArm = 0; function goHomeAsk() { if (performance.now() < homeArm) { homeArm = 0; goHome(); notify('You went home.', 'home'); } else { homeArm = performance.now() + 2500; notify('Touch GO HOME again to go home.', 'home'); } }
 // ----- THE COMPUTER: the old phone's screen, now a tall monitor on the desk in your room (see the house). Touch it with either forefinger -----
 const _hp = new V3(), _hd = new V3(), _hf = new V3(), _hr = new V3();
+// ----- YOUR PHONE: the same screen, in a case the colour of your hero, worn in a pocket on your left hip. Put a hand there and hold
+// the grip: it comes out and stays in that hand for as long as you hold on. Let go and it's back in your pocket. The screen only ever
+// answers a finger while it's in your hand, and a hand that's busy with the phone doesn't set off your powers -----
+const CELL = (() => {
+  const w = 0.185, h = w*PHONE.H/PHONE.W, g = new THREE.Group(), caseM = new THREE.MeshLambertMaterial({ color: '#2a5ad8' });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: PHONE.tex, toneMapped: false, fog: false }));
+  const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.016, h + 0.016, 0.012).translate(0, 0, -0.0068), caseM); g.add(back, face); g.visible = false; scene.add(g);
+  return { g, face, caseM, w, h, W: PHONE.W, H: PHONE.H, cool: 0, held: -1, pend: -1, pendT: 0, near: false, get spots() { return PHONE.spots; }, set dirty(v) { PHONE.dirty = v; }, get dirty() { return PHONE.dirty; } };
+})();
+const _cp = new V3(), _cq = new Q4(), _co = new THREE.Object3D(), POCKET_K = 0.42;
+function pocketAt(out) {   // your left hip, a little in front (it goes with your body, not with where you look up or down)
+  headWorld(out); const up = rigUp(_hr); lookDir(_hf); _hf.addScaledVector(up, -_hf.dot(up)); if (_hf.lengthSq() < 0.01) _hf.set(0, 0, -1).applyQuaternion(rig.quaternion); _hf.normalize();
+  const k = rig.scale.y; out.addScaledVector(up, -0.56*k).addScaledVector(_hf, 0.1*k); _hf.cross(up); return out.addScaledVector(_hf, -0.2*k);   // (_hf is now your right)
+}
+function cellTick(dt) {
+  const C = CELL; if (!started || !mode || ME.ko) { C.held = C.pend = -1; C.g.visible = false; for (const h of hands) h.mute = false; return; }
+  pocketAt(_cp);
+  if (mode === 'desk') { if (deskPress('KeyP')) { C.held = C.held < 0 ? 0 : -1; C.fresh = true; } }
+  else {
+    if (C.held >= 0) { const h = hands[C.held]; if (!h.ctrl || h.lost || h.rawGrip < 0.3) { C.held = -1; sfx('off', h.pos, 0.6); } }
+    if (C.pend >= 0) { const h = hands[C.pend], o = hands[1 - C.pend]; C.pendT += dt; if (h.rawGrip < 0.4 || o.rawGrip > 0.4) C.pend = -1; else if (C.pendT > 0.09) { C.held = C.pend; C.pend = -1; C.fresh = true; PHONE.dirty = true; sfx('on', h.pos, 0.7); pulse(h, 0.7, 50); } }
+    let near = false; if (C.held < 0 && C.pend < 0) for (const h of hands) { if (!h.ctrl || h.lost || PW.held[h.i] || PW.line[h.i] || PW.grab?.[h.i]) continue;
+      const on = h.pos.distanceTo(_cp) < 0.16*rig.scale.y; if (on) { near = true; if (!C.near) pulse(h, 0.25, 15); if (h.rawGrip > 0.6 && !(h.prevRaw > 0.6) && hands[1 - h.i].rawGrip < 0.4) { C.pend = h.i; C.pendT = 0; break; } } }
+    C.near = near;
+    for (const h of hands) { h.prevRaw = h.rawGrip; const tap = C.held >= 0 && h.i !== C.held && !PW.line[h.i] && !PW.held[h.i] && h.pos.distanceTo(C.g.position) < 0.36*rig.scale.y;
+      if (h.i === C.held || h.i === C.pend || tap) h.mute = true; else if (h.mute && !(h.rawGrip > 0.3) && !(h.rawTrig > 0.3)) h.mute = false;
+      if (h.mute) { h.grip = 0; h.trig = 0; } }
+  }
+  cellPlace(dt);
+}
+function cellPlace(dt) {
+  const C = CELL, k = rig.scale.x; C.g.visible = true; C.caseM.color.set(ME.suited ? HERO_BY[ME.hero].col : '#2a2e3a');
+  if (C.held >= 0) {   // out: it stands up out of your fist and turns to face you, whichever way your wrist is
+    const h = hands[C.held]; _co.up.copy(rigUp(_hr)); headWorld(_hd); _co.position.copy(h.pos).addScaledVector(_hr, 0.185*k); if (mode === 'desk') { lookDir(_hf); _co.position.copy(_hd).addScaledVector(_hf, 0.36); } _co.lookAt(_hd);
+    C.g.position.copy(_co.position); if (C.fresh) { C.g.quaternion.copy(_co.quaternion); C.fresh = false; } else C.g.quaternion.slerp(_co.quaternion, 1 - Math.exp(-9*dt)); C.g.scale.setScalar(k);
+  } else { pocketAt(_cp); C.g.position.copy(_cp); _co.up.copy(rigUp(_hr)); _co.position.copy(_cp); _co.lookAt(_hd.copy(_cp).addScaledVector(_hf, -1)); C.g.quaternion.copy(_co.quaternion); C.g.scale.setScalar(POCKET_K*k*(C.near ? 1.15 : 1)); }
+  C.g.updateMatrixWorld(true);
+}
+onTick(5, cellTick);
 PHONE.held = -1;
 function phoneTick(dt) {
-  const on = !!HOME_UI?.g.visible && PHONE.g.parent === HOME_UI.g; PHONE.open = on; PHONE.g.visible = on; if (!on) { if (PHONE.dot) PHONE.dot.visible = false; return; }
-  headWorld(_hp); PHONE.g.getWorldPosition(_hd); const near = _hp.distanceTo(_hd) < 4;
+  const comp = !!HOME_UI?.g.visible && PHONE.g.parent === HOME_UI.g; PHONE.g.visible = comp; if (!comp && PHONE.dot) PHONE.dot.visible = PHONE.hi.visible = false;
+  headWorld(_hp); const near = comp && _hp.distanceTo(PHONE.g.getWorldPosition(_hd)) < 4, held = CELL.held, on = near || held >= 0; PHONE.open = on;
   PHONE.redrawT = (PHONE.redrawT || 0) - dt;
-  if (PHONE.dirty || (near && phoneDirty) || (near && PHONE.redrawT <= 0)) { phoneDirty = false; PHONE.redrawT = PHONE.app === 'MAP' ? 0.2 : 1; drawPhone(); }
-  // (whichever forefinger is nearer the screen does the touching)
-  const ti = mode === 'vr' && tipW[0].distanceTo(_hd) < tipW[1].distanceTo(_hd) ? 0 : 1;
-  if (near) panelTick(PHONE, dt, ti); else if (PHONE.dot) PHONE.dot.visible = false;
+  if (on && (PHONE.dirty || phoneDirty || PHONE.redrawT <= 0)) { phoneDirty = false; PHONE.redrawT = PHONE.app === 'MAP' ? 0.2 : 1; drawPhone(); }
+  // the computer: (whichever forefinger is nearer the screen does the touching)
+  if (near) panelTick(PHONE, dt, mode === 'vr' && tipW[0].distanceTo(_hd) < tipW[1].distanceTo(_hd) ? 0 : 1); else if (PHONE.dot) PHONE.dot.visible = PHONE.hi.visible = false;
+  // the phone: only while it's in your hand, only your other hand's finger, and only a finger that's tapping (an arm swinging past is running)
+  if (held >= 0) { const o = hands[1 - held], swing = _hf.copy(o.vel).sub(hands[held].vel).length() > 1.8; panelTick(CELL, dt, 1 - held); if (swing) { CELL.armed = false; CELL.lastZ = -1; } }
+  else if (CELL.dot) { CELL.dot.visible = CELL.hi.visible = false; CELL.lastZ = -1; CELL.armed = false; }
 }
 onTick(61, phoneTick);
 // ----- MESSAGES as they come in: a small card that pops up low in front of you for a few seconds (out in the city there's no screen) -----
@@ -4308,7 +4580,7 @@ function drawGuide() {
   pText(P, Hh.name, 30, 62, 58, Hh.col, 'left', W - 260, '{s}px Bangers, Impact, sans-serif'); pText(P, 'POWER GUIDE', W - 30, 62, 30, '#9aa6d0', 'right', 220, '{s}px Bangers, Impact, sans-serif');
   const L = Hh.how || [], rh = Math.min(104, (P.H - 150)/Math.max(1, L.length)); let y = 108;
   for (const [doIt, get] of L) { X.fillStyle = '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, rh - 10, 16); X.fill(); pText(P, doIt, 40, y + rh*0.3, 26, '#cfd8ff', 'left', W - 80); pText(P, '→ ' + get, 40, y + rh*0.66, 32, '#fff', 'left', W - 80, '900 {s}px Nunito, sans-serif'); y += rh; }
-  pText(P, 'It\'s on the computer in your room too (the HERO app)', W/2, P.H - 22, 20, '#7a86b0', 'center', W - 40); P.tex.needsUpdate = true;
+  pText(P, 'It\'s on your phone too (the HERO app)', W/2, P.H - 22, 20, '#7a86b0', 'center', W - 40); P.tex.needsUpdate = true;
 }
 function showGuide(force) {
   const k = 'cc_guide_' + ME.hero, n = +(stored(k) || 0); if (!force && n >= 3) return; store(k, String(n + 1));
@@ -4328,42 +4600,17 @@ onNotify = m => { phoneDirty = true; if (started) { showToast(m); pulse(hands[1]
 // ----- the way to an emergency: a column of light in the world, not an arrow on your face -----
 const BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 BEACON.visible = false; scene.add(BEACON);
-// ----- THE WAY HOME: a warm gold column of light over Calloway House whenever you're out, and a compass on your left wrist -----
-// Raise your left hand in front of your eyes and hold it there: an arrow home, how far, and a HOME button. Touch the button twice
-// with your right forefinger to go straight home (desk: H twice)
-const HOME_BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ff8a10', transparent: true, opacity: 0.14, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+// ----- THE WAY HOME: a yellow column of light over Calloway House whenever you're out (GO HOME is on your phone; desk: H twice) -----
+const HOME_BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ffd800', transparent: true, opacity: 0.4, toneMapped: false, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 HOME_BEACON.visible = false; scene.add(HOME_BEACON);
 const homeDoorAt = out => { const H = myHome() || HOMES[0]; if (!H) return null; const F = homeFrame(H.B), [x, z] = F.at(F.mid, -1.5); return out.set(x, 0, z); };
-const WRIST = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 200; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const g = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.117), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false, toneMapped: false }));
-  g.renderOrder = 999; g.visible = false; scene.add(g); return { c, x: c.getContext('2d'), tex, g, hold: 0, t: 0, ang: 0, dist: 0, touch: false }; })();
-const _wh = new V3(), _wf = new V3(), _wd = new V3(), _wb = new V3();
-function drawWrist(W, home) {
-  const x = W.x; x.clearRect(0, 0, 256, 200); x.fillStyle = 'rgba(14,18,28,0.86)'; x.beginPath(); x.roundRect(4, 4, 248, 192, 22); x.fill(); x.strokeStyle = '#ffc23a'; x.lineWidth = 4; x.stroke();
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffd36a'; x.font = '30px Bangers, Impact, sans-serif';
-  if (home) { x.fillText("YOU'RE HOME", 128, 100); W.tex.needsUpdate = true; return; }
-  x.save(); x.translate(70, 86); x.rotate(W.ang); x.fillStyle = '#ffc23a'; x.beginPath(); x.moveTo(0, -46); x.lineTo(28, 14); x.lineTo(9, 6); x.lineTo(9, 40); x.lineTo(-9, 40); x.lineTo(-9, 6); x.lineTo(-28, 14); x.closePath(); x.fill(); x.restore();
-  x.fillText('HOME', 182, 52); x.fillStyle = '#fff'; x.font = '800 34px Nunito, sans-serif'; x.fillText(W.dist >= 1000 ? (W.dist/1000).toFixed(1) + ' km' : Math.round(W.dist) + ' m', 182, 98);
-  x.fillStyle = W.touch ? '#ffe08a' : '#ffc23a'; x.beginPath(); x.roundRect(24, 146, 208, 42, 14); x.fill(); x.fillStyle = '#1a1408'; x.font = '800 22px Nunito, sans-serif'; x.fillText(performance.now() < homeArm ? 'TOUCH AGAIN' : 'GO HOME', 128, 168);
-  W.tex.needsUpdate = true;
-}
+const _wd = new V3(), _wb = new V3();
 onTick(35, (dt, at) => {
   const door = homeDoorAt(_wb); const out = !!door && started && !ME.atHome;
-  HOME_BEACON.visible = out && door.distanceTo(_wd.set(at.x, 0, at.z)) > 25; if (HOME_BEACON.visible) { HOME_BEACON.position.copy(door); const s = Math.max(1, _wd.distanceTo(door)/90); HOME_BEACON.scale.set(s, 1, s); HOME_BEACON.material.opacity = 0.16 + Math.sin(performance.now()/450)*0.04; }
+  HOME_BEACON.visible = out && door.distanceTo(_wd.set(at.x, 0, at.z)) > 25; if (HOME_BEACON.visible) { HOME_BEACON.position.copy(door); const s = Math.max(1, _wd.distanceTo(door)/90); HOME_BEACON.scale.set(s, 1, s); HOME_BEACON.material.opacity = 0.4 + Math.sin(performance.now()/450)*0.06; }
   if (mode === 'desk' && deskPress('KeyH') && started && !ME.ko) goHomeAsk();
-  const W = WRIST, h = hands[0];
-  let see = false; if (mode === 'vr' && h.ctrl && !h.lost && door && !ME.ko) { headWorld(_wh); lookDir(_wf); _wd.copy(h.pos).sub(_wh); const d = _wd.length(); see = d < 0.7 && _wd.normalize().dot(_wf) > 0.8 && h.vel.length() < 1.2; }
-  W.hold = see ? W.hold + dt : (W.g.visible && mode === 'vr' && h.ctrl ? W.hold - dt*3 : 0); if (W.hold > 0.6) W.hold = 0.6;
-  const show = W.hold > (W.g.visible ? 0 : 0.3); W.g.visible = show; if (!show) return;
-  W.g.position.copy(h.pos).addScaledVector(Y_UP, 0.1); W.g.lookAt(_wh); W.g.updateMatrixWorld();
-  // the arrow: which way home is, seen from where you're looking (straight up on the dial = straight ahead)
-  _wd.copy(door).sub(at).setY(0); W.dist = _wd.length(); const f = Math.atan2(_wf.x, _wf.z), t = Math.atan2(_wd.x, _wd.z); W.ang = -(t - f);
-  // the button: touch it with your right forefinger
-  _wd.set(0, -0.0398, 0.005).applyMatrix4(W.g.matrixWorld); const was = W.touch; W.touch = !ME.atHome && hands[1].pos.distanceTo(_wd) < 0.045;
-  if (W.touch && !was) { pulse(hands[1], 0.5, 40); goHomeAsk(); }
-  W.t -= dt; if (W.t <= 0 || W.touch !== was) { W.t = 0.12; drawWrist(W, ME.atHome); }
 });
-// (with no screen out in the city, the nearest emergency always has its column of light, unless you picked one on the computer)
+// (the nearest emergency always has its column of light, unless you picked one on your phone)
 onTick(34, (dt, at) => { if (WAYPOINT && (WAYPOINT.done || !EMS.list.includes(WAYPOINT))) WAYPOINT = null; let WP = WAYPOINT; if (!WP) { let bd = 1e9; for (const e of EMS.list) if (!e.done) { const d = e.p.distanceTo(at); if (d < bd) { bd = d; WP = e; } } } BEACON.visible = !!WP && WP.p.distanceTo(at) > 12; if (WP) { BEACON.position.copy(WP.p).setY(0); BEACON.material.opacity = 0.16 + Math.sin(performance.now()/300)*0.06; } });
 // ----- you, in your own body. In first person you see your own arms and hands, exactly where your controllers are (your hands stop
 // at walls, like they do for everyone else); your head and body would only get in your eyes, so they're drawn just in the mirror -----
@@ -4372,7 +4619,8 @@ onTick(60, (dt, at) => {
   if (!SELF) return; const P = SELF_P; P.head.copy(at); P.big = (rig.scale.x - 1)/(GIANT - 1); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.fly = PW.fly ? 1 : 0; P.claws = !!PW.claws;
   for (const i of [0, 1]) { const h = hands[i], live = mode === 'vr' && h.ctrl && !h.lost;
     P.hand[i].copy(live ? h.last : h.pos); if (live) h.ctrl.getWorldQuaternion(P.handQ[i]); else P.handQ[i].copy(P.hq);
-    P.grip[i] = mode === 'vr' ? h.grip || 0 : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
+    P.grip[i] = mode === 'vr' ? (CELL.held === i ? 0.55 : h.rawGrip || 0) : 0.85; P.trig[i] = mode === 'vr' ? (CELL.held === i ? 0.35 : h.rawTrig || 0) : 0.6; }
+  P.T = FLIP.tilt ? FLIP.q : null;
   posePlayer(SELF, P, dt);
   showPlayer(SELF, false, !!mode && !ME.ko);
 });
@@ -4396,7 +4644,8 @@ const SND = {
   gasp: [[], 0], thanks: [['cheer'], 0.6], cheer: [[], 0], help: [[], 0], horn: [['horn'], 0.7, 0.05], shot: [['shot'], 0.7, 0.15], roar: [['roar'], 1, 0],
   doorOpen: [['door'], 0.5], doorClose: [['door'], 0.6], tap: [['tap0', 'step0', 'step1'], 0.35, 0.15], grass: [['grass'], 0.35, 0.15], wood: [['wood'], 0.35, 0.15],
 };
-const AMB = { city: 'city', gulls: 'gulls', train: 'train', siren: 'siren', alarm: 'alarm', wind: 'wind', heli: 'heli' };
+const AMB = { city: 'city', gulls: 'gulls', train: 'train', siren: 'siren', alarm: 'alarm', wind: 'wind', heli: 'heli', siren2: 'siren2', car0: 'wind', car1: 'wind', car2: 'wind' };
+const LOOP_RATE = { car0: 0.5, car1: 0.58, car2: 0.45 }, LOOP_REF = { siren2: 22, heli: 25, car0: 4, car1: 4, car2: 4 };   // (how fast it plays, and how close you have to be for full volume)
 function startAudio() {
   if (ac) { if (ac.state !== 'running') ac.resume?.().catch(() => {}); return; }
   try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
@@ -4428,8 +4677,8 @@ function sfx(name, at, vol = 1) {
 const LOOPS = {};
 function loop(name, vol, at) {
   let L = LOOPS[name];
-  if (!L) { const b = BUF.get(AMB[name]); if (!b) return; const src = ac.createBufferSource(); src.buffer = b; src.loop = true; const g = ac.createGain(); g.gain.value = 0; src.connect(g);
-    let p = null; if (at !== undefined) { p = ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 8; p.maxDistance = 200; p.rolloffFactor = 1; g.connect(p).connect(ambBus); } else g.connect(ambBus);
+  if (!L) { const b = BUF.get(AMB[name]); if (!b) return; const src = ac.createBufferSource(); src.buffer = b; src.loop = true; src.playbackRate.value = LOOP_RATE[name] || 1; const g = ac.createGain(); g.gain.value = 0; src.connect(g);
+    let p = null; if (at !== undefined) { p = ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = LOOP_REF[name] || 8; p.maxDistance = 300; p.rolloffFactor = 1; g.connect(p).connect(ambBus); } else g.connect(ambBus);
     src.start(0, Math.random()*b.duration); L = LOOPS[name] = { src, g, p }; }
   L.g.gain.setTargetAtTime(vol, ac.currentTime, 0.4); if (L.p && at) setAudioPos(L.p, at.x, at.y, at.z);
 }
@@ -4440,7 +4689,7 @@ function audioTick(dt, at) {
   else { Lr.setPosition(at.x, at.y, at.z); Lr.setOrientation(_lf.x, _lf.y, _lf.z, _lu.x, _lu.y, _lu.z); }
   if (!started) return;
   const under = at.y < -1.5, inside = ME.atHome, high = clamp((at.y - 20)/120, 0, 1), night = CITY_U.uNight?.value || 0;
-  loop('city', under ? 0.05 : inside ? 0.06 : 0.35*(1 - high*0.7)*(1 - night*0.4));
+  loop('city', under ? 0.05 : inside ? 0.08 : 0.55*(1 - high*0.7)*(1 - night*0.4));
   loop('gulls', !under && at.z > CITY.SEA_Z - 140 ? clamp((at.z - (CITY.SEA_Z - 140))/100, 0, 1)*0.35 : 0);
   loop('train', under ? 0.3 : 0, new V3(0, -6, at.z + Math.sin(performance.now()/9000)*120));
   loop('wind', clamp((vel.length() - 6)/30, 0, 1)*0.5 + high*0.15);
@@ -4449,7 +4698,21 @@ function audioTick(dt, at) {
   loop('siren', near && nd < 150 && near.kind !== 'runaway' ? 0.5 : 0, near ? near.p.clone().setY(3) : at);
   loop('alarm', near && near.fire && nd < 80 ? 0.4 : 0, near?.door ? near.door.clone().setY(4) : at);
 }
-onTick(85, audioTick);
+// ----- the city going about its business: cars going by, horns here and there, a siren crossing town, a helicopter now and then -----
+const BED = { horn: 4, siren: 12, s: null, heli: 70, h: null, pickT: 0, near: [null, null, null] }, _lp2 = new V3();
+function cityBed(dt, at) {
+  const under = at.y < -1.5, quiet = ME.atHome ? 0.25 : under ? 0.15 : 1, high = 1 - clamp((at.y - 10)/90, 0, 0.85);
+  // the three nearest moving cars each have their own rush of tyres and engine
+  BED.pickT -= dt; if (BED.pickT <= 0) { BED.pickT = 0.5; const L = TRAFFIC.cars.filter(o => o.car.v > 1.5 && o.p.distanceTo(at) < 70).sort((a, b) => a.p.distanceToSquared(at) - b.p.distanceToSquared(at)).slice(0, 3); for (const i of [0, 1, 2]) if (!L.includes(BED.near[i])) BED.near[i] = null; for (const i of [0, 1, 2]) BED.near[i] ||= L.find(q => !BED.near.includes(q)) || null; }
+  for (const i of [0, 1, 2]) { const o = BED.near[i], live = o?.car; loop('car' + i, live ? clamp(o.car.v/9, 0, 1)*1.5*quiet : 0, live ? o.p : at); }
+  BED.horn -= dt; if (BED.horn <= 0) { BED.horn = 6 + Math.random()*12; const a = Math.random()*6.28, d = 35 + Math.random()*45; sfx('horn', _lp2.set(at.x + Math.cos(a)*d, 1, at.z + Math.sin(a)*d), (3.5 + Math.random()*4)*quiet*high); }   // (far off, so it has to start loud)
+  // a siren on its way somewhere: down one of the avenues near you, past, and away
+  BED.siren -= dt; if (!BED.s && BED.siren <= 0) { const ax = Math.random() < 0.5, dir = Math.random() < 0.5 ? 1 : -1, k = Math.round((ax ? at.z : at.x)/80 + (Math.random() - 0.5)*3)*80; BED.s = { ax, dir, p: ax ? new V3(at.x - dir*230, 1.5, k) : new V3(k, 1.5, at.z - dir*230), t: 0 }; }
+  if (BED.s) { const q = BED.s; q.t += dt; if (q.ax) q.p.x += q.dir*21*dt; else q.p.z += q.dir*21*dt; loop('siren2', clamp(Math.min(q.t/3, (22 - q.t)/3), 0, 1)*0.75*quiet, q.p); if (q.t > 22) { BED.s = null; BED.siren = 25 + Math.random()*45; } }
+  BED.heli -= dt; if (!BED.h && BED.heli <= 0) { const a = Math.random()*6.28; BED.h = { a, p: new V3(at.x - Math.cos(a)*260, 110, at.z - Math.sin(a)*260), t: 0 }; }
+  if (BED.h) { const q = BED.h; q.t += dt; q.p.x += Math.cos(q.a)*24*dt; q.p.z += Math.sin(q.a)*24*dt; loop('heli', clamp(Math.min(q.t/4, (22 - q.t)/4), 0, 1)*0.5*quiet, q.p); if (q.t > 22) { BED.h = null; BED.heli = 90 + Math.random()*90; } }
+}
+onTick(85, (dt, at) => { audioTick(dt, at); if (ac && started) cityBed(dt, at); });
 // gorilla taps: your hands slapping what you push off
 MOVE.onTouch = (h, sp, p) => sfx(p.y > 0.5 || p.y < -1 ? 'tap' : CITY.ground(p.x, p.z) > -5 && groundKind(p) === 'grass' ? 'grass' : 'tap', p, clamp(sp/4, 0.3, 1));
 const groundKind = p => { const b = CITY.blocks.find(b => Math.abs(p.x - b.cx) < 35 && Math.abs(p.z - b.cz) < 35); return b?.d === 'park' ? 'grass' : 'pave'; };
@@ -4523,7 +4786,7 @@ function addPeer(id) {
 }
 function removePeer(id) {
   const p = peers.get(id); if (!p) return;
-  disposePlayer(p.A); scene.remove(p.tag, p.ham); for (const l of [...p.lines, p.beam, p.beam2]) l.visible = false; for (const c of p.chain) { chainTick(c, null, 0, false); for (const m of c.seg) scene.remove(m); }
+  disposePlayer(p.A); scene.remove(p.tag, p.ham); for (const m of [p.bubbleM, p.bikeM, p.cell]) if (m) scene.remove(m); for (const l of [...p.lines, p.beam, p.beam2]) l.visible = false; for (const c of p.chain) { chainTick(c, null, 0, false); for (const m of c.seg) scene.remove(m); }
   detachVoice(p); peers.delete(id);
   phoneDirty = true; claimHome();
 }
@@ -4537,16 +4800,19 @@ function drawTag(p) {
     if (sub) { x.fillStyle = '#ffb0a0'; x.font = '800 30px Nunito, sans-serif'; x.fillText(sub, W/2, 92); } });
 }
 const relabel = p => drawTag(p);
-function myProf() { return { n: myName, h: ME.hero, s: suitOf(ME.hero), c: ME.civ, su: ME.suited ? 1 : 0, l: myLevel(), k: ME.known ? 1 : 0, ho: ME.home, j: MY_JOIN, b: BUILD, p: peers.size + 1 }; }
+function myProf() { return { n: myName, h: ME.hero, s: suitOf(ME.hero), c: ME.civ, su: ME.suited ? 1 : 0, l: myLevel(), k: ME.known ? 1 : 0, ho: ME.home, j: MY_JOIN, t: Date.now(), b: BUILD, p: peers.size + 1 }; }
 netProfile = () => sendProf?.(myProf());
 function onProf(d, id) {
   if (!d || typeof d !== 'object') return; const p = addPeer(id);
   p.name = String(d.n || 'Player').slice(0, 14); p.hero = HERO_BY[d.h] ? d.h : 'ms'; p.suit = clamp(d.s | 0, 0, 2); p.suited = !!d.su; p.level = clamp(d.l | 0, 1, MAX_LEVEL); p.known = !!d.k; p.seen = Math.min(99, +d.p || 0);
   if (d.c && typeof d.c === 'object') { const c = {}; for (const k of ['top', 'hat', 'hatC', 'glasses', 'fur']) c[k] = Math.max(0, d.c[k] | 0); p.civ = c; }
   const ho = Number.isInteger(d.ho) ? d.ho : -1, jt = +d.j || Infinity; if (p.home !== ho || p.joinT !== jt) { p.home = ho; p.joinT = jt; claimHome(); }
+  if (Number.isFinite(d.t)) { p.clk = Math.max(p.clk ?? -Infinity, d.t - Date.now()); clockSync(); }
   if (/^[0-9a-f]{64}$/.test(d.dk || '')) p.devPub = d.dk;
   dressPeer(p); phoneDirty = true; if (buildNum(d.b) > buildNum(BUILD)) checkUpdate();
 }
+// everyone's clock follows whoever has been in the room longest (the best guess is the message that took the least time to arrive)
+function clockSync() { let L = null; for (const p of peers.values()) if (Number.isFinite(p.joinT) && p.clk !== undefined && (p.joinT < MY_JOIN || (p.joinT === MY_JOIN && p.id < selfId)) && (!L || p.joinT < L.joinT || (p.joinT === L.joinT && p.id < L.id))) L = p; const o = L ? clamp(L.clk, -9e7, 9e7) : 0; if (Math.abs(o - NETT.off) > 60) NETT.off = o; }
 // ----- where you are, 20 times a second -----
 const r3 = v => Math.round(v*1000)/1000, r2 = v => Math.round(v*100)/100;
 let poseTimer = 0;
@@ -4554,7 +4820,7 @@ const _pq = new Q4(), _pe = new THREE.Euler();
 function poseMsg() {
   headWorld(tA); camera.getWorldQuaternion(_pq); const out = [r3(tA.x), r3(tA.y), r3(tA.z), r3(_pq.x), r3(_pq.y), r3(_pq.z), r3(_pq.w)];
   for (const i of [0, 1]) { const P = SELF_P.hand[i], q = SELF_P.handQ[i]; out.push(r3(P.x), r3(P.y), r3(P.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w)); }
-  out.push(r2(SELF_P.grip[0]), r2(SELF_P.grip[1]), (PW.fly ? 1 : 0) | (ME.ko ? 4 : 0) | (ME.atHome ? 8 : 0) | (PW.claws ? 16 : 0) | (PW.ham === 'hand' ? 32 : 0), r2(vel.x), r2(vel.y), r2(vel.z), r2(SELF_P.trig[0]), r2(SELF_P.trig[1]));
+  out.push(r2(SELF_P.grip[0]), r2(SELF_P.grip[1]), (PW.fly ? 1 : 0) | (ME.ko ? 4 : 0) | (ME.atHome ? 8 : 0) | (PW.claws ? 16 : 0) | (PW.ham === 'hand' ? 32 : 0) | (CELL.held === 0 ? 64 : 0) | (CELL.held === 1 ? 128 : 0), r2(vel.x), r2(vel.y), r2(vel.z), r2(SELF_P.trig[0]), r2(SELF_P.trig[1])); if (FLIP.tilt) out.push(r3(FLIP.q.x), r3(FLIP.q.y), r3(FLIP.q.z), r3(FLIP.q.w));
   return out;
 }
 function onPose(d, id) {
@@ -4562,6 +4828,7 @@ function onPose(d, id) {
   p.tHead.set(d[0], d[1], d[2]); p.tHq.set(d[3], d[4], d[5], d[6]).normalize();
   for (const i of [0, 1]) { const o = 7 + i*7; p.tHand[i].set(d[o], d[o + 1], d[o + 2]); p.tHandQ[i].set(d[o + 3], d[o + 4], d[o + 5], d[o + 6]).normalize(); }
   p.P.grip[0] = d[21]; p.P.grip[1] = d[22]; p.flags = d[23] | 0; p.vel.set(d[24], d[25], d[26]); p.P.trig[0] = +d[27] || 0; p.P.trig[1] = +d[28] || 0; p.P.claws = !!(p.flags & 16);
+  if (d.length >= 33 && d.slice(29, 33).every(Number.isFinite)) { const was = !!p.tT; p.qT ||= new Q4(); p.tTq ||= new Q4(); p.tT = p.tTq.set(d[29], d[30], d[31], d[32]).normalize(); if (!was) p.qT.copy(p.tT); } else p.tT = null;
   if (!p.has || p.head.distanceTo(p.tHead) > 8) { p.head.copy(p.tHead); p.hq.copy(p.tHq); for (const i of [0, 1]) { p.hand[i].copy(p.tHand[i]); p.handQ[i].copy(p.tHandQ[i]); } }
   p.has = true; p.seenAt = performance.now();
 }
@@ -4575,6 +4842,7 @@ function netTick(dt) {
     p.head.lerp(p.tHead, k); p.hq.slerp(p.tHq, k); for (const i of [0, 1]) { p.hand[i].lerp(p.tHand[i], k); p.handQ[i].slerp(p.tHandQ[i], k); }
     const far = p.head.distanceTo(tA); const vis = far < 260; showPlayer(p.A, vis, vis && far < 70);
     p.tag.visible = vis && far < 60; p.tag.position.copy(p.head).setY(p.head.y + 0.42);
+    if (p.tT) { p.qT.slerp(p.tT, k); p.P.T = p.qT; } else p.P.T = null;
     if (vis) { p.P.fly = p.flags & 1 ? 1 : 0; p.P.big = p.flags & 8 ? 0 : 1; if (far < 90 || (frameN & 3) === 0) posePlayer(p.A, p.P, far < 90 ? dt : dt*4); }
     peerPowerTick(p, dt, vis, far);
     // their powers, as everyone sees them
@@ -4583,6 +4851,7 @@ function netTick(dt) {
   }
 }
 onTick(80, netTick);
+const netKey = k => typeof k === 'string' && /^[cpq][0-9]+_[0-9]+(_[0-9]+)?$/.test(k) ? k : '', netCol = c => /^#[0-9a-f]{6}$/i.test(c) ? c : null;
 // ----- their powers: what they did, so you see it too -----
 fxOut = (k, d) => sendFx?.({ k, ...d });
 function onFx(d, id) {
@@ -4599,16 +4868,23 @@ function onFx(d, id) {
     case 'dash': burst(p.head, HERO_BY[p.hero].col, 20, 6); sfx('dash', p.head); break;
     case 'suit': burst(_v.copy(p.head).setY(p.head.y - 0.6), HERO_BY[p.hero].col, 40, 3, 0.07, 0.9, 0); flashAt(p.head, HERO_BY[p.hero].col, 0.25); sfx(d.on ? 'suitup' : 'suitdown', p.head); break;
     case 'flash': flashAt(p.head, '#fff6d0', 1.4); sfx('flash', p.head); break;
-    case 'slam': { const at = V(d.p); if (at) { dustRing(at, 5, 36); burst(at, '#ffcf80', 30, 8, 0.1, 0.6, 9); sfx('slam', at); PROPS.blast(at, 10, 16); } break; }
+    case 'slam': { const at = V(d.p); if (at) { dustRing(at, 5, 36); burst(at, '#ffcf80', 30, 8, 0.1, 0.6, 9); sfx('slam', at); } break; }
     case 'clap': sfx('thunder', p.head); break;
     case 'smoke': { const at = V(d.p); if (at) smokeCloud(at, true); break; }
     case 'con': { const o = V(d.o), dir = V(d.d), f = V(d.f); if (o && dir && f && typeof d.kind === 'string') { const c = buildConstruct(d.kind, d.i | 0, o, dir, { col: /^#[0-9a-f]{6}$/i.test(d.col) ? d.col : '#3ad0ff', f: [f.x, f.y, f.z] }); if (c) { c.remote = id; if (c.hand !== undefined) { c.follow = p; } } } break; }
+    case 'boom': sonicBoomFx(p.head, p.vel); PEOPLE.scare?.(p.head, 14, 2); break;
+    case 'bubble': p.fx.bubble = !!d.on; sfx(d.on ? 'takeoff' : 'off', p.head); break;
+    case 'bike': p.fx.bike = !!d.on; sfx(d.on ? 'takeoff' : 'off', p.head); burst(p.head, HERO_BY[p.hero].col, 20, 4, 0.08, 0.6); break;
+    case 'ham': { const at = V(d.p); p.fx.ham = d.s === 'stuck' && at ? 'stuck' : d.s === 'back' ? 'back' : null; if (p.fx.ham === 'stuck') { p.ham.position.copy(at); burst(at, '#cfe8ff', 20, 5); dustRing(at, 1.5, 12); sfx('slam', at); } else if (d.s === 'back') sfx('glide', p.ham.position); break; }
+    case 'hold': { const at = V(d.p); if (!at || !CAR_KINDS[d.kk]) break; const o = PROPS.remote({ key: netKey(d.key), kk: d.kk, c: netCol(d.c), y: +d.y || 0 }, at, null); nkE.setFromQuaternion(p.hq, 'YXZ'); o.rem = { p, i: d.i ? 1 : 0, y: o.yaw - nkE.y, off: p.hand[d.i ? 1 : 0].clone().sub(at).clampLength(0, 8).applyAxisAngle(Y_UP, -o.yaw) }; o.held = 2; o.rest = false; o.box.off = true; for (const i of [0, 1]) if (PW.held[i] === o) PW.held[i] = null; sfx('lift', at); break; }
+    case 'car': { const at = V(d.p), v = V(d.v); if (!at || !v || !CAR_KINDS[d.kk]) break; const o = PROPS.remote({ key: netKey(d.key), kk: d.kk, c: netCol(d.c), y: +d.y || 0 }, at, v.clampLength(0, 60)), go = !d.r; for (const i of [0, 1]) if (PW.held[i] === o) PW.held[i] = null; o.rest = !go; o.spin = go ? clamp(+d.s || 0, -6, 6) : 0; o.thrown = go ? 2 : 0; o.t = 0; if (v.length() > 8) sfx('throw', at); break; }
+    case 'cshot': { const o = V(d.o), v = V(d.v); if (o && v && SHOTS.length < 60) { shoot({ kind: 'crook', o, v: v.clampLength(0, 60), col: netCol(d.c) || '#ffd27a', size: clamp(+d.z || 0.04, 0.02, 0.3), dmg: clamp(+d.d || 0, 0, 12), life: clamp(+d.l || 1.5, 0.2, 3) }); sfx('shot', o); flashAt(o, '#ffd080', 0.15); } break; }
+    case 'bslam': { const at = V(d.p); if (at) bossSlam(at, true); break; }
     case 'shot': { const o = V(d.o), v = V(d.v); if (o && v && ['net', 'fist', 'smoke', 'repulsor', 'hammer'].includes(d.kk)) shoot({ kind: d.kk, o, v, col: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#ffffff', size: clamp(+d.z || 0.2, 0.02, 0.5), grav: +d.g || 0, life: clamp(+d.l || 3, 0.2, 4), fake: true }); break; }
-    case 'throw': { const at = V(d.p), v = V(d.v); if (at && v && CAR_KINDS[d.kk]) { const o = PROPS.make(d.kk, at, 0, /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : null); o.v.copy(v); o.rest = false; o.thrown = 2; o.temp = true; o.t = 0; o.spin = 2; } break; }
   }
 }
 // ----- emergencies and the news, shared -----
-netEm = (k, d) => sendEm?.({ k, ...d });
+netEm = (k, d) => sendEm?.({ ...d, k, n: d.k });   // (n: which person it's about. Their number used to overwrite the kind of message, and every hit was thrown away)
 let netNews = t => sendNews?.({ t });
 // ----- connecting -----
 async function connect(roomKeyName) {
@@ -4638,7 +4914,7 @@ async function connect(roomKeyName) {
     [sendPose, on] = action('pose'); on(onPose);
     [sendProf, on] = action('prof'); on(onProf);
     [sendFx, on] = action('fx'); on(onFx);
-    [sendEm, on] = action('em'); on((d, id) => { if (d && typeof d.k === 'string' && Number.isFinite(d.id)) emNet(d.k, d, id); });
+    [sendEm, on] = action('em'); on((d, id) => { if (d && typeof d.k === 'string' && Number.isFinite(d.id)) emNet(d.k, d.k === 'start' ? d : { ...d, k: d.n }, id); });
     [sendNews, on] = action('news'); on(d => { if (typeof d?.t === 'string') newsItem(d.t.slice(0, 120), 'news', false); });
     addStreamTo = (s, id) => oldApi ? room.addStream(s, id) : room.addStream(s, id ? { target: id } : {});
     removeStreamAll = s => room.removeStream(s);
@@ -4750,7 +5026,7 @@ setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 45000);
 const clock = new THREE.Clock();
 let started = false, xrOK = false, frameN = 0;
 const SPAWN = new V3(-392, 0.15, 4);
-function placeAt(p, yaw = 0) { rig.position.copy(p); rig.rotation.set(0, yaw, 0); rig.updateMatrixWorld(true); vel.set(0, 0, 0); resyncBody(); }
+function placeAt(p, yaw = 0) { FLIP.on = FLIP.tilt = false; FLIP.w[0] = FLIP.w[1] = 0; FLIP.q.identity(); rig.position.copy(p); rig.rotation.set(0, yaw, 0); rig.updateMatrixWorld(true); vel.set(0, 0, 0); resyncBody(); }
 (async () => {
   try {
     setStatus('Painting the city…'); setBar(0.05);
@@ -4785,7 +5061,7 @@ async function start() {
 // the first time in: sound on, dressed, at home, and into a lobby (or the room in the link: ?room=CODE)
 let onStart = () => {
   startAudio(); dressSelf(); if (firstStart) return; firstStart = true;
-  claimHome(); goHome(); notify('Welcome to METAHUMAN. This is Calloway House, the safe house for everyone: nobody can hurt you here. Your room is upstairs: the suit closet, the computer (map, emergencies, leaderboard) and an open window. Your aunt lives downstairs, and she must never see you in a suit.', 'home');
+  claimHome(); goHome(); notify('Welcome to METAHUMAN. This is Calloway House, the safe house for everyone: nobody can hurt you here. Your room is upstairs: the suit closet, the computer and an open window. Your phone is in your left hip pocket: hold your grip there to take it out. Your aunt lives downstairs, and she must never see you in a suit.', 'home');
   const code = new URLSearchParams(location.search).get('room'); if (code) switchRoom(code); else joinPublic();
   if (micWanted) enableMic();
 };
@@ -4799,8 +5075,8 @@ renderer.setAnimationLoop(() => {
   const t0 = performance.now();
   try {
     readPads(dt);
-    if (mode === 'vr') { stepVR(dt); turnTick(dt); }
-    else if (mode === 'desk' || !mode) { if (mode) stepDesk(dt); else { camera.position.set(0, 1.6, 0); camera.rotation.set(-0.05, frameN*0.0006, 0, 'YXZ'); } }
+    if (mode === 'vr') { stepVR(dt); turnTick(dt); flipTick(dt); }
+    else if (mode === 'desk' || !mode) { if (mode) { stepDesk(dt); flipTick(dt); } else { camera.position.set(0, 1.6, 0); camera.rotation.set(-0.05, frameN*0.0006, 0, 'YXZ'); } }
     const head = headWorld(HEAD);
     skyTick(dt, head); cityTick(dt); if ((frameN & 3) === 0) chunkTick(head);
     if (started) for (const [, f] of TICKS) f(dt, head); else fxTick?.(dt);

@@ -50,10 +50,42 @@ function emHit(E, k, dmg, push, kind, stunS, mine) {
   // stunned or netted crooks go down to any hit
   if (o.stun > 0 && o.role === 'crook' && dmg > 0) dmg = 999;
   o.hp -= dmg; if (stunS) { o.stun = Math.max(o.stun, stunS); o.netted = kind === 'net'; }
-  if (o.v) { o.v.addScaledVector(push, 1/(o.big || 1)); if (push.y > 2) o.air = true; }   // (the runaway bus has no velocity of its own)
+  if (o.v) emKnock(o, push, kind, mine);   // (the runaway bus has no velocity of its own)
   burst(o.p, '#ffe6a0', 6, 3, 0.05, 0.3, 4);
   if (o.hp <= 0) { o.alive = false; o.state = 'down'; TARGETS.delete(o); sfx('ko', o.p); if (mine) missionStep('ko'); if (mine) gainXP(o.role === 'boss' ? 120 : 12, null); emCheck(E); }
 }
+// ----- being hit has weight: a tap staggers, a real hit takes them off their feet and sends them tumbling, end over end, until they land,
+// bounce and slide to a stop. The bigger they are the less they move. A heavy hit hangs for a beat at the moment it lands -----
+const HP_UP = 1.0, HP_DOWN = 0.38, _kn = new V3(), _kq = new Q4();
+function emKnock(o, push, kind, mine) {
+  const boss = o.role === 'boss', pl = push.length(); if (pl < 0.1) return; const k = (boss ? 0.65 : 1.35)/(o.big || 1);
+  o.v.addScaledVector(push, k); if (o.v.lengthSq() > 45*45) o.v.setLength(45); o.pred = 1.2; if (mine) o.mineT = 4;
+  if (pl > (boss ? 16 : 5.5)) { o.v.y += Math.min(5.5, pl*0.26)*k; o.air = true; if (kind !== 'net') emTumble(o, Math.min(11, pl*0.5)); }
+  if (pl > 11) { o.hs = 0.07; sfx('smash', o.p, 0.7); dustRing(o.feet, 0.8, 8); }
+}
+function emTumble(o, w) {   // over backwards, away from whatever did it
+  _kn.set(o.v.z, 0, -o.v.x); if (_kn.lengthSq() < 0.01) _kn.set(1, 0, 0); _kn.normalize(); if (!o.tum) { o.tum = true; o.tq = o.tq || new Q4(); o.tq.identity(); o.ta = o.ta || new V3(); }
+  o.ta.copy(_kn).addScaledVector(Y_UP, (Math.random() - 0.5)*0.5).normalize(); o.tw = w; o.up = 0; o.lie = 0; o.hh = HP_DOWN; }
+// turning over in the air; once they're down and still, they lie there a moment and then get up (if they can)
+function emTumTick(o, dt) {
+  if (!o.tum) return; const down = !o.air && !o.heldBy, sp = Math.hypot(o.v.x, o.v.z);
+  if (!(o.up > 0)) { o.tq.premultiply(_kq.setFromAxisAngle(o.ta, o.tw*dt)).normalize(); o.tw *= Math.exp(-(down ? 5 : 0.3)*dt);
+    if (down && sp < 1.5) { o.lie += dt; if (!o.alive) { if (o.lie > 0.15) { o.tum = false; o.hh = HP_UP; o.p.y += (HP_UP - HP_DOWN)*o.big; } } else if (o.lie > 0.7) o.up = 0.001; } else o.lie = 0; }
+  else { o.up += dt*1.8; o.tq.slerp(_kq.identity(), 1 - Math.exp(-7*dt)); const h = lerp(HP_DOWN, HP_UP, Math.min(1, o.up)); o.p.y += (h - o.hh)*o.big; o.hh = h; if (o.up >= 1) { o.tum = false; o.hh = HP_UP; } }
+}
+// ----- picking a crook up: open hand on them, squeeze the grip, swing, let go. (The big ones only for BRUTEFORCE, or when they're stunned) -----
+function grabTick() {
+  PW.grab ||= [null, null]; if (mode !== 'vr' && mode !== 'desk') return;
+  for (const h of hands) { const i = h.i, o = PW.grab[i];
+    if (o) { const still = mode === 'vr' ? h.grip > 0.3 && h.ctrl && !h.lost : !deskPress('KeyV'); if (o.heldBy !== h) { PW.grab[i] = null; continue; }
+      if (!still || ME.atHome || ME.ko) { PW.grab[i] = null; const v = mode === 'vr' ? h.vel.clone().multiplyScalar(ME.hero === 'cs' ? 3*powerK() : 2.2) : lookDir(new V3()).multiplyScalar(18).setY(6); v.clampLength(0, 42); emToss(o, o.p, v, true);
+        netEm?.('toss', { id: o.E.id, k: o.k, p: [o.p.x, o.p.y, o.p.z], v: [v.x, v.y, v.z] }); if (v.length() > 4) { sfx('throw', h.pos); pulse(h, 0.8, 60); } }
+      continue; }
+    if (!ME.suited || ME.ko || PW.held[i] || PW.line[i] || h.mute || (mode === 'vr' ? !pressed(h, 'grip') || h.vel.length() > 3.5 : i !== 1 || !deskPress('KeyV'))) continue;
+    let best = null, bd = mode === 'vr' ? 0.35 : 2.5; for (const T of TARGETS) { if (!T.A || !T.alive || T.heldBy || (T.role === 'boss' && ME.hero !== 'cs' && !(T.stun > 0))) continue; const d = T.p.distanceTo(h.pos) - T.r; if (d < bd) { bd = d; best = T; } }
+    if (best) { PW.grab[i] = best; best.heldBy = h; best.tum = false; best.hh = HP_UP; best.mineT = 4; best.E.helped = true; h.pGrip = h.grip; netEm?.('grab', { id: best.E.id, k: best.k, i }); sfx('lift', h.pos); pulse(h, 0.9, 70); reveal('power'); } }
+}
+function emToss(o, p, v, mine) { o.heldBy = null; o.p.copy(p); o.v.copy(v); o.pred = 1.5; if (mine) o.mineT = 4; o.hh = HP_UP; o.air = true; if (v.length() > 4) emTumble(o, Math.min(12, v.length()*0.5)); }
 // ----- start one: the leader picks, everyone builds the same one from its seed -----
 function emPick(seed) {
   const r = CITY.rng(seed), roll = r();
@@ -125,7 +157,7 @@ function headline(E) {
   return ({ robbery: who + ' FOILS ROBBERY AT ' + E.where, bruiser: 'BRUISER BEATEN! ' + who + ' SAVES THE BANK', fire: who + ' PULLS FAMILY FROM BLAZING ' + E.where, stranded: 'WINDOW WASHER SAVED BY ' + who, runaway: who + ' STOPS RUNAWAY BUS ON ' + E.where, hostage: who + ' FREES HOSTAGES HELD BY ' + (E.villain?.n || 'A VILLAIN'), villain: (E.villain?.n || 'SUPERVILLAIN') + ' DEFEATED BY ' + who + ' IN ' + E.where })[E.kind];
 }
 function emClear(E) {
-  for (const o of E.people) { if (o.A) disposePlayer(o.A); TARGETS.delete(o); if (EMS.carry === o) EMS.carry = null; }
+  for (const o of E.people) { if (o.A) disposePlayer(o.A); TARGETS.delete(o); if (EMS.carry === o) EMS.carry = null; if (PW.grab) for (const i of [0, 1]) if (PW.grab[i] === o) PW.grab[i] = null; }
   for (const f of E.fx) { scene.remove(f); f.dispose?.(); } if (E.bus) PROPS.kill(E.bus);
   EMS.list.splice(EMS.list.indexOf(E), 1); EMS.byId.delete(E.id); homeBoards(); phoneDirty = true;
 }
@@ -143,42 +175,75 @@ function emTick(dt, at) {
       if (vis) { const B = E.B; for (let q = 0; q < 2; q++) { const y = 3 + Math.random()*(B.h - 4), s = (Math.random() - 0.5)*Math.abs(E.side.x*(B.x1 - B.x0) + E.side.z*(B.z1 - B.z0))*0.9; const p = _v.copy(E.door).setY(y).addScaledVector(E.side, s).addScaledVector(E.out, 0.4); spark(p, _fxv.set(0, 2 + Math.random()*2, 0).addScaledVector(E.out, 1), Math.random() < 0.5 ? '#ff8a20' : '#ffd040', 0.4*E.fire, 0.7, -2); if (Math.random() < 0.4) puff(p.setY(y + 1), _fxv.set(0, 3, 0).addScaledVector(E.out, 0.6), '#2a2622', 2, 5, 0.6*E.fire, 2.5); }
         if (at.distanceTo(_v.copy(E.door).setY(at.y)) < 4 && at.y < E.B.h && !ME.atHome) { ME.fireT = (ME.fireT || 0) + dt; if (ME.fireT > 0.5) { ME.fireT = 0; hurtMe(6, E.door); } } } }
     if (E.cradle) { const rope = E.cradle.children[1]; rope.visible = near; if (near) setBeam(rope, _v.set(0, 0, 0).add(E.cradle.position).setY(E.B.h), E.cradle.position); }
+    const own = emOwner(E); if (own) emShare(E, dt);
     for (const o of E.people) {
       if (o.role === 'bus') { emBus(E, o, dt, at); continue; }
       const vis = near && !(!o.alive && o.role !== 'victim' && (o.downT || 0) > 12); if (vis !== o.shown) { showPlayer(o.A, vis, vis); o.shown = vis; } if (!near) continue;
-      o.t += dt; o.stun = Math.max(0, o.stun - dt);
-      if (o.role === 'victim') emVictim(E, o, dt, at); else if (o.alive) emCrook(E, o, dt, at); else emDown(o, dt);
+      if (o.hs > 0) { o.hs -= dt; continue; }   // (the beat a heavy hit hangs for)
+      o.t += dt; o.stun = Math.max(0, o.stun - dt); o.pred = Math.max(0, (o.pred || 0) - dt); o.mineT = Math.max(0, (o.mineT || 0) - dt);
+      if (o.role === 'victim') emVictim(E, o, dt, at); else if (o.heldBy) emHeld(o, dt); else if (!own && o.alive && !(o.pred > 0) && performance.now() - (o.netT || -1e9) < 1500) emFollow(o, dt); else if (o.alive) emCrook(E, o, dt); else emDown(o, dt);
+      emTumTick(o, dt);
       emPose(o, dt);
     }
   }
 }
-onTick(40, emTick);
+onTick(40, emTick); onTick(9, grabTick);
+// ----- whoever's nearest an emergency runs its crooks and tells everyone else where they are, so every player fights the same ones -----
+function emOwner(E) { const d = HEAD.distanceTo(E.p); for (const p of peers.values()) if (p.has) { const q = p.tHead.distanceTo(E.p); if (q < d - 0.01 || (Math.abs(q - d) <= 0.01 && p.id < selfId)) return false; } return true; }
+function emShare(E, dt) {
+  E.shT = (E.shT || 0) - dt; if (E.shT > 0 || !peers.size || E.done) return; E.shT = 0.12; const R2 = v => Math.round(v*100)/100;
+  if (E.bus) { const R = E.bus.runaway; if (R && E.bus.held < 0) netEm?.('st', { id: E.id, b: [R2(E.bus.p.x), R2(E.bus.p.z), R.dir, R2(R.sp), R2(R.fixed), R2(E.bus.yaw)] }); return; }
+  const a = []; for (const o of E.people) if (o.role !== 'victim' && o.alive && !o.heldBy) a.push([o.k, R2(o.p.x), R2(o.p.y), R2(o.p.z), R2(o.yaw), R2(o.v.x), R2(o.v.y), R2(o.v.z), (o.aimT > 0 ? 1 : 0) | (o.slamT > 0 ? 2 : 0)]); const dn = E.people.filter(o => o.A && o.role !== 'victim' && !o.alive).map(o => o.k); if (a.length) netEm?.('st', { id: E.id, a, dn }); }
+function emFollow(o, dt) {
+  o.nt.addScaledVector(o.v, dt*0.8); const g = groundAt(o.p.x, o.p.z) + (o.hh ?? HP_UP)*o.big; if (o.nt.y < g) o.nt.y = g;
+  if (o.p.distanceTo(o.nt) > 6) o.p.copy(o.nt); else o.p.lerp(o.nt, 1 - Math.exp(-10*dt)); o.air = o.p.y > g + 0.4 && Math.abs(o.v.y) > 1;
+  o.yaw += Math.atan2(Math.sin(o.nyaw - o.yaw), Math.cos(o.nyaw - o.yaw))*Math.min(1, dt*10); o.slamT = Math.max(0, (o.slamT || 0) - dt); o.feet.copy(o.p).setY(o.p.y - (o.hh ?? HP_UP)*o.big); }
+// hanging from somebody's fist
+function emHeld(o, dt) { const q = o.heldBy; if (q.peer && !peers.has(q.peer.id)) { o.heldBy = null; return; } o.p.copy(q.peer ? q.peer.hand[q.i] : q.pos); o.p.y -= 0.2*o.big; o.v.copy(q.peer ? q.peer.vel : q.vel); o.feet.copy(o.p).setY(o.p.y - HP_UP*o.big); o.air = true; }
+// who a crook goes for: the nearest player, whoever that is
+const _tg = { p: new V3(), d: 1e9 };
+function emTarget(o) { _tg.d = 1e9; if (!ME.atHome && !ME.ko) { _tg.d = HEAD.distanceTo(o.p); _tg.p.copy(HEAD); } for (const p of peers.values()) if (p.has && !(p.flags & 12)) { const d = p.head.distanceTo(o.p); if (d < _tg.d) { _tg.d = d; _tg.p.copy(p.head); } } return _tg; }
+function crookShot(s) { shoot(s); fxOut('cshot', { o: [s.o.x, s.o.y, s.o.z], v: [s.v.x, s.v.y, s.v.z], c: s.col, z: s.size, d: s.dmg, l: s.life }); }
+// the boss's slam: it lands on everyone near it
+function bossSlam(feet, remote) { dustRing(feet, 6, 40); burst(feet, '#ffb050', 20, 6); sfx('slam', feet); const d = HEAD.distanceTo(feet); if (d < 40) rumble(0.8, 200);
+  if (d < 8 && HEAD.y - feet.y < 3.5 && !ME.atHome) { hurtMe(30, feet); _v.copy(HEAD).sub(feet).setY(0).normalize(); vel.addScaledVector(_v, 9); vel.y += 6; } if (!remote) fxOut('bslam', { p: [feet.x, feet.y, feet.z] }); }
 const amLeader = () => { for (const p of peers.values()) if (p.has && (p.joinT < MY_JOIN || (p.joinT === MY_JOIN && p.id < selfId))) return false; return true; };
 // a crook: hang about, see a hero, run or fight (shoot from cover, then close in). The boss stomps toward you and slams
-function emCrook(E, o, dt, at) {
-  const me = at, d = _v.copy(me).sub(o.p), dist = d.length(); d.y = 0; d.normalize();
+function emCrook(E, o, dt) {
+  const tg = emTarget(o), me = tg.p, d = _v.copy(me).sub(o.p), dist = d.length(); d.y = 0; d.normalize();
   const g = groundAt(o.p.x, o.p.z);
-  if (o.stun > 0) { o.v.multiplyScalar(0.9); if (o.netted && Math.random() < 0.1) spark(o.p, _fxv.set(0, 0, 0), '#ffffff', 0.05, 0.3); }
-  else if (dist < 45 && !ME.atHome) {
+  if (o.tum) { /* in the air, or on the floor: no minding, just falling */ }
+  else if (o.stun > 0) { if (!o.air) { const f = Math.exp(-6*dt); o.v.x *= f; o.v.z *= f; } if (o.netted && Math.random() < 0.1) spark(o.p, _fxv.set(0, 0, 0), '#ffffff', 0.05, 0.3); }
+  else if (tg.d < 45) {
     const boss = o.role === 'boss', wantD = boss ? 2.5 : 9 + (o.k % 3)*2;
     const want = dist > wantD + 2 ? 1 : dist < wantD - 2 ? -0.6 : 0, side = Math.sin(o.t*0.7 + o.k)*0.6;
     const sp = boss ? 3.8 : 3; o.v.x = lerp(o.v.x, (d.x*want - d.z*side)*sp, 1 - Math.exp(-4*dt)); o.v.z = lerp(o.v.z, (d.z*want + d.x*side)*sp, 1 - Math.exp(-4*dt));
     o.yaw = Math.atan2(-d.x, -d.z); o.cool -= dt;
-    if (!boss && o.cool <= 0 && dist < 30) { o.cool = 1.4 + Math.random()*1.6; const from = o.p.clone().setY(o.p.y + 0.4), aim = _v2.copy(me).setY(me.y - 0.3).sub(from).normalize(); aim.x += (Math.random() - 0.5)*0.08; aim.y += (Math.random() - 0.5)*0.06; aim.normalize(); if (!rayCast(from, aim, dist - 1)) { shoot({ kind: 'crook', o: from, v: aim.multiplyScalar(38), col: crookShotCol, size: 0.04, dmg: 7, life: 1.5 }); sfx('shot', from); flashAt(from, '#ffd080', 0.15); } o.aimT = 0.4; }
+    if (!boss && o.cool <= 0 && dist < 30) { o.cool = 1.4 + Math.random()*1.6; const from = o.p.clone().setY(o.p.y + 0.4), aim = _v2.copy(me).setY(me.y - 0.3).sub(from).normalize(); aim.x += (Math.random() - 0.5)*0.08; aim.y += (Math.random() - 0.5)*0.06; aim.normalize(); if (!rayCast(from, aim, dist - 1)) { crookShot({ kind: 'crook', o: from, v: aim.multiplyScalar(38), col: crookShotCol, size: 0.04, dmg: 7, life: 1.5 }); sfx('shot', from); flashAt(from, '#ffd080', 0.15); } o.aimT = 0.4; }
     if (boss && o.cool <= 0 && dist < 6) { o.cool = 3.5; o.slamT = 0.9; sfx('roar', o.p); }
     if (o.V && o.cool <= 0 && dist >= 6 && dist < 40) { o.cool = 1.3 + Math.random()*0.8; const from = o.p.clone().setY(o.p.y + 0.5), aim = _v2.copy(me).setY(me.y - 0.3).sub(from).normalize(); aim.x += (Math.random() - 0.5)*0.05; aim.normalize();
-      if (!rayCast(from, aim, dist - 1)) { shoot({ kind: 'crook', o: from, v: aim.multiplyScalar(30), col: o.V.col, size: 0.13, dmg: 9, life: 2 }); sfx('beam', from); o.aimT = 0.4; } }
+      if (!rayCast(from, aim, dist - 1)) { crookShot({ kind: 'crook', o: from, v: aim.multiplyScalar(30), col: o.V.col, size: 0.13, dmg: 9, life: 2 }); sfx('beam', from); o.aimT = 0.4; } }
     if (o.V && dist > 14 && dist < 45 && !o.air && Math.random() < dt*0.3) { o.v.addScaledVector(d, 9); o.v.y = 8; o.air = true; sfx('leap', o.p); }
-    if (o.slamT > 0) { o.slamT -= dt; if (o.slamT <= 0) { dustRing(o.feet, 6, 40); burst(o.feet, '#ffb050', 20, 6); sfx('slam', o.feet); rumble(0.8, 200); if (dist < 7 && me.y - o.feet.y < 2.5 && !ME.atHome) { hurtMe(30, o.p); vel.addScaledVector(d, 9); vel.y += 6; } } }
+    if (o.slamT > 0) { o.slamT -= dt; if (o.slamT <= 0) bossSlam(o.feet.clone()); }
   } else { o.v.multiplyScalar(Math.exp(-3*dt)); o.yaw += Math.sin(o.t*0.3 + o.k)*dt*0.4; }
   emPhys(o, dt, g);
 }
 function emDown(o, dt) { emPhys(o, dt, groundAt(o.p.x, o.p.z)); o.downT = (o.downT || 0) + dt; }
 function emPhys(o, dt, g) {
-  o.v.y -= 9.8*dt; o.p.addScaledVector(o.v, dt); const floor = Math.max(g, o.floor ?? -99);
-  if (o.p.y - 1.0*o.big < floor) { o.p.y = floor + 1.0*o.big; if (o.v.y < -8) { dustRing(_v.copy(o.p).setY(floor), 1.5, 12); } o.v.y = 0; o.v.x *= o.alive ? 1 : 0.85; o.v.z *= o.alive ? 1 : 0.85; o.air = false; }
-  const c = _v2.copy(o.p); const n = pushOut(c, 0.35, 0.35); if (n) { o.p.copy(c); const into = o.v.dot(n); if (into < 0) o.v.addScaledVector(n, -into); }
-  o.feet.copy(o.p).setY(o.p.y - 1.0*o.big);
+  const n0 = Math.max(1, Math.min(8, Math.ceil(o.v.length()*dt/0.3))), st = dt/n0, floor = Math.max(g, o.floor ?? -99);
+  if (Math.abs(o.v.y) > 2) o.air = true;   // (off the edge of something: falling again)
+  for (let q = 0; q < n0; q++) { o.v.y -= 9.8*st; o.p.addScaledVector(o.v, st);
+    const c = _v2.copy(o.p), n = pushOut(c, 0.35, 0.35); if (n) { o.p.copy(c); const into = o.v.dot(n);
+      if (into < 0) { const hard = -into; o.v.addScaledVector(n, hard*(o.tum && hard > 4 ? 1.35 : 1));   // (off a wall, a car, a roof: a bounce, dust, and it hurts)
+        if (n.y > 0.6) { o.air = false; if (o.tum) { o.v.x *= 0.8; o.v.z *= 0.8; } }
+        if (hard > 7) { dustRing(_v.copy(o.p), 1.2, 10); burst(o.p, '#d8ccb8', 8, 4, 0.05, 0.4, 8); sfx('crash', o.p, 0.5); if (o.mineT > 0 && o.alive) emHit(o.E, o.k, hard*2.6, _kn.set(0, 0, 0), 'wall', 0, true); } } } }
+  const hh = (o.hh ?? HP_UP)*o.big;
+  if (o.p.y - hh < floor) { o.p.y = floor + hh; const hard = -o.v.y; if (hard > 8) dustRing(_v.copy(o.p).setY(floor), 1.5, 12);
+    if (o.tum && hard > 3.5) { o.v.y = hard*0.32; o.v.x *= 0.7; o.v.z *= 0.7; o.tw *= 0.75; if (hard > 5) sfx('tap', o.p); if (hard > 9 && o.mineT > 0 && o.alive) emHit(o.E, o.k, hard*2, _kn.set(0, 0, 0), 'fall', 0, true); }
+    else { o.v.y = 0; o.air = false; const f = o.tum || !o.alive ? Math.exp(-3.5*dt) : 1; o.v.x *= f; o.v.z *= f; } }
+  // a body flying into their friends takes them down as well
+  if (o.tum && o.air && o.mineT > 0 && o.v.length() > 7) for (const T of TARGETS) if (T !== o && T.A && T.alive && T.p.distanceTo(o.p) < T.r + 0.6 && !(hitCool.get(T) > performance.now())) { hitCool.set(T, performance.now() + 600); hitCool.set(o, performance.now() + 600); T.onHit(o.v.length()*2.2, o.v.clone().multiplyScalar(0.55), 'body'); o.v.multiplyScalar(0.6); sfx('punch', o.p); }
+  o.feet.copy(o.p).setY(o.p.y - hh);
 }
 // someone to save: they wave, they call out. Squeeze your grip by them (E on a computer) to pick them up. Put them down on the street.
 function emVictim(E, o, dt, at) {
@@ -217,10 +282,15 @@ function emBus(E, T, dt, at) {
 }
 // posing them: walking, aiming, waving for help, being carried, lying flat
 function emPose(o, dt) {
-  const P = o.P, A = o.A, s = o.big; P.vel.copy(o.v); P.ground = !o.air;
+  const P = o.P, A = o.A, s = o.big; P.vel.copy(o.v); P.ground = !o.air; P.T = null;
   const q = P.hq.setFromAxisAngle(Y_UP, o.yaw); P.head.copy(o.feet).setY(o.feet.y + 1.15*s); let dn = true;
   const fwd = _v.set(0, 0, -1).applyQuaternion(q), right = _v2.set(1, 0, 0).applyQuaternion(q);
-  if (!o.alive && o.role !== 'victim') {   // down: flat on their back
+  if (o.tum) {   // knocked flying: the whole body turns over round its middle, arms thrown about
+    P.T = o.tq; P.head.copy(o.p).add(_v3.set(0, 0.4*s, 0).applyQuaternion(o.tq)); right.applyQuaternion(o.tq); _v3.set(0, 1, 0).applyQuaternion(o.tq); P.hq.premultiply(o.tq); dn = false;
+    for (const i of [0, 1]) { const w = Math.sin(o.t*11 + i*2.4)*0.25; P.hand[i].copy(P.head).addScaledVector(right, (i ? 0.5 : -0.5)*s).addScaledVector(_v3, (0.12 + w)*s); P.handQ[i].copy(P.hq); }
+  } else if (o.heldBy) { dn = false; const w = Math.sin(o.t*9)*0.12;   // held up by the collar, kicking
+    for (const i of [0, 1]) { P.hand[i].copy(P.head).addScaledVector(right, ((i ? 0.3 : -0.3) + w)*s).addScaledVector(fwd, 0.25*s); P.hand[i].y += -0.25 + (i ? w : -w); P.handQ[i].copy(q); }
+  } else if (!o.alive && o.role !== 'victim') {   // down: flat on their back
     P.head.copy(o.feet).addScaledVector(fwd, -1.5*s).setY(o.feet.y + 0.25); P.hq.setFromEuler(_e.set(1.4, o.yaw, 0, 'YXZ'));
     for (const i of [0, 1]) { P.hand[i].copy(P.head).addScaledVector(right, (i ? 0.6 : -0.6)*s).addScaledVector(fwd, 0.4); P.handQ[i].copy(P.hq); }
 
@@ -279,10 +349,18 @@ let netEm = null;
 function emNet(kind, D, from) {
   if (kind === 'start') { if (!EMS.byId.has(D.id)) emStart(D); return; }
   const E = EMS.byId.get(D.id); if (!E) return;
-  if (kind === 'hit') { emHit(E, D.k, D.d, new V3(...D.v), D.kd, D.s, false); E.others = true; }
+  if (kind === 'hit') { if (Array.isArray(D.v) && D.v.length === 3 && D.v.every(Number.isFinite) && Number.isFinite(D.d)) { emHit(E, D.k, clamp(D.d, 0, 2000), new V3(...D.v).clampLength(0, 120), String(D.kd || ''), clamp(+D.s || 0, 0, 12), false); E.others = true; } }
   if (kind === 'done') emDone(E, true, true);
+  const num = a => Array.isArray(a) && a.every(Number.isFinite);
+  if (kind === 'st' && !emOwner(E)) {
+    if (num(D.b) && D.b.length === 6 && E.bus?.runaway && E.bus.held < 0) { const b = E.bus, Q = b.runaway; if (Math.hypot(b.p.x - D.b[0], b.p.z - D.b[1]) > 3 || Q.dir !== D.b[2]) { b.p.x = D.b[0]; b.p.z = D.b[1]; } Q.dir = D.b[2] < 0 ? -1 : 1; Q.sp = clamp(D.b[3], 0, 40); Q.fixed = D.b[4]; b.yaw = D.b[5]; b.mesh.rotation.y = b.yaw; }
+    if (Array.isArray(D.dn)) for (const k of D.dn.slice(0, 8)) { const o = E.people[k]; if (o?.A && o.alive && o.role !== 'victim' && !(o.pred > 0)) emHit(E, k, 9999, new V3(), 'sync', 0, false); }   // (already beaten before you got here)
+    if (Array.isArray(D.a)) for (const a of D.a.slice(0, 8)) { if (!num(a) || a.length !== 9) continue; const o = E.people[a[0]]; if (!o || !o.A || o.role === 'victim' || !o.alive) continue; o.netT = performance.now(); (o.nt ||= new V3()).set(a[1], a[2], a[3]); o.nyaw = a[4];
+      if (!(o.pred > 0) && !o.heldBy) o.v.set(a[5], a[6], a[7]); if (a[8] & 1) o.aimT = 0.25; if ((a[8] & 2) && !(o.slamT > 0)) o.slamT = 0.8; } }
+  if (kind === 'grab') { const o = E.people[D.k], p = peers.get(from); if (o?.A && p && o.alive) { for (const i of [0, 1]) if (PW.grab?.[i] === o) PW.grab[i] = null; o.heldBy = { peer: p, i: D.i ? 1 : 0 }; o.tum = false; o.hh = HP_UP; } }
+  if (kind === 'toss') { const o = E.people[D.k]; if (o?.A && num(D.p) && num(D.v) && D.p.length === 3 && D.v.length === 3) emToss(o, new V3(...D.p), new V3(...D.v).clampLength(0, 45), false); }
   if (kind === 'carry') { const o = E.people[D.k]; if (o) { if (EMS.carry === o) EMS.carry = null; o.carriedBy = from; o.hang = false; } }
-  if (kind === 'drop') { const o = E.people[D.k]; if (o) { o.carriedBy = undefined; o.p.set(...D.p); o.floor = o.p.y - 1.0; } }
+  if (kind === 'drop') { const o = E.people[D.k]; if (o && Array.isArray(D.p) && D.p.length === 3 && D.p.every(Number.isFinite)) { o.carriedBy = undefined; o.p.set(...D.p); o.floor = o.p.y - 1.0; } }
   if (kind === 'safe') { const o = E.people[D.k]; if (o) { o.safe = true; o.carriedBy = undefined; emCheck(E); } }
 }
 // someone new joins: tell them what's going on

@@ -1,4 +1,6 @@
-const BUILD = 'b102';
+const BUILD = 'b103';
+// one clock for everyone in a room (each headset's own clock is a little off): the traffic, the lights and the people all run on it
+const NETT = { off: 0 }, netNow = () => Date.now() + NETT.off;
 let netProfile = null, phoneDirty = true, watchDirty = true;   // (set later: tell the room about you; redraw the phone; redraw the watch)
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, $ = s => document.getElementById(s);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a)*t, smooth = t => t*t*(3 - 2*t);
@@ -54,7 +56,7 @@ const headWorld = out => out.copy(camera.position).applyMatrix4(rig.matrixWorld)
 const SKY = { h: 12, sun: new V3(), night: 0, dusk: 0, col: new THREE.Color(), fog: new THREE.Color(), amb: new THREE.Color() };
 function clockHour() {
   if (timeMode === 'day') return 11.5; if (timeMode === 'night') return 23.5;
-  const p = (Date.now()/1000 % 1800)/1800; return p < 0.66 ? 6 + p/0.66*12 : (18 + (p - 0.66)/0.34*12) % 24;
+  const p = (netNow()/1000 % 1800)/1800; return p < 0.66 ? 6 + p/0.66*12 : (18 + (p - 0.66)/0.34*12) % 24;
 }
 const sunLight = new THREE.DirectionalLight(0xffffff, 2.0); sunLight.castShadow = true;
 // soft shadows: the same samples as before, spread wider (radius), so edges are a soft penumbra instead of a hard stair-step

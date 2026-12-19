@@ -59,7 +59,7 @@ function moveBody(mv) {
   for (let k = 0; k < n; k++) { rig.position.add(svB); rig.updateMatrixWorld(true); pushHead(); pushBody(); }
 }
 function pushBody() {
-  headWorld(bodyP); bodyP.y -= (mode === 'desk' ? 1.45 : BODY_DROP)*rig.scale.y; bodyQ.copy(bodyP);
+  headWorld(bodyP); bodyP.addScaledVector(rigUp(bodyQ), -(mode === 'desk' ? 1.45 : BODY_DROP)*rig.scale.y); bodyQ.copy(bodyP);
   const n = resolve(bodyQ, BODY_R); if (!n) return;
   if (n.y > 0.6) grounded = true;
   rig.position.add(bodyQ.sub(bodyP)); const into = vel.dot(n); if (into < 0) vel.addScaledVector(n, -into); rig.updateMatrixWorld(true);
@@ -166,7 +166,7 @@ function stepVR(dt) {
 // turning with the right thumbstick: snap, smooth or none (set on your phone)
 let turnReady = true;
 function turnTick(dt) {
-  if (turnMode === 'none') return; const g = hands[1].gp; if (!g) return; const x = g.axes[2] ?? g.axes[0] ?? 0;
+  if (turnMode === 'none' || FLIP.on) return; const g = hands[1].gp; if (!g) return; const x = g.axes[2] ?? g.axes[0] ?? 0;
   if (turnMode === 'smooth') { if (Math.abs(x) > 0.2) turnBy(-Math.sign(x)*(Math.abs(x) - 0.2)/0.8*smoothSpeed*Math.PI/180*dt); return; }
   if (Math.abs(x) < 0.3) { turnReady = true; return; } if (!turnReady || Math.abs(x) < 0.75) return; turnReady = false; turnBy((x > 0 ? -1 : 1)*snapDeg*Math.PI/180);
 }
@@ -191,6 +191,7 @@ function readPads(dt) {
     const b = h.gp?.buttons || [], ax = h.gp?.axes || [];
     h.pTrig = h.trig; h.pGrip = h.grip; h.pA = h.a; h.pB = h.b; h.pStick = h.stickDown;
     h.trig = b[0]?.value || 0; h.grip = b[1]?.value || 0; h.a = !!b[4]?.pressed; h.b = !!b[5]?.pressed; h.stickDown = !!b[3]?.pressed;
+    h.rawGrip = h.grip; h.rawTrig = h.trig; if (h.mute) { h.grip = 0; h.trig = 0; }   // (a hand that's busy with your phone doesn't set off your powers)
     h.stick[0] = ax[2] ?? 0; h.stick[1] = ax[3] ?? 0;
     if (h.ctrl) { h.ctrl.getWorldPosition(h.pos); (h.gripSpace || h.ctrl).getWorldQuaternion(h.q); tD.copy(h.pos).sub(h.prev).divideScalar(Math.max(dt, 1e-3)); h.vel.lerp(tD, 0.5); h.prev.copy(h.pos); }
   }

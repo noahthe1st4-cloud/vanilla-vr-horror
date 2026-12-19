@@ -521,7 +521,9 @@ function posePlayer(G, P, dt) {
   // BRUTEFORCE out in the city in his suit: a giant (growing and shrinking takes a moment)
   if (G.cs || G.gk) { const gt = G.cs ? P.big || 0 : 0; G.gk += (gt - G.gk)*(1 - Math.exp(-4*dt)); if (Math.abs(gt - G.gk) < 0.002) G.gk = gt;
     const kk = (G.k0 || 1)*(1 + (GIANT - 1)*G.gk); if (Math.abs(kk - G.k) > 1e-4) { G.k = kk; R.scale.setScalar(kk); for (const a of G.arms) a.thick = (G.cs ? 1.35 : 1) + 0.25*G.gk; } }
-  nkE.setFromQuaternion(P.hq, 'YXZ'); const yaw = nkE.y, pitch = nkE.x, roll = nkE.z;
+  // P.T: mid-flip, the whole body is turned by this. Everything below works on the body as if it were upright, then it's all turned over at once
+  if (P.T) { (G.lastT ||= new Q4()).copy(P.T); G.flipping = true; } else if (G.flipping) { G.flipping = false; nkE.setFromQuaternion(G.lastT, 'YXZ'); G.yaw += nkE.y; }
+  nkE.setFromQuaternion(P.T ? nkQ.copy(P.T).invert().multiply(P.hq) : P.hq, 'YXZ'); const yaw = nkE.y, pitch = nkE.x, roll = nkE.z;
   // the body turns to follow the head, a moment behind (never more than 50 degrees off), and leans with it
   let d = Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)); G.yaw += d*(1 - Math.exp(-5*dt));
   let rel = Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)); if (Math.abs(rel) > 0.87) { G.yaw += rel - Math.sign(rel)*0.87; rel = Math.sign(rel)*0.87; }
@@ -532,6 +534,7 @@ function posePlayer(G, P, dt) {
   nkE.set(p, G.yaw + rel, r, 'YXZ'); const hrel = nkQ.copy(R.quaternion).invert().multiply(lnQ.setFromEuler(nkE));
   if (G.headBone && G.hb) G.headBone.quaternion.copy(G.hb.QpInv).multiply(hrel).multiply(G.hb.Qp).multiply(G.hb.L0);
   { const N = G.hb?.N || nkV.set(0, 0, 0); G.headG.quaternion.copy(hrel); G.headG.position.copy(N).sub(plW.copy(N).applyQuaternion(hrel)); }
+  if (P.T) R.quaternion.premultiply(P.T);
   R.updateMatrixWorld(true);
   // the hands, and the arms reaching for them from the shoulders
   for (const i of [0, 1]) {

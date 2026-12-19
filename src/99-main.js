@@ -4,7 +4,7 @@
 const clock = new THREE.Clock();
 let started = false, xrOK = false, frameN = 0;
 const SPAWN = new V3(-392, 0.15, 4);
-function placeAt(p, yaw = 0) { rig.position.copy(p); rig.rotation.set(0, yaw, 0); rig.updateMatrixWorld(true); vel.set(0, 0, 0); resyncBody(); }
+function placeAt(p, yaw = 0) { FLIP.on = FLIP.tilt = false; FLIP.w[0] = FLIP.w[1] = 0; FLIP.q.identity(); rig.position.copy(p); rig.rotation.set(0, yaw, 0); rig.updateMatrixWorld(true); vel.set(0, 0, 0); resyncBody(); }
 (async () => {
   try {
     setStatus('Painting the city…'); setBar(0.05);
@@ -39,7 +39,7 @@ async function start() {
 // the first time in: sound on, dressed, at home, and into a lobby (or the room in the link: ?room=CODE)
 let onStart = () => {
   startAudio(); dressSelf(); if (firstStart) return; firstStart = true;
-  claimHome(); goHome(); notify('Welcome to METAHUMAN. This is Calloway House, the safe house for everyone: nobody can hurt you here. Your room is upstairs: the suit closet, the computer (map, emergencies, leaderboard) and an open window. Your aunt lives downstairs, and she must never see you in a suit.', 'home');
+  claimHome(); goHome(); notify('Welcome to METAHUMAN. This is Calloway House, the safe house for everyone: nobody can hurt you here. Your room is upstairs: the suit closet, the computer and an open window. Your phone is in your left hip pocket: hold your grip there to take it out. Your aunt lives downstairs, and she must never see you in a suit.', 'home');
   const code = new URLSearchParams(location.search).get('room'); if (code) switchRoom(code); else joinPublic();
   if (micWanted) enableMic();
 };
@@ -53,8 +53,8 @@ renderer.setAnimationLoop(() => {
   const t0 = performance.now();
   try {
     readPads(dt);
-    if (mode === 'vr') { stepVR(dt); turnTick(dt); }
-    else if (mode === 'desk' || !mode) { if (mode) stepDesk(dt); else { camera.position.set(0, 1.6, 0); camera.rotation.set(-0.05, frameN*0.0006, 0, 'YXZ'); } }
+    if (mode === 'vr') { stepVR(dt); turnTick(dt); flipTick(dt); }
+    else if (mode === 'desk' || !mode) { if (mode) { stepDesk(dt); flipTick(dt); } else { camera.position.set(0, 1.6, 0); camera.rotation.set(-0.05, frameN*0.0006, 0, 'YXZ'); } }
     const head = headWorld(HEAD);
     skyTick(dt, head); cityTick(dt); if ((frameN & 3) === 0) chunkTick(head);
     if (started) for (const [, f] of TICKS) f(dt, head); else fxTick?.(dt);

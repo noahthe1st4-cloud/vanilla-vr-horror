@@ -207,6 +207,19 @@ function CITYGEN(WORKER) {
 
   // ------------------------------------------------ shapes of buildings ------------------------------------------------
   // the shell: what every building looks like from anywhere (walls with windows, setbacks, a roof). near: with its ledges and trim
+  // TRIM: how far a cornice stands out. Less than the width of your head, so sliding down or climbing a wall never catches under one
+  // (LIP: how much of that is solid. A lip over 4 cm would hold your head up like a shelf on the way down)
+  const TRIM = 0.07, LIP = 0.04, PARA = 0.5;
+  // ...and all of that trim is solid: exactly what's drawn
+  function trimCols(C, B) {
+    const S = STY[B.sty] || STY.brick, tiers = B.tiers || [[1, 0]], cx = (B.x0 + B.x1)/2, cz = (B.z0 + B.z1)/2, hw = (B.x1 - B.x0)/2, hd = (B.z1 - B.z0)/2, ch = B.h > 40 ? 1.2 : 0.7, t = LIP, p = 0.3;
+    for (let i = 0; i < tiers.length; i++) {
+      const y1 = i + 1 < tiers.length ? tiers[i + 1][1] : B.h, ex = hw*tiers[i][0], ez = hd*tiers[i][0];
+      sb(C, cx - ex - t, y1 - ch, cz - ez - t, cx + ex + t, y1 + 0.025, cz + ez + t);
+      if (!i && B.h > 14 && S.w !== 4 && !B.house) sb(C, cx - ex - t, 4.4, cz - ez - t, cx + ex + t, 4.79, cz + ez + t);
+      if (i === tiers.length - 1) { sb(C, cx - ex, y1, cz - ez, cx + ex, y1 + PARA, cz - ez + p); sb(C, cx - ex, y1, cz + ez - p, cx + ex, y1 + PARA, cz + ez); sb(C, cx - ex, y1, cz - ez + p, cx - ex + p, y1 + PARA, cz + ez - p); sb(C, cx + ex - p, y1, cz - ez + p, cx + ex, y1 + PARA, cz + ez - p); }
+    }
+  }
   function shell(G, B, near) {
     const S = STY[B.sty] || STY.brick, w = S.w, base = 0.15, s = B.seed, tiers = B.tiers || [[1, 0]], top = S.top;
     const cx = (B.x0 + B.x1)/2, cz = (B.z0 + B.z1)/2, hw = (B.x1 - B.x0)/2, hd = (B.z1 - B.z0)/2;
@@ -216,12 +229,12 @@ function CITYGEN(WORKER) {
       if (shopFloor) box(G, cx - ex, yb, cz - ez, cx + ex, shopFloor, cz + ez, { c: B.col, l: S.l, w: near ? 0 : B.kind === 'home' ? 7 : 8, s, skip: 12 | (near ? fb : 0), gy: base });
       box(G, cx - ex, shopFloor ? (near ? shopFloor : shopFloor) : yb, cz - ez, cx + ex, y1, cz + ez, { c: B.col, l: S.l, w: B.kind === 'home' ? 7 : w, s, v0: base, top: { c: top, l: L.roof }, skip: 4, gy: base });
       if (near) {   // a ledge at each setback and a cornice on top, so a wall ends like a real one
-        const t = 0.35, ch = B.h > 40 ? 1.2 : 0.7;
+        const t = TRIM, ch = B.h > 40 ? 1.2 : 0.7;
         box(G, cx - ex - t, y1 - ch, cz - ez - t, cx + ex + t, y1 + 0.025, cz + ez + t, {   // (2.5 cm proud of the roof, so the two tops never flicker)
            c: shade(B.col, 0.92), l: S.l === L.metal ? L.conc : S.l, s, top: { c: top, l: L.roof } });
-        if (!i && B.h > 14 && S.w !== 4 && !B.house) box(G, cx - ex - 0.12, 4.4, cz - ez - 0.12, cx + ex + 0.12, 4.79, cz + ez + 0.12, { c: shade(B.col, 0.85), l: S.l, s });
+        if (!i && B.h > 14 && S.w !== 4 && !B.house) box(G, cx - ex - TRIM, 4.4, cz - ez - TRIM, cx + ex + TRIM, 4.79, cz + ez + TRIM, { c: shade(B.col, 0.85), l: S.l, s });
         // parapet round the roof
-        if (i === tiers.length - 1) { const p = 0.3, ph = 1.0; for (const [a, b2, c2, d2] of [[-ex, -ez, ex, -ez + p], [-ex, ez - p, ex, ez], [-ex, -ez + p, -ex + p, ez - p], [ex - p, -ez + p, ex, ez - p]]) box(G, cx + a, y1, cz + b2, cx + c2, y1 + ph, cz + d2, { c: shade(B.col, 0.9), l: S.l === L.metal ? L.conc : S.l, s, skip: 4 }); }
+        if (i === tiers.length - 1) { const p = 0.3, ph = PARA; for (const [a, b2, c2, d2] of [[-ex, -ez, ex, -ez + p], [-ex, ez - p, ex, ez], [-ex, -ez + p, -ex + p, ez - p], [ex - p, -ez + p, ex, ez - p]]) box(G, cx + a, y1, cz + b2, cx + c2, y1 + ph, cz + d2, { c: shade(B.col, 0.9), l: S.l === L.metal ? L.conc : S.l, s, skip: 4 }); }
       }
     }
     crown(G, B, near);
@@ -241,7 +254,7 @@ function CITYGEN(WORKER) {
       case 'stacks': for (let i = 0; i < 3; i++) sb(C, B.x0 + 8 + i*12 - 3, H, B.z1 - 9, B.x0 + 8 + i*12 + 3, H + 52, B.z1 - 3); break;
       case 'chimney': sb(C, B.x1 - 7.8, H, B.z0 + 4.2, B.x1 - 4.2, H + 26, B.z0 + 7.8); break;
       case 'tank': { const x = cx + (B.seed % 5 - 2), z = cz + ((B.seed >> 3) % 5 - 2); sb(C, x - 2.2, H + 4, z - 2.2, x + 2.2, H + 8.5, z + 2.2); break; }
-      case 'billboard': { const fx = B.f ? B.f[0] : 0; if (fx) sb(C, cx - 0.2, H, cz - 6, cx + 0.2, H + 9, cz + 6); else sb(C, cx - 6, H, cz - 0.2, cx + 6, H + 9, cz + 0.2); break; }
+      case 'billboard': { const fx = B.f ? B.f[0] : 0; if (fx) sb(C, cx - 0.2, H + 3, cz - 6, cx + 0.2, H + 9, cz + 6); else sb(C, cx - 6, H + 3, cz - 0.2, cx + 6, H + 9, cz + 0.2); for (const a of [-4, 4]) sb(C, cx + (fx ? 0 : a) - 0.15, H, cz + (fx ? a : 0) - 0.15, cx + (fx ? 0 : a) + 0.15, H + 3, cz + (fx ? a : 0) + 0.15); break; }
     }
   }
   function crown(G, B, near) {
@@ -333,7 +346,7 @@ function CITYGEN(WORKER) {
   function nearChunk(id) {
     const b = blocks[id], G = GB(), GL = GB(), GI = GB(), SG = [], C = [], spots = [], r = rng(id*104729 + 7);
     slab(G, b);
-    for (const B of b.bs) { shell(G, B, true); if (B.room) interior(GI, GL, SG, C, B, spots, r); shellDetail(G, GL, SG, C, B, r); }
+    for (const B of b.bs) { shell(G, B, true); trimCols(C, B); if (B.room) interior(GI, GL, SG, C, B, spots, r); shellDetail(G, GL, SG, C, B, r); }
     streetProps(G, C, b, r, spots, GL);
     if (b.d === 'park') { park(G, b, true, C); parkProps(G, C, b, r); }
     if (b.sp === 'clock' || b.sp === 'hall' || b.sp === 'market' || b.sp === 'stadium') plaza(G, C, b, r);
@@ -391,7 +404,9 @@ function CITYGEN(WORKER) {
       F.bx(G, mid - dw/2 - 0.12, y0, -0.12, mid - dw/2, dh + 0.25, t, { c: fc, l: L.wood }); F.bx(G, mid + dw/2, y0, -0.12, mid + dw/2 + 0.12, dh + 0.25, t, { c: fc, l: L.wood });
       F.bx(GL, ra + 0.25, 0.75, 0.12, mid - dw/2 - 0.12, dh + 0.25, 0.16, { c: 0xb8d0d8, l: L.plain }); F.bx(GL, mid + dw/2 + 0.12, 0.75, 0.12, W - ra - 0.25, dh + 0.25, 0.16, { c: 0xb8d0d8, l: L.plain });
       SG.push({ t: B.shop ? names[B.name] : ({ police: 'POLICE PRECINCT 9', fire: 'ENGINE COMPANY 4', bank: 'FIRST CALLOWAY BANK', museum: 'MUSEUM OF NATURAL HISTORY', cinema: 'THE ORPHEUM', hospital: 'ST. BRIGID HOSPITAL', school: 'CALLOWAY HIGH', tower: 'LOBBY', hotel: 'THE GRAND MERIDIAN', spire: 'MERIDIAN SPIRE', market: 'HARBOR MARKET' }[B.kind] || ''), at: F.at(mid, -0.14), y: dh + 0.9, w: Math.min(W - 2*ra - 0.6, 8), h: 0.9, ry: F.rot, bg: '#' + fc.toString(16).padStart(6, '0'), fg: ['#f0e0b0', '#ffffff', '#ffd040', '#9ae0ff', '#ff9a7a'][B.seed % 5], lit: 1 });
-      if (B.shop && B.seed % 3 !== 0) { const aw = [0xc83a2a, 0x2a6a4a, 0x2a4a8a, 0xd8a020, 0x6a2a5a, 0xe8e0d0][B.seed % 6]; F.bx(G, ra, dh + 0.55, -1.6, W - ra, dh + 0.7, 0, { c: aw, l: L.stripe }); F.bx(G, ra, dh + 0.25, -1.6, W - ra, dh + 0.55, -1.5, { c: aw, l: L.stripe }); }
+      if (B.shop && B.seed % 3 !== 0) { const aw = [0xc83a2a, 0x2a6a4a, 0x2a4a8a, 0xd8a020, 0x6a2a5a, 0xe8e0d0][B.seed % 6]; F.bx(G, ra, dh + 0.55, -1.6, W - ra, dh + 0.7, 0, { c: aw, l: L.stripe }); F.bx(G, ra, dh + 0.25, -1.6, W - ra, dh + 0.55, -1.5, { c: aw, l: L.stripe }); F.col(C, ra, dh + 0.55, -1.6, W - ra, dh + 0.7, 0); F.col(C, ra, dh + 0.25, -1.6, W - ra, dh + 0.55, -1.5); }
+      // (the shop front's frame is solid too)
+      F.col(C, ra - 0.15, 0, -LIP, ra + 0.25, top, t); F.col(C, W - ra - 0.25, 0, -LIP, W - ra + 0.15, top, t); F.col(C, ra, dh + 0.25, -LIP, W - ra, top, t);
       F.col(C, ra, 0, -0.02, mid - dw/2, 0.75, t); F.col(C, mid + dw/2, 0, -0.02, W - ra, 0.75, t); F.col(C, ra + 0.25, 0.75, 0.1, mid - dw/2, dh + 0.25, 0.2); F.col(C, mid + dw/2, 0.75, 0.1, W - ra - 0.25, dh + 0.25, 0.2);
     }
     // the side or alley wall of an old building: a fire escape you can climb

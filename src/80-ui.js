@@ -1,6 +1,6 @@
 // =====================================================================================================================
-// ---------- no HUD. Messages pop up low in front of you for a moment; everything else is on the computer in your room at home (it was
-// your hand. Tap it with your other forefinger. On a computer: TAB takes the phone out, click to tap ----------
+// ---------- no HUD. Messages pop up low in front of you for a moment; everything else is on your phone (in a pocket on your left hip: hold
+// your grip there to take it out) and on the computer in your room, which shows the same screen ----------
 // =====================================================================================================================
 const INBOX = [];
 let onNotify = null;
@@ -22,20 +22,28 @@ function panelTouch(P, tip) {
   if (Math.abs(_pl.z) > 0.012 || Math.abs(_pl.x) > P.w/2 || Math.abs(_pl.y) > P.h/2) return null;
   return [(_pl.x/P.w + 0.5)*P.W, (0.5 - _pl.y/P.h)*P.H];
 }
-function panelHit(P, x, y) { for (const s of P.spots) if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) { sfx('click'); s.fn(); P.dirty = true; return true; } return false; }
+function spotAt(P, x, y, m = 0) { let best = null, bd = m + 0.01; for (const s of P.spots) { const d = Math.hypot(Math.max(s.x - x, 0, x - s.x - s.w), Math.max(s.y - y, 0, y - s.y - s.h)); if (d < bd) { bd = d; best = s; if (!d) break; } } return best; }
+function panelHit(P, x, y, m = 0) { const s = spotAt(P, x, y, m); if (!s) return false; sfx('click'); s.fn(); P.dirty = true; return true; }
 // Touching a screen with your right forefinger: a dot shows where your finger is as it comes close, and it only counts as a press when the
 // finger comes in from the front and touches the glass. Brushing past, or reaching through from behind, does nothing; to press again,
 // lift your finger off first.
 const DOT_GEO = new THREE.RingGeometry(0.0028, 0.0048, 20), DOT_MAT = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, fog: false, transparent: true, opacity: 0.9, depthTest: false });
+// The button under your finger lights up before you touch it, a near miss counts as a hit, and the one that was lit is the one that's
+// pressed (so a finger that slides a little on the way in still gets the key you meant)
+const HI_GEO = new THREE.PlaneGeometry(1, 1);
 function panelTick(P, dt, ti = 1) {
-  P.cool -= dt; if (!P.dot) { P.dot = new THREE.Mesh(DOT_GEO, DOT_MAT); P.dot.renderOrder = 10; P.g.add(P.dot); P.lastZ = 1; P.armed = true; }
-  P.dot.visible = false; if (!P.g.visible || mode !== 'vr' || !hands[ti].ctrl) { P.lastZ = 1; return; }
+  P.cool -= dt; if (!P.dot) { P.dot = new THREE.Mesh(DOT_GEO, DOT_MAT); P.dot.renderOrder = 10; P.g.add(P.dot); P.hi = new THREE.Mesh(HI_GEO, new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, fog: false, transparent: true, opacity: 0.28, depthWrite: false })); P.hi.renderOrder = 9; P.g.add(P.hi); P.lastZ = 1; P.armed = true; }
+  P.dot.visible = P.hi.visible = false; if (!P.g.visible || mode !== 'vr' || !hands[ti].ctrl) { P.lastZ = 1; P.lock = null; return; }
+  if (P.ti !== ti) { P.ti = ti; P.lastZ = -1; P.armed = false; }              // (the other finger: start again)
   _pm.copy(P.face.matrixWorld).invert(); _pl.copy(tipW[ti]).applyMatrix4(_pm); const k = P.g.scale.x;
-  const inside = Math.abs(_pl.x) < P.w/2 && Math.abs(_pl.y) < P.h/2, z = _pl.z*k;
-  if (!inside || z > 0.015) P.armed = true;                                   // (lifted off: ready to press again)
-  if (inside && z < 0.06 && z > -0.03) { P.dot.visible = true; P.dot.position.set(_pl.x, _pl.y, 0.0015); P.dot.scale.setScalar((z > 0 ? 1 + z*25 : 1)/k); }
-  if (inside && P.armed && P.cool <= 0 && z < 0.004 && z > -0.03 && P.lastZ >= 0.004) {
-    P.armed = false; P.cool = 0.25; pulse(hands[ti], 0.5, 25); panelHit(P, (_pl.x/P.w + 0.5)*P.W, (0.5 - _pl.y/P.h)*P.H); }
+  const e = 0.01/k, inside = Math.abs(_pl.x) < P.w/2 + e && Math.abs(_pl.y) < P.h/2 + e, z = _pl.z*k, x = (_pl.x/P.w + 0.5)*P.W, y = (0.5 - _pl.y/P.h)*P.H, slop = 16;
+  if (!inside || z > 0.012) P.armed = true;                                   // (lifted off: ready to press again)
+  if (inside && z > 0.005 && z < 0.09) P.lock = spotAt(P, x, y, slop); else if (!inside || z >= 0.09) P.lock = null;
+  if (inside && z < 0.09 && z > -0.03) { P.dot.visible = true; P.dot.position.set(_pl.x, _pl.y, 0.0022); P.dot.scale.setScalar((z > 0 ? 1 + z*25 : 1)/k);
+    const s = P.lock; if (s) { P.hi.visible = true; P.hi.scale.set(s.w/P.W*P.w, s.h/P.H*P.h, 1); P.hi.position.set(((s.x + s.w/2)/P.W - 0.5)*P.w, (0.5 - (s.y + s.h/2)/P.H)*P.h, 0.0014); } }
+  if (inside && P.armed && P.cool <= 0 && z < 0.005 && z > -0.06 && P.lastZ >= 0.005) {
+    P.armed = false; P.cool = 0.16; pulse(hands[ti], 0.5, 25); const s = P.lock; let px = x, py = y;
+    if (s && x > s.x - 45 && x < s.x + s.w + 45 && y > s.y - 45 && y < s.y + s.h + 45) { px = s.x + s.w/2; py = s.y + s.h/2; } panelHit(P, px, py, slop); }
   P.lastZ = z;
 }
 // a click on a computer: what's under the crosshair
@@ -58,6 +66,8 @@ const PHONE = makePanel(0.13, 0.24, 520);
 PHONE.app = 'HOME'; PHONE.zoom = 0; PHONE.open = false; PHONE.t = 0; PHONE.scroll = 0; PHONE.code = '';
 const APPS = [['DISPATCH', '#d83a2a', '🚨'], ['MAP', '#2a8a5a', '🗺'], ['HERO', '#2a5ad8', '🦸'], ['NEWS', '#c8a020', '📰'], ['MESSAGES', '#7a3ad8', '💬'], ['ROOM', '#2a9ab8', '👥'], ['SETTINGS', '#5a5a6a', '⚙'], ['MISSIONS', '#c86a2a', '⭐'], ['LEADERBOARD', '#b8902a', '🏆']];
 let WAYPOINT = null;
+// leaving a room takes two touches (so a stray finger never throws you out), and you can always go back where you were
+const phoneAsk = (k, go) => () => { if (PHONE.ask === k && performance.now() < PHONE.askT) { PHONE.ask = null; PHONE.prev = { name: roomName, pub: matching || /^PUBLIC/i.test(roomName) ? pubNow : 0 }; go(); } else { PHONE.ask = k; PHONE.askT = performance.now() + 3000; setTimeout(() => { if (performance.now() >= PHONE.askT) PHONE.ask = null; phoneDirty = true; }, 3100); } };
 function drawPhone() {
   const P = PHONE, X = P.x, W = P.W, H = P.H; P.spots = []; P.dirty = false;
   X.fillStyle = '#0d1018'; X.fillRect(0, 0, W, H);
@@ -67,26 +77,27 @@ function drawPhone() {
   pText(P, '♥ ' + Math.round(ME.hp), 150, 30, 26, ME.hp > 35 ? '#7aff9a' : '#ff6a5a');
   pText(P, (roomName || 'OFFLINE') + ' · ' + (peers.size + 1) + '/' + MAX_PLAYERS, W - 30, 30, 22, '#cfd8ff', 'right', 300);
   const app = P.app;
-  if (app !== 'HOME') { pBtn(P, 16, 58, 110, 56, '◀', () => { P.app = 'HOME'; P.scroll = 0; }, { bg: '#2a3050' }); pText(P, app, W/2 + 40, 86, 40, '#fff', 'center', W - 200, '{s}px Bangers, Impact, sans-serif'); }
-  const y0 = app === 'HOME' ? 70 : 130;
+  if (app !== 'HOME') { pBtn(P, 12, 52, 130, 72, '◀', () => { P.app = app === 'CODE' ? 'ROOM' : 'HOME'; P.scroll = 0; }, { bg: '#3a4a8a', size: 44 }); pText(P, app === 'CODE' ? 'ROOM CODE' : app, W/2 + 60, 88, 42, '#fff', 'center', W - 200, '{s}px Bangers, Impact, sans-serif'); }
+  const y0 = app === 'HOME' ? 56 : 138;
   if (app === 'HOME') {
-    const H0 = HERO_BY[ME.hero]; X.fillStyle = ME.suited ? H0.col : '#3a4060'; X.beginPath(); X.roundRect(20, y0, W - 40, 150, 26); X.fill();
+    const H0 = HERO_BY[ME.hero]; X.fillStyle = ME.suited ? H0.col : '#3a4060'; X.beginPath(); X.roundRect(14, y0, W - 28, 142, 26); X.fill();
     pText(P, ME.suited ? H0.name : myName, 44, y0 + 46, 50, '#fff', 'left', W - 90, '{s}px Bangers, Impact, sans-serif');
     pText(P, (ME.suited ? 'ON DUTY' : 'OFF DUTY · ' + H0.name) + ' · LV ' + myLevel(), 44, y0 + 96, 24, '#ffffffcc', 'left', W - 90);
     pText(P, 'IDENTITY: ' + (ME.known ? 'EXPOSED' : ME.heat > 60 ? 'IN DANGER' : ME.heat > 25 ? 'RUMOURS' : 'SECRET'), 44, y0 + 128, 22, ME.known || ME.heat > 60 ? '#ffb0a0' : '#c0ffd0');
-    APPS.forEach(([n, c, ic], i) => { const cx = 30 + (i % 3)*158, cy = y0 + 180 + Math.floor(i/3)*170; const unread = n === 'MESSAGES' ? INBOX.filter(m => !m.read).length : n === 'DISPATCH' ? EMS.list.filter(e => !e.done).length : 0;
-      pBtn(P, cx, cy, 140, 120, ic, () => { P.app = n; P.scroll = 0; if (n === 'MESSAGES') for (const m of INBOX) m.read = true; }, { bg: c, size: 64, font: '{s}px sans-serif', r: 30 });
-      pText(P, n, cx + 70, cy + 140, 20, '#dfe6ff', 'center', 150); if (unread) { X.fillStyle = '#ff3a2a'; X.beginPath(); X.arc(cx + 130, cy + 8, 20, 0, 7); X.fill(); pText(P, String(unread), cx + 130, cy + 9, 24, '#fff', 'center'); } });
-    wrapText(P, 'Your suits are in the closet behind you: grab one and hold it to your chest. Aunt Odette\'s suspicion: ' + Math.round(AUNT.sus) + '%', 30, H - 100, W - 60, 22, '#9aa6d0', 1.25, 3);
+    APPS.forEach(([n, c, ic], i) => { const cx = 14 + (i % 3)*167, cy = y0 + 156 + Math.floor(i/3)*196; const unread = n === 'MESSAGES' ? INBOX.filter(m => !m.read).length : n === 'DISPATCH' ? EMS.list.filter(e => !e.done).length : 0;
+      pBtn(P, cx, cy, 158, 152, ic, () => { P.app = n; P.scroll = 0; if (n === 'MESSAGES') for (const m of INBOX) m.read = true; }, { bg: c, size: 84, font: '{s}px sans-serif', r: 30 });
+      pText(P, n, cx + 79, cy + 172, 26, '#dfe6ff', 'center', 158); if (unread) { X.fillStyle = '#ff3a2a'; X.beginPath(); X.arc(cx + 136, cy + 20, 24, 0, 7); X.fill(); pText(P, String(unread), cx + 136, cy + 21, 30, '#fff', 'center'); } });
+    const sure = performance.now() < homeArm; pBtn(P, 14, H - 152, W - 28, 96, ME.atHome ? "YOU'RE HOME" : sure ? 'TOUCH AGAIN TO GO HOME' : '🏠  GO HOME', ME.atHome ? null : () => { goHomeAsk(); setTimeout(() => { phoneDirty = true; }, 2600); }, { bg: ME.atHome ? '#3a4060' : sure ? '#c87a10' : '#e0b000', fg: ME.atHome || sure ? '#fff' : '#1a1400', size: 42 });
+    pText(P, 'Aunt Odette suspects you: ' + Math.round(AUNT.sus) + '%', W/2, H - 28, 22, '#9aa6d0', 'center', W - 40);
   }
   if (app === 'DISPATCH') {
     const L = EMS.list.filter(e => !e.done).sort((a, b) => a.p.distanceTo(HEAD) - b.p.distanceTo(HEAD));
     if (!L.length) wrapText(P, 'All quiet in the city. Emergencies come up all the time; this buzzes when one does.', 30, y0 + 40, W - 60, 28, '#cfd8ff');
-    L.slice(0, 5).forEach((e, i) => { const y = y0 + 10 + i*150, d = Math.round(e.p.distanceTo(HEAD)), on = WAYPOINT === e;
-      X.fillStyle = on ? '#4a1a1a' : '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, 136, 20); X.fill();
+    L.slice(0, 4).forEach((e, i) => { const y = y0 + 4 + i*198, d = Math.round(e.p.distanceTo(HEAD)), on = WAYPOINT === e;
+      X.fillStyle = on ? '#4a1a1a' : '#1e2440'; X.beginPath(); X.roundRect(14, y, W - 28, 188, 20); X.fill();
       pText(P, e.title, 40, y + 32, 34, '#ff7a6a', 'left', W - 200, '{s}px Bangers, Impact, sans-serif'); pText(P, d + ' m', W - 40, y + 32, 26, '#fff', 'right');
       pText(P, e.where, 40, y + 72, 22, '#cfd8ff', 'left', W - 80);
-      pBtn(P, 40, y + 92, W - 80, 36, on ? 'GUIDING YOU THERE ✓' : 'SHOW ME THE WAY', () => { WAYPOINT = on ? null : e; }, { bg: on ? '#2a8a4a' : '#3a4a8a', size: 22, r: 14 }); });
+      pBtn(P, 26, y + 96, W - 52, 82, on ? 'GUIDING YOU THERE ✓' : 'SHOW ME THE WAY', () => { WAYPOINT = on ? null : e; }, { bg: on ? '#2a8a4a' : '#3a4a8a', size: 34, r: 18 }); });
   }
   if (app === 'LEADERBOARD') {
     pText(P, 'EVERYONE IN ' + (roomName || 'THIS LOBBY'), 30, y0 + 20, 22, '#9aa6d0', 'left', W - 60);
@@ -110,7 +121,7 @@ function drawPhone() {
     for (const p of peers.values()) if (p.has) { X.fillStyle = p.suited ? HERO_BY[p.hero].col : '#ffffff'; X.beginPath(); X.arc(X0 + (p.head.x - cx)*S, Z0 + (p.head.z - cz)*S, 7, 0, 7); X.fill(); }
     const H0 = myHome(); if (H0) { X.fillStyle = '#ffe060'; X.font = '28px sans-serif'; X.fillText('🏠', X0 + (H0.B.x0 - cx)*S, Z0 + (H0.B.z0 - cz)*S); }
     lookDir(tB); const a = Math.atan2(tB.x, -tB.z); X.save(); X.translate(X0, Z0); X.rotate(a); X.fillStyle = '#2aa0ff'; X.beginPath(); X.moveTo(0, -16); X.lineTo(11, 12); X.lineTo(0, 6); X.lineTo(-11, 12); X.closePath(); X.fill(); X.strokeStyle = '#fff'; X.lineWidth = 3; X.stroke(); X.restore();
-    X.restore(); pBtn(P, W - 130, y0 + 14, 50, 50, '+', () => { PHONE.zoom = Math.min(3, (PHONE.zoom || 0) + 1); }, { bg: '#000a' }); pBtn(P, W - 74, y0 + 14, 50, 50, '−', () => { PHONE.zoom = Math.max(0, (PHONE.zoom || 0) - 1); }, { bg: '#000a' });
+    X.restore(); pBtn(P, W - 124, y0 + 10, 96, 96, '+', () => { PHONE.zoom = Math.min(3, (PHONE.zoom || 0) + 1); }, { bg: '#000a', size: 60 }); pBtn(P, W - 124, y0 + 116, 96, 96, '−', () => { PHONE.zoom = Math.max(0, (PHONE.zoom || 0) - 1); }, { bg: '#000a', size: 60 });
   }
   if (app === 'HERO') {
     const H0 = HERO_BY[ME.hero], L = myLevel(), into = ME.xp - xpFor(L), need = L >= MAX_LEVEL ? 1 : xpFor(L + 1) - xpFor(L);
@@ -120,7 +131,7 @@ function drawPhone() {
     pText(P, 'HOW TO USE YOUR POWERS', 30, y0 + 226, 26, H0.col, 'left', W - 60, '{s}px Bangers, Impact, sans-serif'); let y = y0 + 250;
     for (const [doIt, get] of H0.how || []) { X.fillStyle = '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, 78, 14); X.fill(); pText(P, doIt, 34, y + 24, 19, '#cfd8ff', 'left', W - 68); pText(P, '→ ' + get, 34, y + 56, 23, '#fff', 'left', W - 68); y += 86; }
     wrapText(P, 'SUIT UP: grip both hands at your chest, then pull them apart. Change out of sight, or people work out who you are.', 30, y + 14, W - 60, 18, '#9aa6d0', 1.25, 3);
-    pBtn(P, 20, H - 84, W - 40, 64, 'SHOW THE GUIDE IN FRONT OF ME', () => showGuide(true), { bg: '#3a4a8a', size: 24, r: 16 });
+    pBtn(P, 14, H - 92, W - 28, 80, 'SHOW THE GUIDE IN FRONT OF ME', () => showGuide(true), { bg: '#3a4a8a', size: 28, r: 18 });
   }
   if (app === 'NEWS') {
     pText(P, 'CALLOWAY 9 NEWS', 30, y0 + 24, 34, '#ff5a4a', 'left', 0, '{s}px Bangers, Impact, sans-serif'); let y = y0 + 70;
@@ -129,25 +140,28 @@ function drawPhone() {
   }
   if (app === 'MESSAGES') {
     let y = y0 + 20; if (!INBOX.length) wrapText(P, 'Nothing yet.', 30, y, W - 60, 26, '#cfd8ff');
-    for (const m of INBOX.slice(PHONE.scroll, PHONE.scroll + 7)) { if (y > H - 100) break; const col = { em: '#ff7a6a', id: '#ffb0d0', level: '#ffd040', xp: '#ffd040', bad: '#ff8a7a', staff: '#ffd34a', home: '#c8e0a0' }[m.k] || '#cfd8ff'; const n = wrapText(P, m.t, 34, y, W - 68, 22, col, 1.25, 3); y += n*28 + 22; X.fillStyle = '#ffffff18'; X.fillRect(30, y - 14, W - 60, 2); }
-    pBtn(P, 20, H - 90, (W - 50)/2, 70, '▲', () => { PHONE.scroll = Math.max(0, PHONE.scroll - 5); }, { bg: '#2a3050' }); pBtn(P, 30 + (W - 50)/2, H - 90, (W - 50)/2, 70, '▼', () => { PHONE.scroll = Math.min(Math.max(0, INBOX.length - 5), PHONE.scroll + 5); }, { bg: '#2a3050' });
+    for (const m of INBOX.slice(PHONE.scroll, PHONE.scroll + 7)) { if (y > H - 150) break; const col = { em: '#ff7a6a', id: '#ffb0d0', level: '#ffd040', xp: '#ffd040', bad: '#ff8a7a', staff: '#ffd34a', home: '#c8e0a0' }[m.k] || '#cfd8ff'; const n = wrapText(P, m.t, 34, y, W - 68, 22, col, 1.25, 3); y += n*28 + 22; X.fillStyle = '#ffffff18'; X.fillRect(30, y - 14, W - 60, 2); }
+    pBtn(P, 14, H - 104, (W - 42)/2, 92, '▲', () => { PHONE.scroll = Math.max(0, PHONE.scroll - 5); }, { bg: '#2a3050' }); pBtn(P, 28 + (W - 42)/2, H - 104, (W - 42)/2, 92, '▼', () => { PHONE.scroll = Math.min(Math.max(0, INBOX.length - 5), PHONE.scroll + 5); }, { bg: '#2a3050' });
   }
   if (app === 'ROOM') {
     pText(P, 'YOU ARE IN', 30, y0 + 20, 22, '#9aa6d0'); pText(P, roomName || 'NOT CONNECTED', 30, y0 + 58, 40, '#fff', 'left', W - 60, '{s}px Bangers, Impact, sans-serif');
     let y = y0 + 96; const list = [[myName + ' (you)', ME.suited ? HERO_BY[ME.hero].col : '#fff'], ...[...peers.values()].map(p => [(p.owner ? '★ ' : p.admin ? '◆ ' : '') + (p.suited ? HERO_BY[p.hero].name + (p.known ? ' (' + p.name + ')' : '') : p.name), p.suited ? HERO_BY[p.hero].col : '#fff'])];
-    for (const [n, c] of list.slice(0, 8)) { pText(P, '• ' + n, 36, y, 22, c, 'left', W - 70); y += 30; } if (list.length > 8) pText(P, '+' + (list.length - 8) + ' more', 36, y, 20, '#9aa6d0'), y += 30;
-    y = Math.max(y + 10, y0 + 360); pText(P, 'PRIVATE ROOM CODE: ' + (PHONE.code || '—'), 30, y, 24, '#ffd040', 'left', W - 60); y += 24;
-    const keys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; for (let i = 0; i < keys.length; i++) { const kx = 20 + (i % 9)*53, ky = y + Math.floor(i/9)*50; pBtn(P, kx, ky, 48, 44, keys[i], () => { if (PHONE.code.length < 10) PHONE.code += keys[i]; }, { bg: '#2a3050', size: 24, r: 10 }); }
-    y += 4*50 + 6; pBtn(P, 20, y, 150, 60, '⌫', () => { PHONE.code = PHONE.code.slice(0, -1); }, { bg: '#5a2a2a' });
-    // leaving a room takes two touches (so a stray finger never throws you out), and you can always go back where you were
-    const ask = (k, go) => () => { if (PHONE.ask === k && performance.now() < PHONE.askT) { PHONE.ask = null; PHONE.prev = { name: roomName, pub: matching || /^PUBLIC/i.test(roomName) ? pubNow : 0 }; go(); } else { PHONE.ask = k; PHONE.askT = performance.now() + 3000; setTimeout(() => { phoneDirty = true; }, 3100); } };
-    pBtn(P, 180, y, W - 200, 60, PHONE.ask === 'code' ? 'TOUCH AGAIN TO JOIN' : 'JOIN CODE', ask('code', () => { if (PHONE.code) switchRoom(PHONE.code); }), { bg: PHONE.ask === 'code' ? '#c87a10' : '#2a8a4a', size: 30 });
-    pBtn(P, 20, y + 70, W - 40, 60, PHONE.ask === 'pub' ? 'TOUCH AGAIN TO JOIN A PUBLIC LOBBY' : 'JOIN A PUBLIC LOBBY', ask('pub', () => joinPublic()), { bg: PHONE.ask === 'pub' ? '#c87a10' : '#2a5ad8', size: 28 });
-    if (PHONE.prev && PHONE.prev.name && PHONE.prev.name !== roomName) pBtn(P, 20, y + 140, W - 40, 60, '◀ BACK TO ' + PHONE.prev.name, () => { const v = PHONE.prev; PHONE.prev = null; if (v.pub) joinPublic(v.pub); else switchRoom(v.name); }, { bg: '#5a3a8a', size: 26 });
+    for (const [n, c] of list.slice(0, 9)) { pText(P, '• ' + n, 36, y, 26, c, 'left', W - 70); y += 34; } if (list.length > 9) pText(P, '+' + (list.length - 9) + ' more', 36, y, 24, '#9aa6d0');
+    y = H - 360; pBtn(P, 14, y, W - 28, 106, 'TYPE A ROOM CODE', () => { P.app = 'CODE'; }, { bg: '#2a8a4a', size: 44 });
+    pBtn(P, 14, y + 120, W - 28, 106, PHONE.ask === 'pub' ? 'TOUCH AGAIN TO JOIN' : 'JOIN A PUBLIC LOBBY', phoneAsk('pub', () => joinPublic()), { bg: PHONE.ask === 'pub' ? '#c87a10' : '#2a5ad8', size: 40 });
+    if (PHONE.prev && PHONE.prev.name && PHONE.prev.name !== roomName) pBtn(P, 14, y + 240, W - 28, 100, '◀ BACK TO ' + PHONE.prev.name, () => { const v = PHONE.prev; PHONE.prev = null; if (v.pub) joinPublic(v.pub); else switchRoom(v.name); }, { bg: '#5a3a8a', size: 34 });
+  }
+  if (app === 'CODE') {   // six big keys across, the whole width of the screen
+    X.fillStyle = '#05070c'; X.beginPath(); X.roundRect(14, y0, W - 28, 84, 18); X.fill(); X.lineWidth = 4; X.strokeStyle = '#ffd040'; X.stroke();
+    pText(P, PHONE.code || 'TYPE THE CODE', W/2, y0 + 44, PHONE.code ? 60 : 34, PHONE.code ? '#ffd040' : '#6a7090', 'center', W - 60);
+    const keys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', kw = (W - 28 + 8)/6, kh = 95;
+    for (let i = 0; i < keys.length; i++) pBtn(P, 14 + (i % 6)*kw, y0 + 96 + Math.floor(i/6)*kh, kw - 8, kh - 8, keys[i], () => { if (PHONE.code.length < 10) PHONE.code += keys[i]; }, { bg: i < 26 ? '#34407a' : '#2a5a6a', size: 56, r: 14 });
+    const y = y0 + 96 + 6*kh + 4; pBtn(P, 14, y, 150, H - y - 14, '⌫', () => { PHONE.code = PHONE.code.slice(0, -1); }, { bg: '#8a2a2a', size: 60 });
+    pBtn(P, 176, y, W - 190, H - y - 14, PHONE.ask === 'code' ? 'TOUCH AGAIN' : 'JOIN', phoneAsk('code', () => { if (PHONE.code) switchRoom(PHONE.code); P.app = 'ROOM'; }), { bg: PHONE.ask === 'code' ? '#c87a10' : '#2a8a4a', size: 52 });
   }
   if (app === 'SETTINGS') {
-    let y = y0 + 10; const row = (label, val, fn) => { pBtn(P, 20, y, W - 40, 74, label + ': ' + val, fn, { bg: '#262c48', al: 'left', size: 28 }); y += 86; };
-    row('TURNING', turnMode === 'snap' ? 'SNAP ' + snapDeg + '°' : turnMode === 'smooth' ? 'SMOOTH' : 'OFF', () => { turnMode = turnMode === 'snap' ? (snapDeg === 45 ? 'smooth' : (snapDeg = 45, store('cc_snap', '45'), 'snap')) : turnMode === 'smooth' ? 'off' : (snapDeg = 30, store('cc_snap', '30'), 'snap'); store('cc_turn', turnMode); });
+    let y = y0 + 10; const row = (label, val, fn) => { pBtn(P, 14, y, W - 28, 118, label + ': ' + val, fn, { bg: '#2c3560', al: 'left', size: 36 }); y += 132; };
+    row('TURNING', turnMode === 'snap' ? 'SNAP ' + snapDeg + '°' : turnMode === 'smooth' ? 'SMOOTH' : 'OFF', () => { turnMode = turnMode === 'snap' ? (snapDeg === 45 ? 'smooth' : (snapDeg = 45, store('cc_snap', '45'), 'snap')) : turnMode === 'smooth' ? 'none' : (snapDeg = 30, store('cc_snap', '30'), 'snap'); store('cc_turn', turnMode); });
     row('VOICE CHAT', micWanted ? (micStream ? (micMuted ? 'MUTED' : 'ON') : micError || 'STARTING') : 'OFF', () => setMicWanted(!micWanted));
     row('VOLUME', Math.round((master?.gain.value ?? 0.9)*100) + '%', () => { if (!master) return; let v = master.gain.value + 0.2; if (v > 1.05) v = 0.2; master.gain.value = v; store('cc_vol', String(v)); });
     row('TIME OF DAY', timeMode.toUpperCase(), () => { timeMode = timeMode === 'live' ? 'day' : timeMode === 'day' ? 'night' : 'live'; store('cc_time', timeMode); forceShadow(); });
@@ -160,15 +174,56 @@ function drawPhone() {
 let homeArm = 0; function goHomeAsk() { if (performance.now() < homeArm) { homeArm = 0; goHome(); notify('You went home.', 'home'); } else { homeArm = performance.now() + 2500; notify('Touch GO HOME again to go home.', 'home'); } }
 // ----- THE COMPUTER: the old phone's screen, now a tall monitor on the desk in your room (see the house). Touch it with either forefinger -----
 const _hp = new V3(), _hd = new V3(), _hf = new V3(), _hr = new V3();
+// ----- YOUR PHONE: the same screen, in a case the colour of your hero, worn in a pocket on your left hip. Put a hand there and hold
+// the grip: it comes out and stays in that hand for as long as you hold on. Let go and it's back in your pocket. The screen only ever
+// answers a finger while it's in your hand, and a hand that's busy with the phone doesn't set off your powers -----
+const CELL = (() => {
+  const w = 0.185, h = w*PHONE.H/PHONE.W, g = new THREE.Group(), caseM = new THREE.MeshLambertMaterial({ color: '#2a5ad8' });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: PHONE.tex, toneMapped: false, fog: false }));
+  const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.016, h + 0.016, 0.012).translate(0, 0, -0.0068), caseM); g.add(back, face); g.visible = false; scene.add(g);
+  return { g, face, caseM, w, h, W: PHONE.W, H: PHONE.H, cool: 0, held: -1, pend: -1, pendT: 0, near: false, get spots() { return PHONE.spots; }, set dirty(v) { PHONE.dirty = v; }, get dirty() { return PHONE.dirty; } };
+})();
+const _cp = new V3(), _cq = new Q4(), _co = new THREE.Object3D(), POCKET_K = 0.42;
+function pocketAt(out) {   // your left hip, a little in front (it goes with your body, not with where you look up or down)
+  headWorld(out); const up = rigUp(_hr); lookDir(_hf); _hf.addScaledVector(up, -_hf.dot(up)); if (_hf.lengthSq() < 0.01) _hf.set(0, 0, -1).applyQuaternion(rig.quaternion); _hf.normalize();
+  const k = rig.scale.y; out.addScaledVector(up, -0.56*k).addScaledVector(_hf, 0.1*k); _hf.cross(up); return out.addScaledVector(_hf, -0.2*k);   // (_hf is now your right)
+}
+function cellTick(dt) {
+  const C = CELL; if (!started || !mode || ME.ko) { C.held = C.pend = -1; C.g.visible = false; for (const h of hands) h.mute = false; return; }
+  pocketAt(_cp);
+  if (mode === 'desk') { if (deskPress('KeyP')) { C.held = C.held < 0 ? 0 : -1; C.fresh = true; } }
+  else {
+    if (C.held >= 0) { const h = hands[C.held]; if (!h.ctrl || h.lost || h.rawGrip < 0.3) { C.held = -1; sfx('off', h.pos, 0.6); } }
+    if (C.pend >= 0) { const h = hands[C.pend], o = hands[1 - C.pend]; C.pendT += dt; if (h.rawGrip < 0.4 || o.rawGrip > 0.4) C.pend = -1; else if (C.pendT > 0.09) { C.held = C.pend; C.pend = -1; C.fresh = true; PHONE.dirty = true; sfx('on', h.pos, 0.7); pulse(h, 0.7, 50); } }
+    let near = false; if (C.held < 0 && C.pend < 0) for (const h of hands) { if (!h.ctrl || h.lost || PW.held[h.i] || PW.line[h.i] || PW.grab?.[h.i]) continue;
+      const on = h.pos.distanceTo(_cp) < 0.16*rig.scale.y; if (on) { near = true; if (!C.near) pulse(h, 0.25, 15); if (h.rawGrip > 0.6 && !(h.prevRaw > 0.6) && hands[1 - h.i].rawGrip < 0.4) { C.pend = h.i; C.pendT = 0; break; } } }
+    C.near = near;
+    for (const h of hands) { h.prevRaw = h.rawGrip; const tap = C.held >= 0 && h.i !== C.held && !PW.line[h.i] && !PW.held[h.i] && h.pos.distanceTo(C.g.position) < 0.36*rig.scale.y;
+      if (h.i === C.held || h.i === C.pend || tap) h.mute = true; else if (h.mute && !(h.rawGrip > 0.3) && !(h.rawTrig > 0.3)) h.mute = false;
+      if (h.mute) { h.grip = 0; h.trig = 0; } }
+  }
+  cellPlace(dt);
+}
+function cellPlace(dt) {
+  const C = CELL, k = rig.scale.x; C.g.visible = true; C.caseM.color.set(ME.suited ? HERO_BY[ME.hero].col : '#2a2e3a');
+  if (C.held >= 0) {   // out: it stands up out of your fist and turns to face you, whichever way your wrist is
+    const h = hands[C.held]; _co.up.copy(rigUp(_hr)); headWorld(_hd); _co.position.copy(h.pos).addScaledVector(_hr, 0.185*k); if (mode === 'desk') { lookDir(_hf); _co.position.copy(_hd).addScaledVector(_hf, 0.36); } _co.lookAt(_hd);
+    C.g.position.copy(_co.position); if (C.fresh) { C.g.quaternion.copy(_co.quaternion); C.fresh = false; } else C.g.quaternion.slerp(_co.quaternion, 1 - Math.exp(-9*dt)); C.g.scale.setScalar(k);
+  } else { pocketAt(_cp); C.g.position.copy(_cp); _co.up.copy(rigUp(_hr)); _co.position.copy(_cp); _co.lookAt(_hd.copy(_cp).addScaledVector(_hf, -1)); C.g.quaternion.copy(_co.quaternion); C.g.scale.setScalar(POCKET_K*k*(C.near ? 1.15 : 1)); }
+  C.g.updateMatrixWorld(true);
+}
+onTick(5, cellTick);
 PHONE.held = -1;
 function phoneTick(dt) {
-  const on = !!HOME_UI?.g.visible && PHONE.g.parent === HOME_UI.g; PHONE.open = on; PHONE.g.visible = on; if (!on) { if (PHONE.dot) PHONE.dot.visible = false; return; }
-  headWorld(_hp); PHONE.g.getWorldPosition(_hd); const near = _hp.distanceTo(_hd) < 4;
+  const comp = !!HOME_UI?.g.visible && PHONE.g.parent === HOME_UI.g; PHONE.g.visible = comp; if (!comp && PHONE.dot) PHONE.dot.visible = PHONE.hi.visible = false;
+  headWorld(_hp); const near = comp && _hp.distanceTo(PHONE.g.getWorldPosition(_hd)) < 4, held = CELL.held, on = near || held >= 0; PHONE.open = on;
   PHONE.redrawT = (PHONE.redrawT || 0) - dt;
-  if (PHONE.dirty || (near && phoneDirty) || (near && PHONE.redrawT <= 0)) { phoneDirty = false; PHONE.redrawT = PHONE.app === 'MAP' ? 0.2 : 1; drawPhone(); }
-  // (whichever forefinger is nearer the screen does the touching)
-  const ti = mode === 'vr' && tipW[0].distanceTo(_hd) < tipW[1].distanceTo(_hd) ? 0 : 1;
-  if (near) panelTick(PHONE, dt, ti); else if (PHONE.dot) PHONE.dot.visible = false;
+  if (on && (PHONE.dirty || phoneDirty || PHONE.redrawT <= 0)) { phoneDirty = false; PHONE.redrawT = PHONE.app === 'MAP' ? 0.2 : 1; drawPhone(); }
+  // the computer: (whichever forefinger is nearer the screen does the touching)
+  if (near) panelTick(PHONE, dt, mode === 'vr' && tipW[0].distanceTo(_hd) < tipW[1].distanceTo(_hd) ? 0 : 1); else if (PHONE.dot) PHONE.dot.visible = PHONE.hi.visible = false;
+  // the phone: only while it's in your hand, only your other hand's finger, and only a finger that's tapping (an arm swinging past is running)
+  if (held >= 0) { const o = hands[1 - held], swing = _hf.copy(o.vel).sub(hands[held].vel).length() > 1.8; panelTick(CELL, dt, 1 - held); if (swing) { CELL.armed = false; CELL.lastZ = -1; } }
+  else if (CELL.dot) { CELL.dot.visible = CELL.hi.visible = false; CELL.lastZ = -1; CELL.armed = false; }
 }
 onTick(61, phoneTick);
 // ----- MESSAGES as they come in: a small card that pops up low in front of you for a few seconds (out in the city there's no screen) -----
@@ -192,7 +247,7 @@ function drawGuide() {
   pText(P, Hh.name, 30, 62, 58, Hh.col, 'left', W - 260, '{s}px Bangers, Impact, sans-serif'); pText(P, 'POWER GUIDE', W - 30, 62, 30, '#9aa6d0', 'right', 220, '{s}px Bangers, Impact, sans-serif');
   const L = Hh.how || [], rh = Math.min(104, (P.H - 150)/Math.max(1, L.length)); let y = 108;
   for (const [doIt, get] of L) { X.fillStyle = '#1e2440'; X.beginPath(); X.roundRect(20, y, W - 40, rh - 10, 16); X.fill(); pText(P, doIt, 40, y + rh*0.3, 26, '#cfd8ff', 'left', W - 80); pText(P, '→ ' + get, 40, y + rh*0.66, 32, '#fff', 'left', W - 80, '900 {s}px Nunito, sans-serif'); y += rh; }
-  pText(P, 'It\'s on the computer in your room too (the HERO app)', W/2, P.H - 22, 20, '#7a86b0', 'center', W - 40); P.tex.needsUpdate = true;
+  pText(P, 'It\'s on your phone too (the HERO app)', W/2, P.H - 22, 20, '#7a86b0', 'center', W - 40); P.tex.needsUpdate = true;
 }
 function showGuide(force) {
   const k = 'cc_guide_' + ME.hero, n = +(stored(k) || 0); if (!force && n >= 3) return; store(k, String(n + 1));
@@ -212,42 +267,17 @@ onNotify = m => { phoneDirty = true; if (started) { showToast(m); pulse(hands[1]
 // ----- the way to an emergency: a column of light in the world, not an arrow on your face -----
 const BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 BEACON.visible = false; scene.add(BEACON);
-// ----- THE WAY HOME: a warm gold column of light over Calloway House whenever you're out, and a compass on your left wrist -----
-// Raise your left hand in front of your eyes and hold it there: an arrow home, how far, and a HOME button. Touch the button twice
-// with your right forefinger to go straight home (desk: H twice)
-const HOME_BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ff8a10', transparent: true, opacity: 0.14, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+// ----- THE WAY HOME: a yellow column of light over Calloway House whenever you're out (GO HOME is on your phone; desk: H twice) -----
+const HOME_BEACON = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 400, 12, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: '#ffd800', transparent: true, opacity: 0.4, toneMapped: false, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 HOME_BEACON.visible = false; scene.add(HOME_BEACON);
 const homeDoorAt = out => { const H = myHome() || HOMES[0]; if (!H) return null; const F = homeFrame(H.B), [x, z] = F.at(F.mid, -1.5); return out.set(x, 0, z); };
-const WRIST = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 200; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const g = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.117), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false, toneMapped: false }));
-  g.renderOrder = 999; g.visible = false; scene.add(g); return { c, x: c.getContext('2d'), tex, g, hold: 0, t: 0, ang: 0, dist: 0, touch: false }; })();
-const _wh = new V3(), _wf = new V3(), _wd = new V3(), _wb = new V3();
-function drawWrist(W, home) {
-  const x = W.x; x.clearRect(0, 0, 256, 200); x.fillStyle = 'rgba(14,18,28,0.86)'; x.beginPath(); x.roundRect(4, 4, 248, 192, 22); x.fill(); x.strokeStyle = '#ffc23a'; x.lineWidth = 4; x.stroke();
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffd36a'; x.font = '30px Bangers, Impact, sans-serif';
-  if (home) { x.fillText("YOU'RE HOME", 128, 100); W.tex.needsUpdate = true; return; }
-  x.save(); x.translate(70, 86); x.rotate(W.ang); x.fillStyle = '#ffc23a'; x.beginPath(); x.moveTo(0, -46); x.lineTo(28, 14); x.lineTo(9, 6); x.lineTo(9, 40); x.lineTo(-9, 40); x.lineTo(-9, 6); x.lineTo(-28, 14); x.closePath(); x.fill(); x.restore();
-  x.fillText('HOME', 182, 52); x.fillStyle = '#fff'; x.font = '800 34px Nunito, sans-serif'; x.fillText(W.dist >= 1000 ? (W.dist/1000).toFixed(1) + ' km' : Math.round(W.dist) + ' m', 182, 98);
-  x.fillStyle = W.touch ? '#ffe08a' : '#ffc23a'; x.beginPath(); x.roundRect(24, 146, 208, 42, 14); x.fill(); x.fillStyle = '#1a1408'; x.font = '800 22px Nunito, sans-serif'; x.fillText(performance.now() < homeArm ? 'TOUCH AGAIN' : 'GO HOME', 128, 168);
-  W.tex.needsUpdate = true;
-}
+const _wd = new V3(), _wb = new V3();
 onTick(35, (dt, at) => {
   const door = homeDoorAt(_wb); const out = !!door && started && !ME.atHome;
-  HOME_BEACON.visible = out && door.distanceTo(_wd.set(at.x, 0, at.z)) > 25; if (HOME_BEACON.visible) { HOME_BEACON.position.copy(door); const s = Math.max(1, _wd.distanceTo(door)/90); HOME_BEACON.scale.set(s, 1, s); HOME_BEACON.material.opacity = 0.16 + Math.sin(performance.now()/450)*0.04; }
+  HOME_BEACON.visible = out && door.distanceTo(_wd.set(at.x, 0, at.z)) > 25; if (HOME_BEACON.visible) { HOME_BEACON.position.copy(door); const s = Math.max(1, _wd.distanceTo(door)/90); HOME_BEACON.scale.set(s, 1, s); HOME_BEACON.material.opacity = 0.4 + Math.sin(performance.now()/450)*0.06; }
   if (mode === 'desk' && deskPress('KeyH') && started && !ME.ko) goHomeAsk();
-  const W = WRIST, h = hands[0];
-  let see = false; if (mode === 'vr' && h.ctrl && !h.lost && door && !ME.ko) { headWorld(_wh); lookDir(_wf); _wd.copy(h.pos).sub(_wh); const d = _wd.length(); see = d < 0.7 && _wd.normalize().dot(_wf) > 0.8 && h.vel.length() < 1.2; }
-  W.hold = see ? W.hold + dt : (W.g.visible && mode === 'vr' && h.ctrl ? W.hold - dt*3 : 0); if (W.hold > 0.6) W.hold = 0.6;
-  const show = W.hold > (W.g.visible ? 0 : 0.3); W.g.visible = show; if (!show) return;
-  W.g.position.copy(h.pos).addScaledVector(Y_UP, 0.1); W.g.lookAt(_wh); W.g.updateMatrixWorld();
-  // the arrow: which way home is, seen from where you're looking (straight up on the dial = straight ahead)
-  _wd.copy(door).sub(at).setY(0); W.dist = _wd.length(); const f = Math.atan2(_wf.x, _wf.z), t = Math.atan2(_wd.x, _wd.z); W.ang = -(t - f);
-  // the button: touch it with your right forefinger
-  _wd.set(0, -0.0398, 0.005).applyMatrix4(W.g.matrixWorld); const was = W.touch; W.touch = !ME.atHome && hands[1].pos.distanceTo(_wd) < 0.045;
-  if (W.touch && !was) { pulse(hands[1], 0.5, 40); goHomeAsk(); }
-  W.t -= dt; if (W.t <= 0 || W.touch !== was) { W.t = 0.12; drawWrist(W, ME.atHome); }
 });
-// (with no screen out in the city, the nearest emergency always has its column of light, unless you picked one on the computer)
+// (the nearest emergency always has its column of light, unless you picked one on your phone)
 onTick(34, (dt, at) => { if (WAYPOINT && (WAYPOINT.done || !EMS.list.includes(WAYPOINT))) WAYPOINT = null; let WP = WAYPOINT; if (!WP) { let bd = 1e9; for (const e of EMS.list) if (!e.done) { const d = e.p.distanceTo(at); if (d < bd) { bd = d; WP = e; } } } BEACON.visible = !!WP && WP.p.distanceTo(at) > 12; if (WP) { BEACON.position.copy(WP.p).setY(0); BEACON.material.opacity = 0.16 + Math.sin(performance.now()/300)*0.06; } });
 // ----- you, in your own body. In first person you see your own arms and hands, exactly where your controllers are (your hands stop
 // at walls, like they do for everyone else); your head and body would only get in your eyes, so they're drawn just in the mirror -----
@@ -256,7 +286,8 @@ onTick(60, (dt, at) => {
   if (!SELF) return; const P = SELF_P; P.head.copy(at); P.big = (rig.scale.x - 1)/(GIANT - 1); camera.getWorldQuaternion(P.hq); P.vel.copy(vel); P.fly = PW.fly ? 1 : 0; P.claws = !!PW.claws;
   for (const i of [0, 1]) { const h = hands[i], live = mode === 'vr' && h.ctrl && !h.lost;
     P.hand[i].copy(live ? h.last : h.pos); if (live) h.ctrl.getWorldQuaternion(P.handQ[i]); else P.handQ[i].copy(P.hq);
-    P.grip[i] = mode === 'vr' ? h.grip || 0 : 0.85; P.trig[i] = mode === 'vr' ? h.trig || 0 : 0.6; }
+    P.grip[i] = mode === 'vr' ? (CELL.held === i ? 0.55 : h.rawGrip || 0) : 0.85; P.trig[i] = mode === 'vr' ? (CELL.held === i ? 0.35 : h.rawTrig || 0) : 0.6; }
+  P.T = FLIP.tilt ? FLIP.q : null;
   posePlayer(SELF, P, dt);
   showPlayer(SELF, false, !!mode && !ME.ko);
 });
